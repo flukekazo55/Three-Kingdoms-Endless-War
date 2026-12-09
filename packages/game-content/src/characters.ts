@@ -12,7 +12,7 @@ const baseStats: PlayerStats = {
 };
 
 /** Generals with finished idle/attack animations; the rest stay defined but hidden until their art is redone. */
-const READY = new Set(['guan-yu', 'zhao-yun', 'liu-bei']);
+const READY = new Set(['guan-yu', 'zhao-yun', 'liu-bei', 'zhang-fei']);
 
 const shu = (def: Omit<CharacterDef, 'faction' | 'playable'>): CharacterDef => ({ ...def, faction: 'shu', playable: READY.has(def.id) });
 

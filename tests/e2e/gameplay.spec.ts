@@ -25,7 +25,8 @@ test('menu offers the ready generals', async ({ page }) => {
   await expect(page.getByTestId('char-guan-yu')).toBeEnabled();
   await expect(page.getByTestId('char-zhao-yun')).toBeEnabled();
   await expect(page.getByTestId('char-liu-bei')).toBeEnabled();
-  await expect(page.locator('[data-testid^="char-"]')).toHaveCount(3);
+  await expect(page.getByTestId('char-zhang-fei')).toBeEnabled();
+  await expect(page.locator('[data-testid^="char-"]')).toHaveCount(4);
   await expect(page.locator('canvas')).toBeVisible();
 });
 

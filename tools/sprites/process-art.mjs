@@ -19,7 +19,7 @@ const WEAPON_LENGTH = 110; // px, weapons are rotated to point right (+x)
 const characters = {
   '001_zhao_yun': 'char-zhao-yun',
   '002_guan_yu': 'char-guan-yu',
-  '003_zhang_fei': 'char-zhang-fei',
+  '004_zhang_fei': 'char-zhang-fei',
   '003_lui_bei': 'char-liu-bei',
   '005_zhuge_liang': 'char-zhuge-liang',
   '006_ma_chao': 'char-ma-chao',
@@ -32,7 +32,7 @@ const characters = {
 const weapons = {
   '001_zhao_yun/weapon_silver_dragon_spear.png': 'weapon-silver-dragon-spear',
   '002_guan_yu/weapon_green_dragon_crescent_blade.png': 'weapon-green-dragon-blade',
-  '003_zhang_fei/weapon_serpent_spear.png': 'weapon-serpent-spear',
+  '004_zhang_fei/weapon_serpent_spear.png': 'weapon-serpent-spear',
   '004_liu_bei/weapon_imperial_phoenix_twin_swords.png': 'weapon-phoenix-twin-swords',
   '005_zhuge_liang/weapon_celestial_white_feather_fan.png': 'weapon-feather-fan',
   '006_ma_chao/weapon_white_lion_spear.png': 'weapon-white-lion-spear',
