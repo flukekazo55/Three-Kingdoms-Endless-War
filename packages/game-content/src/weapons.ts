@@ -39,6 +39,7 @@ export const weapons: Record<string, WeaponDef> = {
     description: 'Quick twin-blade whirl around you.',
     kind: 'arc',
     sprite: 'weapon-phoenix-twin-swords',
+    effectScale: 1.35, // the ring is drawn small inside its frame
     base: spin({ damage: 8, cooldown: 0.6, area: 75, knockback: 120 }),
     levels: [{ damage: 3 }, { cooldown: -0.08 }, { area: 12 }, { damage: 4 }, { cooldown: -0.08 }, { damage: 5, area: 10 }, { damage: 6 }],
   },
@@ -58,6 +59,7 @@ export const weapons: Record<string, WeaponDef> = {
     description: 'Fast thrusts at the nearest enemy that pierce through several foes.',
     kind: 'projectile',
     sprite: 'weapon-silver-dragon-spear',
+    effectScale: 0.6, // full flight length looked oversized
     base: { ...zero, damage: 10, cooldown: 0.8, area: 10, speed: 520, pierce: 3, knockback: 120, lifetime: 0.6 },
     levels: [{ pierce: 1 }, { damage: 5 }, { count: 1 }, { speed: 120, pierce: 2 }, { cooldown: -0.15 }, { damage: 8 }, { count: 1 }],
   },

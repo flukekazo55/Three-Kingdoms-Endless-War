@@ -137,7 +137,7 @@ export class EntityRenderer {
   /** Weapon whose swing the attack animation already shows, so its separate weapon sprite is hidden. */
   private readonly ownWeaponSprite: string;
   /** Weapon sprite → its owner's effect.gif, so a weapon picked up from another general shows his effect. */
-  private readonly weaponFx: Record<string, { key: string; anim: ArtAnim }> = {};
+  private readonly weaponFx: Record<string, { key: string; anim: ArtAnim; scale: number }> = {};
   private attackT = Infinity;
   private idleT = 0;
   private flip = false;
@@ -172,7 +172,7 @@ export class EntityRenderer {
       const weapon = sim.content.weapons[ch.startingWeapon];
       const key = `${ch.sprite}-effect`;
       const anim = ART_ANIM[key];
-      if (weapon && anim) this.weaponFx[weapon.sprite] = { key, anim };
+      if (weapon && anim) this.weaponFx[weapon.sprite] = { key, anim, scale: weapon.effectScale ?? 1 };
     }
     this.ownWeaponSprite = sim.content.weapons[sim.character.startingWeapon]?.sprite ?? '';
     this.player = scene.add.image(0, 0, sprite).setOrigin(0.5, 0.9);
@@ -288,7 +288,8 @@ export class EntityRenderer {
     if (!fx) return;
     const cx = Math.cos(angle);
     const cy = Math.sin(angle);
-    this.playEffect(fx.key, fx.anim, x + (cx * reach) / 2, y - 30 + (cy * reach) / 2, reach, angle);
+    const len = reach * fx.scale;
+    this.playEffect(fx.key, fx.anim, x + (cx * len) / 2, y - 30 + (cy * len) / 2, len, angle);
     if (this.attack && texture === this.ownWeaponSprite) {
       this.attackT = 0;
       this.idleT = 0;
@@ -302,7 +303,7 @@ export class EntityRenderer {
     const fx = this.weaponFx[texture];
     if (fx) {
       // The drawing fills its square frame edge to edge, so the frame spans the weapon's reach (2 × radius).
-      this.playEffect(fx.key, fx.anim, x, y - 30, radius * 2);
+      this.playEffect(fx.key, fx.anim, x, y - 30, radius * 2 * fx.scale);
       if (this.attack && texture === this.ownWeaponSprite) {
         this.attackT = 0;
         this.idleT = 0;

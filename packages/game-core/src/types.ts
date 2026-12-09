@@ -47,6 +47,8 @@ export interface WeaponDef {
   levels: Partial<WeaponStats>[];
   /** Renderer hint, e.g. texture key for projectiles / slash effects. */
   sprite: string;
+  /** Renderer hint: size multiplier for the owner's effect.gif (1 = spans the weapon's reach). Default 1. */
+  effectScale?: number;
   /** false: never offered as a new weapon on level-up (still usable as a starting weapon). Default true. */
   offered?: boolean;
   /** Extension point (not implemented yet): evolve when max level + passive owned. */
