@@ -105,6 +105,16 @@ describe('upgrades', () => {
     expect(choices.map((c) => c.kind).sort()).toEqual(['passive', 'weapon-level']);
   });
 
+  it('never offers a weapon marked offered: false as a new weapon', () => {
+    const c = {
+      ...content,
+      weapons: { w: weapon, x: { ...weapon, id: 'x', offered: false } },
+      progression: { ...content.progression, maxWeapons: 2 },
+    };
+    const choices = rollUpgradeChoices(c, { weapons: new Map([['w', 3]]), passives: new Map([['p', 1]]) }, new Rng(1));
+    expect(choices.some((ch) => ch.id === 'x')).toBe(false);
+  });
+
   it('falls back to heal when everything is maxed', () => {
     const choices = rollUpgradeChoices(content, { weapons: new Map([['w', 3]]), passives: new Map([['p', 1]]) }, new Rng(1));
     expect(choices).toEqual([expect.objectContaining({ kind: 'heal' })]);

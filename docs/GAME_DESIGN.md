@@ -47,7 +47,8 @@ speed instead of extra swings. Ranged weapons aim at the nearest enemy in any di
 
 ## Upgrades
 
-- **Weapons** (max 4 owned): any general's signature weapon can be picked up, plus the Repeating Crossbow.
+- **Weapons** (max 4 owned): only weapons not marked `offered: false` can be picked up. For now that is
+  Guan Yu's Green Dragon Blade and Zhao Yun's Silver Dragon Spear; the rest return once their GIF effects exist.
 - **Passives** (max level 5): War Drum (might), Swift Horse (speed), Iron Armor, Jade Seal (max HP),
   Art of War (cooldown), Battle Banner (area), Ginseng (regen), Lodestone (pickup range).
 - Three random valid choices per level. If nothing is left to upgrade, the only choice is Field Rations (heal).

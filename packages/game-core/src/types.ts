@@ -47,6 +47,8 @@ export interface WeaponDef {
   levels: Partial<WeaponStats>[];
   /** Renderer hint, e.g. texture key for projectiles / slash effects. */
   sprite: string;
+  /** false: never offered as a new weapon on level-up (still usable as a starting weapon). Default true. */
+  offered?: boolean;
   /** Extension point (not implemented yet): evolve when max level + passive owned. */
   evolution?: { requiresPassive: string; into: string };
 }

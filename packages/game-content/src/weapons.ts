@@ -25,6 +25,7 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'serpent-spear': {
     id: 'serpent-spear',
+    offered: false, // no GIF effect yet: offer once its art lands
     name: 'Serpent Spear',
     description: 'Slow, heavy spinning sweep with huge knockback.',
     kind: 'arc',
@@ -34,6 +35,7 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'phoenix-twin-swords': {
     id: 'phoenix-twin-swords',
+    offered: false, // no GIF effect yet: offer once its art lands
     name: 'Imperial Phoenix Twin Swords',
     description: 'Quick twin-blade whirl around you.',
     kind: 'arc',
@@ -43,6 +45,7 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'white-lion-spear': {
     id: 'white-lion-spear',
+    offered: false, // no GIF effect yet: offer once its art lands
     name: 'White Lion Spear',
     description: 'Long-reaching spinning spear sweep.',
     kind: 'arc',
@@ -61,6 +64,7 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'falcon-bow': {
     id: 'falcon-bow',
+    offered: false, // no GIF effect yet: offer once its art lands
     name: 'Heavenly Falcon Bow',
     description: 'Powerful arrows at the nearest enemy, piercing through ranks.',
     kind: 'projectile',
@@ -70,6 +74,7 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'feather-fan': {
     id: 'feather-fan',
+    offered: false, // no GIF effect yet: offer once its art lands
     name: 'Celestial White Feather Fan',
     description: 'Gusts of wind that push enemies back.',
     kind: 'projectile',
@@ -79,6 +84,7 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'repeating-crossbow': {
     id: 'repeating-crossbow',
+    offered: false, // no GIF effect yet: offer once its art lands
     name: 'Repeating Crossbow',
     description: 'Fires bolts at the nearest enemy.',
     kind: 'projectile',

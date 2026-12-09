@@ -30,7 +30,7 @@ export function rollUpgradeChoices(
   }
   if (owned.weapons.size < content.progression.maxWeapons) {
     for (const def of Object.values(content.weapons)) {
-      if (!owned.weapons.has(def.id)) {
+      if (!owned.weapons.has(def.id) && def.offered !== false) {
         pool.push({ kind: 'weapon-new', id: def.id, title: `New: ${def.name}`, description: def.description });
       }
     }
