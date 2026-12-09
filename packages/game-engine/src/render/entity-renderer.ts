@@ -98,12 +98,6 @@ export class EntityRenderer {
   private attackT = Infinity;
   private idleT = 0;
   private flip = false;
-  /** 0..1, eases in and out so starting and stopping a walk never snaps. */
-  private walkAmt = 0;
-  private lean = 0;
-  /** Second image drawn over the player with the next frame, faded in by the frame's progress. */
-  private readonly playerBlend: Phaser.GameObjects.Image;
-  private readonly playerImgs: Phaser.GameObjects.Image[];
   private playerKey = '';
   private frame = 0;
   private time = 0;
@@ -132,11 +126,6 @@ export class EntityRenderer {
     this.effect = ART_ANIM[this.effectKey];
     this.ownWeaponSprite = sim.content.weapons[sim.character.startingWeapon]?.sprite ?? '';
     this.player = scene.add.image(0, 0, sprite).setOrigin(0.5, 0.9);
-    this.playerBlend = scene.add
-      .image(0, 0, sprite)
-      .setOrigin(0.5, 0.9)
-      .setVisible(this.idle !== undefined);
-    this.playerImgs = [this.player, this.playerBlend];
     this.playerScale = textureScale(sprite);
     const maxEffects = quality === 'low' ? 4 : 12;
     for (let i = 0; i < maxEffects; i++) {
@@ -232,10 +221,7 @@ export class EntityRenderer {
       .setDepth(y + 1e5 + 1);
   }
 
-  /**
-   * Hand-animated general: the GIF frames carry the motion, so the renderer only adds what they can't:
-   * a cross-fade to the next frame (smooth even at 7 fps), a gentle walk bob, an eased lean and facing.
-   */
+  /** Hand-animated general: plays the GIF frames as they are; the code only flips to face the move. */
   private renderAnimatedPlayer(dt: number, tint: number): void {
     const p = this.sim.player;
     const attacking = this.attack !== undefined && this.attackT * 1000 < this.attack.frames * this.attack.ms;
@@ -245,36 +231,18 @@ export class EntityRenderer {
     if (key !== this.playerKey) {
       this.playerKey = key;
       this.player.setTexture(key);
-      this.playerBlend.setTexture(key);
     }
-    const t = ((attacking ? this.attackT : this.idleT) * 1000) / anim.ms;
-    const i = Math.floor(t);
-    const last = anim.frames - 1;
-    const cur = attacking ? Math.min(i, last) : i % anim.frames;
-    const next = attacking ? Math.min(i + 1, last) : (i + 1) % anim.frames;
-
-    // Facing flips at once, but not mid-spin, so the attack never jumps.
-    if (!attacking) this.flip = p.facingX < 0;
-    const ease = Math.min(1, dt * 8);
-    this.walkAmt += ((p.moving ? 1 : 0) - this.walkAmt) * ease;
-    if (this.walkAmt > 0.01) this.walkPhase += dt * 9;
-    else this.walkPhase = 0;
-    this.lean += ((p.moving && !attacking ? p.facingX * 0.05 : 0) - this.lean) * ease;
-    const lift = this.walkAmt * (1 - Math.cos(this.walkPhase * 2)) * 1.5; // 0..3 px, no hard landing
-
-    for (const img of this.playerImgs) {
-      img
-        .setPosition(p.x, p.y - lift)
-        .setRotation(this.lean)
-        .setFlipX(this.flip)
-        .setTint(tint)
-        .setScale(this.playerScale);
-    }
-    this.player.setFrame(FRAME[cur]!).setDepth(p.y);
-    this.playerBlend
-      .setFrame(FRAME[next]!)
-      .setDepth(p.y + 0.01)
-      .setAlpha(cur === next ? 0 : t - i);
+    const i = Math.floor(((attacking ? this.attackT : this.idleT) * 1000) / anim.ms);
+    const cur = attacking ? Math.min(i, anim.frames - 1) : i % anim.frames;
+    if (!attacking) this.flip = p.facingX < 0; // no flip mid-swing
+    this.player
+      .setFrame(FRAME[cur]!)
+      .setPosition(p.x, p.y)
+      .setRotation(0)
+      .setFlipX(this.flip)
+      .setTint(tint)
+      .setScale(this.playerScale)
+      .setDepth(p.y);
   }
 
   /** Single still image: procedural hop and waddle, breathing, spin to turn, lunge on each swing. */

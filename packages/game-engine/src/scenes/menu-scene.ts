@@ -25,7 +25,7 @@ const HEROES: [string, number, number, number][] = [['char-guan-yu', 0, -10, 3.2
 export class MenuScene extends Phaser.Scene {
   private world!: Phaser.GameObjects.Container;
   private heroes!: Phaser.GameObjects.Container;
-  private animated: { img: Phaser.GameObjects.Image; blend: Phaser.GameObjects.Image; anim: ArtAnim }[] = [];
+  private animated: { img: Phaser.GameObjects.Image; anim: ArtAnim }[] = [];
   private animMs = 0;
   private clouds: Phaser.GameObjects.Graphics[] = [];
   private petals: Phaser.GameObjects.Ellipse[] = [];
@@ -135,12 +135,7 @@ export class MenuScene extends Phaser.Scene {
         .setOrigin(0.5, 0.9)
         .setScale(scale * textureScale(key));
       heroes.add(img);
-      if (anim) {
-        // next frame faded in on top, so a 7 fps idle still moves smoothly
-        const blend = this.add.image(x, y, key).setOrigin(0.5, 0.9).setScale(img.scaleX);
-        heroes.add(blend);
-        this.animated.push({ img, blend, anim });
-      }
+      if (anim) this.animated.push({ img, anim });
     }
 
     // drifting peach petals
@@ -192,12 +187,7 @@ export class MenuScene extends Phaser.Scene {
   override update(_time: number, deltaMs: number): void {
     const dt = deltaMs / 1000;
     this.animMs += deltaMs;
-    for (const { img, blend, anim } of this.animated) {
-      const t = this.animMs / anim.ms;
-      const i = Math.floor(t);
-      img.setFrame(FRAME[i % anim.frames]!);
-      blend.setFrame(FRAME[(i + 1) % anim.frames]!).setAlpha(t - i);
-    }
+    for (const { img, anim } of this.animated) img.setFrame(FRAME[Math.floor(this.animMs / anim.ms) % anim.frames]!);
     for (const c of this.clouds) {
       c.x += dt * 12;
       if (c.x > W * 0.75) c.x = -W * 0.75;

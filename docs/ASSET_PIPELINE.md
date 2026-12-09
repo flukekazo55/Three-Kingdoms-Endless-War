@@ -36,9 +36,9 @@ script's `characters` / `weapons` tables, run `pnpm art`, and use the key as `sp
 frame of `idle.gif` sets the scale and the feet position, and is also written as the static sprite (portraits,
 HUD). Both strips keep the feet at the (0.5, 0.9) pivot so they line up, and older strips of the same key are
 deleted. In game, idle loops (on the title, the menu card via CSS, and in battle) and attack plays once per swing
-of the general's own weapon; that weapon's separate spinning sprite is then hidden. GIFs run at a low frame
-rate, so the renderer cross-fades each frame into the next and adds an eased walk bob and lean; facing does not
-flip mid-swing.
+of the general's own weapon; that weapon's separate spinning sprite is then hidden. The GIF frames are shown
+as they are, at the GIF's own timing: no added bob, lean or cross-fade. The sprite only flips to face the move
+(never mid-swing).
 
 `effect.gif` in the same folder is the swing effect. It is cropped square around the GIF's centre so it stays
 centred on the general, and stored as `fx/<key>-effect@<frames>x<ms>.png`. It replaces the procedural light
