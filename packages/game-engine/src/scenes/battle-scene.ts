@@ -1,9 +1,12 @@
+import { ART } from '@tks/game-assets';
 import { applyRunResult, Simulation, type MoveInput } from '@tks/game-core';
 import { DEFAULT_STAGE_ID } from '@tks/game-content';
 import { watchLifecycle } from '@tks/platform-adapter';
 import * as Phaser from 'phaser';
+import { DecorLayer } from '../render/decor-layer';
 import { EntityRenderer } from '../render/entity-renderer';
 import { persistSave, type GameServices } from '../services';
+import { choiceIcon, loadoutOf } from '../ui-model';
 
 const STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
@@ -15,6 +18,7 @@ const MAX_STEPS_PER_FRAME = 5;
 export class BattleScene extends Phaser.Scene {
   private sim!: Simulation;
   private view!: EntityRenderer;
+  private decor!: DecorLayer;
   private ground!: Phaser.GameObjects.TileSprite;
   private characterId = '';
   private acc = 0;
@@ -33,17 +37,19 @@ export class BattleScene extends Phaser.Scene {
 
   create(): void {
     const { s } = this;
+    const seed = s.settings.seed ?? Date.now();
     const sim = (this.sim = new Simulation({
       content: s.content,
       characterId: this.characterId,
       stageId: DEFAULT_STAGE_ID,
-      seed: s.settings.seed ?? Date.now(),
+      seed,
       durationSec: s.settings.durationSec,
       stressEnemies: s.settings.stressEnemies,
     }));
     s.currentSim = sim;
 
     this.ground = this.add.tileSprite(0, 0, this.scale.width, this.scale.height, 'ground').setOrigin(0).setScrollFactor(0).setDepth(-1e9);
+    this.decor = new DecorLayer(this, seed);
     this.view = new EntityRenderer(this, sim, s.settings.quality);
     this.cameras.main.startFollow(this.view.player, true, 0.15, 0.15);
     this.onResize(this.scale.gameSize);
@@ -59,10 +65,16 @@ export class BattleScene extends Phaser.Scene {
     });
     sim.events.on('levelUp', (e) => {
       s.audio.play('levelup');
-      s.ui.showLevelUp(e.level, e.choices, (i) => {
-        sim.chooseUpgrade(i);
-        if (sim.status === 'running') s.ui.closeOverlay();
-      });
+      s.ui.showLevelUp(
+        e.level,
+        e.choices,
+        (i) => {
+          sim.chooseUpgrade(i);
+          s.ui.setLoadout(loadoutOf(sim));
+          if (sim.status === 'running') s.ui.closeOverlay();
+        },
+        choiceIcon(s.content),
+      );
     });
     sim.events.on('runEnded', (r) => {
       s.audio.play(r.victory ? 'victory' : 'defeat');
@@ -81,7 +93,8 @@ export class BattleScene extends Phaser.Scene {
       );
     });
 
-    s.ui.showHud(() => this.pauseRun(), s.platform.isTouch);
+    s.ui.showHud(() => this.pauseRun(), s.platform.isTouch, ART[sim.character.sprite]);
+    s.ui.setLoadout(loadoutOf(sim));
     window.addEventListener('keydown', this.onKey);
     const stopLifecycle = watchLifecycle({ onPause: () => this.pauseRun() });
 
@@ -113,6 +126,7 @@ export class BattleScene extends Phaser.Scene {
     const cam = this.cameras.main;
     this.view.render(deltaMs / 1000, cam.worldView);
     this.ground.setTilePosition(cam.scrollX, cam.scrollY);
+    this.decor.update(cam.worldView, sim.player.x, sim.player.y);
 
     s.ui.updateHud({
       hp: sim.player.hp,
@@ -151,14 +165,21 @@ export class BattleScene extends Phaser.Scene {
   private pauseRun(): void {
     if (this.sim.status !== 'running') return;
     this.sim.pause();
-    this.s.ui.showPause({
-      onResume: () => {
-        this.s.ui.closeOverlay();
-        this.sim.resume();
+    this.s.ui.showPause(
+      {
+        onResume: () => {
+          this.s.ui.closeOverlay();
+          this.sim.resume();
+        },
+        onRestart: () => this.restartRun(),
+        onMenu: () => this.toMenu(),
       },
-      onRestart: () => this.restartRun(),
-      onMenu: () => this.toMenu(),
-    });
+      [
+        { label: 'Level', value: String(this.sim.level) },
+        { label: 'Defeated', value: String(this.sim.kills) },
+        { label: 'Time', value: `${Math.floor(this.sim.elapsed / 60)}:${String(Math.floor(this.sim.elapsed % 60)).padStart(2, '0')}` },
+      ],
+    );
   }
 
   private restartRun(): void {

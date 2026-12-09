@@ -13,6 +13,7 @@ const state = (page: Page) => page.evaluate(() => (window as unknown as { __TKS_
 
 async function startRun(page: Page) {
   await page.goto('/?debug&seed=1');
+  await page.getByTestId('begin').click();
   await page.getByTestId('char-guan-yu').click();
   await page.getByTestId('start').click();
   await expect.poll(async () => (await state(page))?.status).toBe('running');
@@ -20,6 +21,7 @@ async function startRun(page: Page) {
 
 test('menu lets every general be selected', async ({ page }) => {
   await page.goto('/?debug');
+  await page.getByTestId('begin').click();
   for (const id of ['guan-yu', 'zhang-fei', 'liu-bei', 'zhao-yun', 'ma-chao', 'huang-zhong', 'zhuge-liang']) {
     await expect(page.getByTestId(`char-${id}`)).toBeEnabled();
   }

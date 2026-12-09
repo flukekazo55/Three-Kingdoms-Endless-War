@@ -13,6 +13,19 @@ export interface HudState {
   bossActive: boolean;
 }
 
+/** Visual for a weapon, passive or upgrade: an image URL, else a one-character glyph. */
+export interface IconRef {
+  icon?: string;
+  glyph: string;
+}
+
+export interface LoadoutItem extends IconRef {
+  id: string;
+  name: string;
+  kind: 'weapon' | 'passive';
+  level: number;
+}
+
 export interface MenuCharacter {
   id: string;
   name: string;
@@ -21,6 +34,10 @@ export interface MenuCharacter {
   selectable: boolean;
   /** Image URL shown on the card. */
   portrait?: string;
+  /** e.g. "Warrior". */
+  role?: string;
+  /** Base stats normalised to 0..1 against the cast. */
+  bars?: { label: string; value: number }[];
   /** Why it can't be picked, e.g. "Defeat Zhang Jiao". */
   note?: string;
 }
@@ -44,6 +61,27 @@ const fmtTime = (sec: number) => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 };
 
+const MAX_SLOTS = 6;
+
+function slot(item: (IconRef & { name?: string; level?: number; kind?: string }) | undefined, big = false): HTMLElement {
+  const el = h('div', { className: `tks-slot${big ? ' big' : ''}${item ? ` ${item.kind ?? ''}` : ' empty'}` });
+  if (!item) return el;
+  el.title = item.name ?? '';
+  el.setAttribute('aria-label', item.level ? `${item.name} level ${item.level}` : (item.name ?? ''));
+  el.append(item.icon ? h('img', { src: item.icon, alt: '' }) : item.glyph);
+  if (item.level) el.append(h('small', { textContent: String(item.level) }));
+  return el;
+}
+
+/** "+10% damage" → "+<b>10%</b> damage": numbers in gold. */
+function effectText(text: string): HTMLElement {
+  const el = h('small');
+  for (const part of text.split(/([+-]?\d+(?:\.\d+)?%?)/)) {
+    if (part) el.append(/\d/.test(part) ? h('b', { textContent: part }) : part);
+  }
+  return el;
+}
+
 /**
  * All DOM UI for the game. Phaser draws the world; this draws menus and HUD on top.
  * DOM is accessible, crisp at any DPI and easy to style; it is also reusable in a native shell.
@@ -53,7 +91,21 @@ export class GameUI {
   /** Fullscreen layer under the HUD that receives joystick touches. */
   readonly touchZone: HTMLDivElement;
   private readonly layer: HTMLDivElement;
-  private hud?: { el: HTMLElement; xp: HTMLElement; hp: HTMLElement; timer: HTMLElement; info: HTMLElement; last: string };
+  private hud?: {
+    el: HTMLElement;
+    xp: HTMLElement;
+    lv: HTMLElement;
+    hp: HTMLElement;
+    hpGhost: HTMLElement;
+    hpText: HTMLElement;
+    face: HTMLElement;
+    skills: HTMLElement;
+    timer: HTMLElement;
+    kills: HTMLElement;
+    last: string;
+    lastHp: number;
+  };
+  private loadout: LoadoutItem[] = [];
   private debugEl?: HTMLElement;
   private keyHandler?: (e: KeyboardEvent) => void;
 
@@ -69,9 +121,9 @@ export class GameUI {
 
   // ------------------------------------------------------------- overlays
 
-  private overlay(panel: HTMLElement, keys?: Record<string, () => void>): void {
+  private overlay(panel: HTMLElement, keys?: Record<string, () => void>, seeThrough = false): void {
     this.closeOverlay();
-    const el = h('div', { className: 'tks-overlay', role: 'dialog' }, panel);
+    const el = h('div', { className: `tks-overlay${seeThrough ? ' see-through' : ''}`, role: 'dialog' }, panel);
     el.dataset.overlay = '1';
     this.layer.appendChild(el);
     if (keys) {
@@ -93,18 +145,50 @@ export class GameUI {
     this.keyHandler = undefined;
   }
 
+  /** Login-style title over the key visual. */
+  showTitle(onBegin: () => void): void {
+    this.hideHud();
+    const begin = h('button', { className: 'jade', textContent: 'Tap to Begin', onclick: onBegin });
+    begin.dataset.testid = 'begin';
+    this.closeOverlay();
+    const el = h(
+      'div',
+      { className: 'tks-title' },
+      h('h1', { className: 'tks-wordmark' }, 'Three Kingdoms', h('small', { textContent: 'SURVIVORS' })),
+      begin,
+    );
+    el.dataset.overlay = '1';
+    this.layer.appendChild(el);
+    this.keyHandler = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onBegin();
+      }
+    };
+    window.addEventListener('keydown', this.keyHandler);
+    begin.focus();
+  }
+
   showMenu(model: MenuModel, onStart: (characterId: string) => void): void {
     this.hideHud();
     let selected = model.characters.find((c) => c.selectable)?.id;
-    const start = h('button', { textContent: 'Enter Battle', onclick: () => selected && onStart(selected) });
+    const start = h('button', { className: 'jade', textContent: 'Enter Battle', onclick: () => selected && onStart(selected) });
     start.dataset.testid = 'start';
     const cards = model.characters.map((c) => {
+      const bars = c.bars ? h('div', { className: 'tks-bars' }) : null;
+      for (const b of c.bars ?? []) {
+        const fill = h('i');
+        fill.style.width = `${Math.round(b.value * 100)}%`;
+        bars!.append(b.label, h('span', {}, fill));
+      }
       const card = h(
         'button',
         { className: 'tks-card', disabled: !c.selectable },
         c.portrait ? h('img', { className: 'tks-portrait', src: c.portrait, alt: '' }) : null,
+        c.role ? h('span', { className: 'tks-role', textContent: c.role }) : null,
         h('strong', { textContent: c.name }),
         h('small', { textContent: c.title }),
+        bars,
         h('small', { className: 'tks-desc', textContent: c.description }),
         c.note ? h('em', { textContent: c.note }) : null,
       );
@@ -120,24 +204,35 @@ export class GameUI {
       h(
         'div',
         { className: 'tks-panel' },
-        h('h1', { textContent: 'Three Kingdoms Survivors' }),
+        h('h2', { className: 'tks-ribbon', textContent: 'Choose Your General' }),
         h('p', { textContent: `Battlefield: ${model.stageName}` }),
         h('div', { className: 'tks-cards' }, ...cards),
         h('p', { textContent: model.stats }),
         h('div', { className: 'tks-actions' }, start),
       ),
       { Enter: () => start.click() },
+      true,
     );
   }
 
-  showLevelUp(level: number, choices: UpgradeChoice[], onPick: (index: number) => void): void {
+  showLevelUp(level: number, choices: UpgradeChoice[], onPick: (index: number) => void, iconFor?: (c: UpgradeChoice) => IconRef): void {
     const keys: Record<string, () => void> = {};
     const buttons = choices.map((c, i) => {
+      const kind = c.kind === 'passive' ? 'passive' : c.kind === 'heal' ? '' : 'weapon';
+      const isNew = c.kind === 'weapon-new' || (c.kind === 'passive' && c.nextLevel === 1);
+      const tag = isNew ? 'NEW' : c.kind === 'heal' ? 'HEAL' : `Lv ${c.nextLevel - 1} → ${c.nextLevel}`;
       const b = h(
         'button',
-        { className: 'tks-card', onclick: () => onPick(i) },
-        h('strong', { textContent: `${i + 1}. ${c.title}` }),
-        h('small', { textContent: c.description }),
+        { className: `tks-card tks-choice ${kind}`, onclick: () => onPick(i) },
+        slot(iconFor?.(c) ?? { glyph: String(i + 1) }, true),
+        h(
+          'div',
+          {},
+          h('span', { className: `tks-tag${isNew ? ' new' : ''}`, textContent: tag }),
+          h('strong', { textContent: ` ${i + 1}. ${c.title.replace(/^New: | Lv \d+$/g, '')}` }),
+          h('br'),
+          effectText(c.description),
+        ),
       );
       b.dataset.testid = `choice-${i}`;
       keys[String(i + 1)] = () => onPick(i);
@@ -147,81 +242,144 @@ export class GameUI {
       h(
         'div',
         { className: 'tks-panel' },
-        h('h2', { textContent: `Level ${level}! Choose an upgrade` }),
+        h('h2', { className: 'tks-ribbon', textContent: `Level ${level}!` }),
+        h('p', { textContent: 'Choose an upgrade' }),
         h('div', { className: 'tks-cards' }, ...buttons),
       ),
       keys,
     );
   }
 
-  showPause(actions: { onResume: () => void; onRestart: () => void; onMenu: () => void }): void {
-    const resume = h('button', { textContent: 'Resume', onclick: actions.onResume });
-    const restart = h('button', { textContent: 'Restart', onclick: actions.onRestart });
+  showPause(
+    actions: { onResume: () => void; onRestart: () => void; onMenu: () => void },
+    stats?: { label: string; value: string }[],
+  ): void {
+    const resume = h('button', { className: 'jade', textContent: 'Resume', onclick: actions.onResume });
+    const restart = h('button', { className: 'plain', textContent: 'Restart', onclick: actions.onRestart });
     restart.dataset.testid = 'restart';
+    const weapons = this.loadout.filter((i) => i.kind === 'weapon');
+    const passives = this.loadout.filter((i) => i.kind === 'passive');
+    const row = (items: LoadoutItem[]) => Array.from({ length: MAX_SLOTS }, (_, i) => slot(items[i], true));
     this.overlay(
       h(
         'div',
         { className: 'tks-panel' },
-        h('h2', { textContent: 'Paused' }),
-        h('div', { className: 'tks-actions' }, resume, restart, h('button', { textContent: 'Main Menu', onclick: actions.onMenu })),
+        h('h2', { className: 'tks-ribbon', textContent: 'Paused' }),
+        h('div', { className: 'tks-inventory' }, ...row(weapons), ...row(passives)),
+        stats ? this.statBlock(stats) : null,
+        h(
+          'div',
+          { className: 'tks-actions' },
+          resume,
+          restart,
+          h('button', { className: 'plain', textContent: 'Main Menu', onclick: actions.onMenu }),
+        ),
       ),
       { Escape: actions.onResume, p: actions.onResume },
     );
     this.layer.querySelector('[data-overlay]')?.setAttribute('data-testid', 'pause-menu');
   }
 
+  /** Run-end reward popup. */
   showEnd(model: EndModel, actions: { onRetry: () => void; onMenu: () => void }): void {
     this.hideHud();
     this.overlay(
       h(
         'div',
         { className: 'tks-panel' },
-        h('h1', { textContent: model.victory ? 'Victory!' : 'Defeated' }),
-        h('p', { textContent: `Survived ${fmtTime(model.timeSec)} · Level ${model.level} · ${model.kills} defeated` }),
+        h('h2', { className: 'tks-ribbon', textContent: model.victory ? 'Victory!' : 'Defeated' }),
+        h('div', { className: 'tks-reward-icon', textContent: model.victory ? '🏆' : '🏮' }),
+        this.statBlock([
+          { label: 'Survived', value: fmtTime(model.timeSec) },
+          { label: 'Level', value: String(model.level) },
+          { label: 'Defeated', value: String(model.kills) },
+        ]),
         ...model.unlocked.map((name) => h('p', { textContent: `New general unlocked: ${name}` })),
         h(
           'div',
           { className: 'tks-actions' },
-          h('button', { textContent: 'Fight Again', onclick: actions.onRetry }),
-          h('button', { textContent: 'Main Menu', onclick: actions.onMenu }),
+          h('button', { className: 'jade', textContent: 'Fight Again', onclick: actions.onRetry }),
+          h('button', { className: 'plain', textContent: 'Main Menu', onclick: actions.onMenu }),
         ),
       ),
       { Enter: actions.onRetry },
     );
   }
 
+  private statBlock(stats: { label: string; value: string }[]): HTMLElement {
+    return h(
+      'div',
+      { className: 'tks-stats' },
+      ...stats.map((s) => h('div', {}, h('b', { textContent: s.value }), h('small', { textContent: s.label }))),
+    );
+  }
+
   // ------------------------------------------------------------- HUD
 
-  showHud(onPause: () => void, touch: boolean): void {
+  showHud(onPause: () => void, touch: boolean, portrait?: string): void {
     this.hideHud();
     const xp = h('i');
+    const lv = h('div', { className: 'tks-lv' });
     const hp = h('i');
+    const hpGhost = h('b');
+    const hpText = h('span');
+    const face = h('div', { className: 'tks-face' }, portrait ? h('img', { src: portrait, alt: '' }) : null);
+    const skills = h('div', { className: 'tks-skills' });
     const timer = h('div', { className: 'tks-timer' });
-    const info = h('div');
+    const kills = h('div', { className: 'tks-kills' });
     const pauseBtn = h('button', { className: 'tks-pause-btn', textContent: 'II', ariaLabel: 'Pause', onclick: onPause });
     const el = h(
       'div',
       { className: 'tks-hud' },
       h('div', { className: 'tks-xp' }, xp),
-      h('div', { className: 'tks-hud-row' }, h('div', {}, info, h('div', { className: 'tks-hp' }, hp)), timer),
+      h(
+        'div',
+        { className: 'tks-hud-left' },
+        h('div', { className: 'tks-face-wrap' }, face, lv),
+        h('div', {}, h('div', { className: 'tks-hp' }, hpGhost, hp, hpText), skills, kills),
+      ),
+      timer,
       pauseBtn,
     );
     this.layer.prepend(el);
-    this.hud = { el, xp, hp, timer, info, last: '' };
+    this.hud = { el, xp, lv, hp, hpGhost, hpText, face, skills, timer, kills, last: '', lastHp: Infinity };
+    this.renderSkills();
     this.touchZone.style.display = touch ? 'block' : 'none';
+  }
+
+  /** Owned weapons and passives; call when they change (start of run, after each upgrade). */
+  setLoadout(items: LoadoutItem[]): void {
+    this.loadout = items;
+    this.renderSkills();
+  }
+
+  private renderSkills(): void {
+    this.hud?.skills.replaceChildren(...this.loadout.map((i) => slot(i)));
   }
 
   /** Called every frame; only touches the DOM when something visible changed. */
   updateHud(s: HudState): void {
     const hud = this.hud;
     if (!hud) return;
-    const key = `${Math.ceil(s.hp)}|${s.maxHp}|${s.xp}|${s.xpNext}|${s.level}|${Math.ceil(s.timeLeft)}|${s.kills}|${s.bossActive}`;
+    const hp = Math.ceil(s.hp);
+    const key = `${hp}|${s.maxHp}|${s.xp}|${s.xpNext}|${s.level}|${Math.ceil(s.timeLeft)}|${s.kills}|${s.bossActive}`;
     if (key === hud.last) return;
     hud.last = key;
+    const hpPct = `${Math.max(0, (s.hp / s.maxHp) * 100)}%`;
     hud.xp.style.width = `${Math.min(100, (s.xp / s.xpNext) * 100)}%`;
-    hud.hp.style.width = `${Math.max(0, (s.hp / s.maxHp) * 100)}%`;
+    hud.hp.style.width = hpPct;
+    hud.hpGhost.style.width = hpPct; // transitions later than the bar, leaving a white trail
+    hud.hpText.textContent = `${Math.max(0, hp)}/${Math.round(s.maxHp)}`;
+    if (hp < hud.lastHp) {
+      hud.face.classList.remove('hurt');
+      void hud.face.offsetWidth; // restart the flash animation
+      hud.face.classList.add('hurt');
+    }
+    hud.lastHp = hp;
+    hud.lv.textContent = `Lv ${s.level}`;
     hud.timer.textContent = s.bossActive ? 'BOSS' : fmtTime(s.timeLeft);
-    hud.info.textContent = `Lv ${s.level} · ${s.kills} defeated`;
+    hud.timer.classList.toggle('urgent', s.bossActive || s.timeLeft <= 60);
+    hud.kills.textContent = `☠ ${s.kills}`;
   }
 
   hideHud(): void {

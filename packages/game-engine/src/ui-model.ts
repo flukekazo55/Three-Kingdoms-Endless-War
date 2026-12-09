@@ -1,0 +1,49 @@
+import { ART } from '@tks/game-assets';
+import type { CharacterDef, ContentDB, PlayerStats, Simulation, UpgradeChoice } from '@tks/game-core';
+import type { IconRef, LoadoutItem, MenuCharacter } from '@tks/game-ui';
+
+// Passives have no art yet: one Chinese character per stat reads well in a 32 px slot.
+const STAT_GLYPH: Record<keyof PlayerStats, string> = {
+  might: '力',
+  moveSpeed: '速',
+  armor: '甲',
+  maxHp: '命',
+  cooldown: '智',
+  area: '旗',
+  regen: '参',
+  pickupRadius: '磁',
+};
+
+export function iconFor(content: ContentDB, id: string): IconRef {
+  const w = content.weapons[id];
+  if (w) return { icon: ART[`weapon-${id}`] ?? (w.sprite.startsWith('weapon-') ? ART[w.sprite] : undefined), glyph: w.name.charAt(0) };
+  const p = content.passives[id];
+  if (p) return { glyph: STAT_GLYPH[p.stat] };
+  return { glyph: '桃' }; // heal: peach of longevity
+}
+
+export const choiceIcon = (content: ContentDB) => (c: UpgradeChoice) => iconFor(content, c.id);
+
+export function loadoutOf(sim: Simulation): LoadoutItem[] {
+  const items: LoadoutItem[] = [];
+  for (const [id, w] of sim.weapons) items.push({ id, name: w.def.name, kind: 'weapon', level: w.level, ...iconFor(sim.content, id) });
+  for (const [id, level] of sim.passives) {
+    items.push({ id, name: sim.content.passives[id]?.name ?? id, kind: 'passive', level, ...iconFor(sim.content, id) });
+  }
+  return items;
+}
+
+const ROLE: Record<CharacterDef['role'], string> = { warrior: 'Warrior', lancer: 'Lancer', archer: 'Archer', strategist: 'Strategist' };
+
+/** Role tag and stat bars, normalised against the strongest in the cast. */
+export function menuExtras(def: CharacterDef, cast: CharacterDef[]): Pick<MenuCharacter, 'role' | 'bars'> {
+  const max = (k: keyof PlayerStats) => Math.max(...cast.map((c) => c.stats[k]));
+  return {
+    role: ROLE[def.role],
+    bars: [
+      { label: 'HP', value: def.stats.maxHp / max('maxHp') },
+      { label: 'SPD', value: def.stats.moveSpeed / max('moveSpeed') },
+      { label: 'ATK', value: def.stats.might / max('might') },
+    ],
+  };
+}

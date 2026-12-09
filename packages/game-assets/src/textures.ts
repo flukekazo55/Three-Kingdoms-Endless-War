@@ -2,6 +2,7 @@ import { Rng } from '@tks/shared';
 import type * as Phaser from 'phaser';
 import { ART } from './art';
 import { drawChibi, type ChibiSpec } from './chibi';
+import { generatePropTextures, PROPS } from './props';
 
 /** Every texture key the game uses. Content configs reference these strings. */
 export const CHIBIS: Record<string, ChibiSpec> = {
@@ -77,6 +78,7 @@ export const CHIBIS: Record<string, ChibiSpec> = {
 export const TEXTURE_KEYS = [
   ...Object.keys(CHIBIS),
   ...Object.keys(ART),
+  ...Object.keys(PROPS),
   'gem',
   'fx-slash',
   'fx-whirl',
@@ -99,6 +101,7 @@ export function loadArt(scene: Phaser.Scene): void {
 export function generatePlaceholderTextures(scene: Phaser.Scene): void {
   const g = scene.make.graphics({}, false);
   const bake = (key: string, w: number, h: number, draw: () => void) => {
+    if (scene.textures.exists(key)) return; // real art wins
     g.clear();
     draw();
     g.generateTexture(key, w, h);
@@ -174,10 +177,17 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
       const y = rng.range(6, 252);
       g.fillStyle(0x5e9e4a, 0.9).fillTriangle(x - 3, y, x + 3, y, x + rng.range(-2, 2), y - rng.range(5, 9));
     }
-    for (let i = 0; i < 10; i++) {
-      g.fillStyle(rng.next() < 0.5 ? 0xfff2a8 : 0xf7a8c4, 1).fillCircle(rng.range(4, 252), rng.range(4, 252), 2);
+    for (let i = 0; i < 8; i++) {
+      // clover patches
+      const x = rng.range(10, 246);
+      const y = rng.range(10, 246);
+      for (let k = 0; k < 3; k++) g.fillStyle(0x6fb85a, 0.9).fillCircle(x + Math.cos(k * 2.09) * 3, y + Math.sin(k * 2.09) * 3, 3);
+    }
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle(rng.next() < 0.5 ? 0xffffff : 0xf7a8c4, 1).fillCircle(rng.range(4, 252), rng.range(4, 252), 2);
     }
   });
 
+  generatePropTextures(scene, g);
   g.destroy();
 }

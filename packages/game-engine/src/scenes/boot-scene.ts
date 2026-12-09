@@ -30,7 +30,7 @@ export class BootScene extends Phaser.Scene {
       })
       .then((raw) => {
         this.s.save = normalizeSave(raw);
-        this.scene.start('menu');
+        this.scene.start('menu', { title: true });
       });
   }
 }
