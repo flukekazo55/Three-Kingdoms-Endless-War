@@ -45,6 +45,12 @@ centred on the general, and stored as `fx/<key>-effect@<frames>x<ms>.png`. It re
 ring for his own weapon, scaled so the frame spans the weapon's reach (2 × area radius), and plays once per swing.
 Frames are 192 px (96 at 1x) so the strip stays under 4096 px wide: wider textures break on weak GPUs.
 
+**Animated enemies:** the same three files work for an enemy folder mapped in the `characters` table (for
+example `000_monster/` → `enemy-yt-soldier`). For an enemy, `idle.gif` is its walk loop (enemies never stand
+still; each one starts on a different frame), `attack.gif` plays once each time it touches the player, and
+`effect.gif` plays around it at that moment. No procedural hop or tilt is added. Enemies without GIFs keep the
+old hop animation.
+
 Source files are optional. When one is missing, `pnpm art` keeps the sprite already committed in
 `packages/game-assets/assets/`, so the source folder may hold only the GIFs being worked on.
 

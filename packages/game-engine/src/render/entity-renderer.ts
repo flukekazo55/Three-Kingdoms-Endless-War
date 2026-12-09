@@ -15,6 +15,20 @@ interface SlotSprite {
   /** Last drawn position, to spot deaths (slot not seen again while it was on screen). */
   x: number;
   y: number;
+  /** Texture key asked for; the image may show another (an enemy's attack strip). */
+  key: string;
+  /** Seconds since this enemy's attack started (Infinity: not attacking). */
+  atkT: number;
+}
+
+/** GIF-animated enemy: `idle` is its walk loop, `attack` plays on contact with `effect` around it. */
+interface EnemyAnim {
+  walkKey: string;
+  walk: ArtAnim;
+  attackKey: string;
+  attack?: ArtAnim;
+  effectKey: string;
+  effect?: ArtAnim;
 }
 
 /** Death animation: the enemy flattens and fades while a puff expands. */
@@ -36,11 +50,23 @@ class SlotSprites {
   get(slot: number, texture: string, frame: number): SlotSprite {
     let s = this.slots[slot];
     if (!s) {
-      s = { img: this.scene.add.image(0, 0, texture), seen: 0, flashing: false, scale: textureScale(texture), x: NaN, y: NaN }; // NaN: no previous position, so no false death puff
+      // NaN: no previous position, so no false death puff
+      s = {
+        img: this.scene.add.image(0, 0, texture),
+        seen: 0,
+        flashing: false,
+        scale: textureScale(texture),
+        x: NaN,
+        y: NaN,
+        key: texture,
+        atkT: Infinity,
+      };
       s.img.setScale(s.scale);
       this.slots[slot] = s;
       this.used.push(s);
-    } else if (s.img.texture.key !== texture) {
+    } else if (s.key !== texture) {
+      s.key = texture;
+      s.atkT = Infinity;
       s.img.setTexture(texture);
       s.scale = textureScale(texture);
       s.img.setScale(s.scale);
@@ -106,6 +132,7 @@ export class EntityRenderer {
   private walkPhase = 0;
   /** 1 right after a swing, decays to 0: a small lunge. */
   private punch = 0;
+  private readonly enemyAnims: Record<string, EnemyAnim> = {};
   private readonly onEnemyGone = (s: SlotSprite) => this.spawnGhost(s);
   visibleSprites = 0;
 
@@ -127,6 +154,20 @@ export class EntityRenderer {
     this.ownWeaponSprite = sim.content.weapons[sim.character.startingWeapon]?.sprite ?? '';
     this.player = scene.add.image(0, 0, sprite).setOrigin(0.5, 0.9);
     this.playerScale = textureScale(sprite);
+    for (const def of Object.values(sim.content.enemies)) {
+      const walk = ART_ANIM[`${def.sprite}-idle`];
+      if (!walk) continue;
+      const attackKey = `${def.sprite}-attack`;
+      const effectKey = `${def.sprite}-effect`;
+      this.enemyAnims[def.sprite] = {
+        walkKey: `${def.sprite}-idle`,
+        walk,
+        attackKey,
+        attack: ART_ANIM[attackKey],
+        effectKey,
+        effect: ART_ANIM[effectKey],
+      };
+    }
     const maxEffects = quality === 'low' ? 4 : 12;
     for (let i = 0; i < maxEffects; i++) {
       this.effects.push({
@@ -157,7 +198,7 @@ export class EntityRenderer {
     g.t = 0;
     g.scale = s.scale;
     g.img
-      .setTexture(s.img.texture.key)
+      .setTexture(s.img.texture.key, s.img.frame.name)
       .setFlipX(s.img.flipX)
       .setPosition(s.x, s.y)
       .setDepth(s.y)
@@ -170,9 +211,40 @@ export class EntityRenderer {
       .setVisible(true);
   }
 
+  /** Plays a GIF effect strip once, centred at (x, y) and `size` px wide. Skipped when every effect is busy. */
+  private playEffect(key: string, anim: ArtAnim, x: number, y: number, size: number): void {
+    let e: Effect | undefined;
+    for (const fx of this.effects) if (fx.t >= fx.dur) e = fx;
+    if (!e) return;
+    e.anim = anim;
+    e.spin = false;
+    e.t = 0;
+    e.dur = (anim.frames * anim.ms) / 1000;
+    e.weapon.setVisible(false);
+    e.img
+      .setTexture(key, FRAME[0])
+      .setPosition(x, y)
+      .setRotation(0)
+      .setScale(size / this.scene.textures.getFrame(key, FRAME[0]).width)
+      .setVisible(true)
+      .setAlpha(1)
+      .setDepth(y + 1e5)
+      .setBlendMode(Phaser.BlendModes.NORMAL);
+  }
+
   /** Arc weapon swing: crescent trail, plus the weapon art sweeping through the arc if it has art. */
   slash(texture: string, x: number, y: number, angle: number, radius: number, arcDeg: number): void {
     this.punch = 1;
+    const own = texture === this.ownWeaponSprite;
+    if (own && this.effect) {
+      // The drawing fills its square frame edge to edge, so the frame spans the weapon's reach (2 × radius).
+      this.playEffect(this.effectKey, this.effect, x, y - 30, radius * 2);
+      if (this.attack) {
+        this.attackT = 0;
+        this.idleT = 0;
+        return; // the GIFs are the whole swing: no light ring, no spinning weapon
+      }
+    }
     let e = this.effects[0]!;
     for (const fx of this.effects) if (fx.t >= fx.dur) e = fx;
     e.spin = arcDeg >= 360;
@@ -191,24 +263,6 @@ export class EntityRenderer {
       .setDepth(y + 1e5)
       .setBlendMode(Phaser.BlendModes.ADD);
     e.weapon.setVisible(false);
-    const own = texture === this.ownWeaponSprite;
-    if (own && this.effect) {
-      // The drawing fills its square frame edge to edge, so the frame spans the weapon's reach (2 × radius).
-      e.anim = this.effect;
-      e.spin = false;
-      e.dur = (this.effect.frames * this.effect.ms) / 1000;
-      e.img
-        .setTexture(this.effectKey, FRAME[0])
-        .setPosition(x, y - 30)
-        .setRotation(0)
-        .setScale((radius * 2) / this.scene.textures.getFrame(this.effectKey, FRAME[0]).width)
-        .setBlendMode(Phaser.BlendModes.NORMAL);
-    }
-    if (own && this.attack) {
-      this.attackT = 0; // the general's own spin animation shows the weapon
-      this.idleT = 0; // idle resumes from its first frame, which matches the attack's last
-      return;
-    }
     if (texture === 'fx-slash') return;
     const w = this.scene.textures.get(texture).getSourceImage().width;
     e.weapon
@@ -299,7 +353,8 @@ export class EntityRenderer {
 
     for (const e of sim.enemies.list) {
       if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
-      const s = this.enemies.get(e.slot, e.def.sprite, frame);
+      const a = this.enemyAnims[e.def.sprite];
+      const s = this.enemies.get(e.slot, a ? a.walkKey : e.def.sprite, frame);
       if (s.seen === frame && Math.abs(s.x - e.x) + Math.abs(s.y - e.y) > RESPAWN_JUMP && s.img.visible && view.contains(s.x, s.y)) {
         this.spawnGhost(s); // slot reused by a new enemy in the same frame the old one died
       }
@@ -311,7 +366,23 @@ export class EntityRenderer {
       let ey = 1;
       let lift = 0;
       let tilt = 0;
-      if (bob) {
+      if (a) {
+        // GIF frames only, no procedural motion. Attack once on touching the player, then walk again.
+        const atk = a.attack;
+        const atkDur = atk ? (atk.frames * atk.ms) / 1000 : 0;
+        if (atk && s.atkT >= atkDur) {
+          const dx = e.x - p.x;
+          const dy = e.y - p.y;
+          const reach = e.def.radius + p.radius + 6;
+          if (dx * dx + dy * dy < reach * reach) {
+            s.atkT = 0;
+            if (a.effect) this.playEffect(a.effectKey, a.effect, e.x, e.y - e.def.radius * 1.5, e.def.radius * 5);
+          }
+        }
+        s.atkT += dt;
+        if (atk && s.atkT < atkDur) img.setTexture(a.attackKey, FRAME[Math.min(atk.frames - 1, Math.floor((s.atkT * 1000) / atk.ms))]);
+        else img.setTexture(a.walkKey, FRAME[(Math.floor((this.time * 1000) / a.walk.ms) + e.slot) % a.walk.frames]);
+      } else if (bob) {
         // Hop speed follows walk speed; the slot offsets the phase so a crowd never moves in lockstep.
         const phase = this.time * e.def.speed * 0.13 + e.slot * 1.7;
         const hop = Math.abs(Math.sin(phase));

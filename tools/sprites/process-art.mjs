@@ -25,7 +25,8 @@ const characters = {
   '006_ma_chao': 'char-ma-chao',
   '007_huang_zhong': 'char-huang-zhong',
   // Enemies are smaller than generals; `hold` composites a weapon into the right fist.
-  '999_soldier': { key: 'enemy-yt-soldier', height: 72, hold: 'weapon.png' },
+  // For an enemy, idle.gif is its walk loop (enemies never stand still) and attack.gif plays on contact.
+  '000_monster': { key: 'enemy-yt-soldier', height: 72 },
 };
 
 const weapons = {
