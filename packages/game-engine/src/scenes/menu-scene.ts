@@ -44,7 +44,7 @@ export class MenuScene extends Phaser.Scene {
     this.scale.on('resize', onResize);
     this.events.once('shutdown', () => this.scale.off('resize', onResize));
 
-    if (data.title) this.s.ui.showTitle(() => this.showSelect());
+    if (data.title) this.s.ui.showTitle(() => this.showSelect(), ART['logo']);
     else this.showSelect();
   }
 
@@ -58,7 +58,7 @@ export class MenuScene extends Phaser.Scene {
         id: def.id,
         name: def.name,
         title: def.title,
-        description: def.description,
+        description: def.signatureDescription ?? def.description,
         selectable: unlocked && def.playable,
         portrait: ART[`${def.sprite}-idle`] ?? ART[def.sprite],
         portraitAnim: this.stripInfo(`${def.sprite}-idle`),

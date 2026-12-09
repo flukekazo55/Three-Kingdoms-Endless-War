@@ -94,7 +94,7 @@ export const TEXTURE_KEYS = [
 
 /** Queue real art for loading; call from a scene's preload(). */
 export function loadArt(scene: Phaser.Scene): void {
-  for (const [key, url] of Object.entries(ART)) scene.load.image(key, url);
+  for (const [key, url] of Object.entries(ART)) if (key !== 'logo') scene.load.image(key, url); // the logo is a DOM <img>, not a texture
 }
 
 /**

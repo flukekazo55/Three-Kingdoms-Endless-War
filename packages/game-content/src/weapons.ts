@@ -94,3 +94,24 @@ export const weapons: Record<string, WeaponDef> = {
     levels: [{ count: 1 }, { damage: 4 }, { cooldown: -0.15 }, { count: 1 }, { pierce: 1 }, { damage: 6 }, { count: 1 }],
   },
 };
+
+const evolutions: [string, string, string, string, Partial<WeaponStats>][] = [
+  ['green-dragon-blade', 'banner', 'azure-dragon-blade', 'Azure Dragon Blade', { damage: 28, area: 48 }],
+  ['serpent-spear', 'iron-armor', 'thunder-serpent', 'Thunder Serpent Spear', { damage: 32, area: 30, knockback: 290 }],
+  ['phoenix-twin-swords', 'ginseng', 'immortal-phoenix', 'Immortal Phoenix Swords', { damage: 14, area: 25, cooldown: -0.08 }],
+  ['white-lion-spear', 'swift-horse', 'white-lion-fang', 'White Lion Fang', { damage: 22, area: 35, cooldown: -0.1 }],
+  ['dragon-spear', 'swift-horse', 'silver-dragon-fang', 'Silver Dragon Fang', { damage: 18, count: 2, pierce: 4 }],
+  ['falcon-bow', 'war-drum', 'sunpiercer-bow', 'Sunpiercer Bow', { damage: 25, count: 2, speed: 100 }],
+  ['feather-fan', 'art-of-war', 'eight-gates-fan', 'Eight Gates Fan', { damage: 12, area: 12, knockback: 250, count: 2 }],
+  ['repeating-crossbow', 'lodestone', 'starfall-crossbow', 'Starfall Crossbow', { damage: 14, pierce: 4, count: 2 }],
+];
+
+for (const [sourceId, requiresPassive, into, name, bonus] of evolutions) {
+  const source = weapons[sourceId]!;
+  const base = { ...source.base };
+  for (const delta of [...source.levels, bonus]) {
+    for (const key of Object.keys(delta) as (keyof WeaponStats)[]) base[key] += delta[key]!;
+  }
+  weapons[into] = { ...source, id: into, name, base, description: `Evolution of ${source.name}.`, levels: [], offered: false };
+  source.evolution = { requiresPassive, into };
+}

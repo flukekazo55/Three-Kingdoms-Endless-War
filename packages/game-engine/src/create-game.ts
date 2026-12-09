@@ -39,7 +39,13 @@ export function createGame({ parent, dev }: CreateGameOptions): { game: Phaser.G
     backgroundColor: '#86c86a',
     banner: false,
     scale: { mode: Phaser.Scale.RESIZE, width: parent.clientWidth, height: parent.clientHeight },
-    render: { antialias: settings.quality === 'high', pixelArt: false, powerPreference: 'high-performance' },
+    render: {
+      antialias: settings.quality === 'high',
+      // Sprite edges already come from texture alpha. Avoid multisampling the full canvas.
+      antialiasGL: false,
+      pixelArt: false,
+      powerPreference: 'high-performance',
+    },
     // Input comes from @tks/platform-adapter and audio from WebAudioManager.
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     audio: { noAudio: true },

@@ -1,6 +1,6 @@
 import type { Rng } from '@tks/shared';
 import { weaponMaxLevel } from './rules';
-import type { ContentDB } from './types';
+import type { ContentDB, WeaponDef } from './types';
 
 export type UpgradeChoice =
   | { kind: 'weapon-new'; id: string; title: string; description: string }
@@ -11,6 +11,12 @@ export type UpgradeChoice =
 export interface UpgradeOwnership {
   weapons: ReadonlyMap<string, number>; // id -> level
   passives: ReadonlyMap<string, number>;
+}
+
+function weaponDescription(content: ContentDB, weapon: WeaponDef): string {
+  const recipe = weapon.evolution;
+  if (!recipe) return weapon.description;
+  return `${weapon.description} Evolve at Lv ${weaponMaxLevel(weapon)} with ${content.passives[recipe.requiresPassive]?.name ?? recipe.requiresPassive}.`;
 }
 
 /** Builds every currently valid upgrade, then picks up to `count` distinct ones at random. */
@@ -25,13 +31,19 @@ export function rollUpgradeChoices(
   for (const [id, level] of owned.weapons) {
     const def = content.weapons[id];
     if (def && level < weaponMaxLevel(def)) {
-      pool.push({ kind: 'weapon-level', id, title: `${def.name} Lv ${level + 1}`, description: def.description, nextLevel: level + 1 });
+      pool.push({
+        kind: 'weapon-level',
+        id,
+        title: `${def.name} Lv ${level + 1}`,
+        description: weaponDescription(content, def),
+        nextLevel: level + 1,
+      });
     }
   }
   if (owned.weapons.size < content.progression.maxWeapons) {
     for (const def of Object.values(content.weapons)) {
       if (!owned.weapons.has(def.id) && def.offered !== false) {
-        pool.push({ kind: 'weapon-new', id: def.id, title: `New: ${def.name}`, description: def.description });
+        pool.push({ kind: 'weapon-new', id: def.id, title: `New: ${def.name}`, description: weaponDescription(content, def) });
       }
     }
   }

@@ -11,11 +11,26 @@ export function validateContent(c: ContentDB): string[] {
     check(key === ch.id, `character key ${key} != id ${ch.id}`);
     check(ch.startingWeapon in c.weapons, `character ${ch.id}: unknown weapon ${ch.startingWeapon}`);
     check(ch.stats.maxHp > 0 && ch.stats.moveSpeed > 0, `character ${ch.id}: maxHp and moveSpeed must be > 0`);
+    if (ch.ultimate) {
+      const ult = ch.ultimate;
+      check(
+        ult.cooldown > 0 && ult.damage > 0 && ult.radius > 0 && ult.arcDeg > 0 && ult.arcDeg <= 360,
+        `character ${ch.id}: invalid ultimate stats`,
+      );
+    }
     if (ch.unlock?.type === 'defeatBoss') check(ch.unlock.stageId in c.stages, `character ${ch.id}: unknown unlock stage`);
   }
   for (const [key, w] of Object.entries(c.weapons)) {
     check(key === w.id, `weapon key ${key} != id ${w.id}`);
     check(w.base.cooldown > 0, `weapon ${w.id}: cooldown must be > 0`);
+    if (w.evolution) {
+      const target = c.weapons[w.evolution.into];
+      check(Object.hasOwn(c.passives, w.evolution.requiresPassive), `weapon ${w.id}: unknown evolution passive`);
+      check(
+        target?.offered === false && !target.evolution && target.id !== w.id,
+        `weapon ${w.id}: invalid evolution target ${w.evolution.into}`,
+      );
+    }
     check(w.base.count >= 1, `weapon ${w.id}: count must be >= 1`);
   }
   for (const [key, p] of Object.entries(c.passives)) {

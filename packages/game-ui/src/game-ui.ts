@@ -1,4 +1,4 @@
-import type { UpgradeChoice } from '@tks/game-core';
+import type { ContentDB, UltimateDef, UpgradeChoice } from '@tks/game-core';
 import { h } from './dom';
 import { injectStyles } from './styles';
 
@@ -11,6 +11,8 @@ export interface HudState {
   timeLeft: number;
   kills: number;
   bossActive: boolean;
+  ultimateCooldown: number;
+  itemCooldown: number;
 }
 
 /** Visual for a weapon, passive or upgrade: an image URL, else a one-character glyph. */
@@ -23,7 +25,8 @@ export interface LoadoutItem extends IconRef {
   id: string;
   name: string;
   kind: 'weapon' | 'passive';
-  level: number;
+  level?: number;
+  description?: string;
 }
 
 export interface MenuCharacter {
@@ -65,10 +68,13 @@ const fmtTime = (sec: number) => {
 
 const MAX_SLOTS = 6;
 
-function slot(item: (IconRef & { name?: string; level?: number; kind?: string }) | undefined, big = false): HTMLElement {
+function slot(
+  item: (IconRef & { name?: string; level?: number; kind?: string; description?: string }) | undefined,
+  big = false,
+): HTMLElement {
   const el = h('div', { className: `tks-slot${big ? ' big' : ''}${item ? ` ${item.kind ?? ''}` : ' empty'}` });
   if (!item) return el;
-  el.title = item.name ?? '';
+  el.title = item.description ? `${item.name} · ${item.description}` : (item.name ?? '');
   el.setAttribute('aria-label', item.level ? `${item.name} level ${item.level}` : (item.name ?? ''));
   el.append(item.icon ? h('img', { src: item.icon, alt: '' }) : item.glyph);
   if (item.level) el.append(h('small', { textContent: String(item.level) }));
@@ -115,6 +121,10 @@ export class GameUI {
     skills: HTMLElement;
     timer: HTMLElement;
     kills: HTMLElement;
+    ultimate?: HTMLButtonElement;
+    item?: HTMLElement;
+    ultimateName?: string;
+    itemName?: string;
     last: string;
     lastHp: number;
   };
@@ -159,7 +169,8 @@ export class GameUI {
   }
 
   /** Login-style title over the key visual. */
-  showTitle(onBegin: () => void): void {
+  /** `logo`: URL of the game logo image; without it a text wordmark is shown. */
+  showTitle(onBegin: () => void, logo?: string): void {
     this.hideHud();
     const begin = h('button', { className: 'jade', textContent: 'Tap to Begin', onclick: onBegin });
     begin.dataset.testid = 'begin';
@@ -167,7 +178,9 @@ export class GameUI {
     const el = h(
       'div',
       { className: 'tks-title' },
-      h('h1', { className: 'tks-wordmark' }, 'Three Kingdoms', h('small', { textContent: 'SURVIVORS' })),
+      logo
+        ? h('h1', { className: 'tks-logo' }, h('img', { src: logo, alt: 'Three Kingdoms: Endless War' }))
+        : h('h1', { className: 'tks-wordmark' }, 'Three Kingdoms', h('small', { textContent: 'ENDLESS WAR' })),
       begin,
     );
     el.dataset.overlay = '1';
@@ -329,7 +342,16 @@ export class GameUI {
 
   // ------------------------------------------------------------- HUD
 
-  showHud(onPause: () => void, touch: boolean, portrait?: string): void {
+  showHud(
+    onPause: () => void,
+    touch: boolean,
+    portrait: string | undefined,
+    abilities: {
+      ultimate?: UltimateDef;
+      item?: ContentDB['emergencyItem'];
+      onUltimate: () => void;
+    },
+  ): void {
     this.hideHud();
     const xp = h('i');
     const lv = h('div', { className: 'tks-lv' });
@@ -341,6 +363,23 @@ export class GameUI {
     const timer = h('div', { className: 'tks-timer' });
     const kills = h('div', { className: 'tks-kills' });
     const pauseBtn = h('button', { className: 'tks-pause-btn', textContent: 'II', ariaLabel: 'Pause', onclick: onPause });
+    const ultimate =
+      abilities.ultimate &&
+      h('button', {
+        className: 'jade tks-ultimate',
+        title: abilities.ultimate.description,
+        onclick: abilities.onUltimate,
+      });
+    if (ultimate) {
+      ultimate.dataset.testid = 'ultimate';
+      ultimate.dataset.ready = touch ? 'Ready' : 'Space';
+    }
+    const item =
+      abilities.item &&
+      h('span', {
+        className: 'tks-emergency-item',
+        title: `Auto-triggers when ${abilities.item.nearbyEnemies} enemies are nearby.`,
+      });
     const el = h(
       'div',
       { className: 'tks-hud' },
@@ -353,9 +392,27 @@ export class GameUI {
       ),
       timer,
       pauseBtn,
+      h('div', { className: 'tks-abilities' }, item ?? null, ultimate ?? null),
     );
     this.layer.prepend(el);
-    this.hud = { el, xp, lv, hp, hpGhost, hpText, face, skills, timer, kills, last: '', lastHp: Infinity };
+    this.hud = {
+      el,
+      xp,
+      lv,
+      hp,
+      hpGhost,
+      hpText,
+      face,
+      skills,
+      timer,
+      kills,
+      ultimate,
+      item,
+      ultimateName: abilities.ultimate?.name,
+      itemName: abilities.item?.name,
+      last: '',
+      lastHp: Infinity,
+    };
     this.renderSkills();
     this.touchZone.style.display = touch ? 'block' : 'none';
   }
@@ -375,9 +432,16 @@ export class GameUI {
     const hud = this.hud;
     if (!hud) return;
     const hp = Math.ceil(s.hp);
-    const key = `${hp}|${s.maxHp}|${s.xp}|${s.xpNext}|${s.level}|${Math.ceil(s.timeLeft)}|${s.kills}|${s.bossActive}`;
+    const ultimateSec = Math.ceil(s.ultimateCooldown);
+    const itemSec = Math.ceil(s.itemCooldown);
+    const key = `${ultimateSec}|${itemSec}|${hp}|${s.maxHp}|${s.xp}|${s.xpNext}|${s.level}|${Math.ceil(s.timeLeft)}|${s.kills}|${s.bossActive}`;
     if (key === hud.last) return;
     hud.last = key;
+    if (hud.ultimate) {
+      hud.ultimate.disabled = ultimateSec > 0;
+      hud.ultimate.textContent = `${hud.ultimateName} · ${ultimateSec > 0 ? `${ultimateSec}s` : hud.ultimate.dataset.ready}`;
+    }
+    if (hud.item) hud.item.textContent = `${hud.itemName} · ${itemSec > 0 ? `${itemSec}s` : 'Auto ready'}`;
     const hpPct = `${Math.max(0, (s.hp / s.maxHp) * 100)}%`;
     hud.xp.style.width = `${Math.min(100, (s.xp / s.xpNext) * 100)}%`;
     hud.hp.style.width = hpPct;

@@ -43,15 +43,16 @@ as they are, at the GIF's own timing: no added bob, lean or cross-fade. The spri
 `effect.gif` in the same folder is the swing effect. It is cropped square around the GIF's centre so it stays
 centred on the general, and stored as `fx/<key>-effect@<frames>x<ms>.png`. It replaces the procedural light
 ring for his own weapon, scaled so the frame spans the weapon's reach (2 × area radius), and plays once per swing.
-For a general whose own weapon is a projectile (Zhao Yun's spear), draw `effect.gif` pointing right: each shot
-plays `attack.gif` and lays the effect along the flight path (rotated to the target, as long as the shot's reach),
-and the plain projectile sprite is hidden. If an effect reads too big or too small, set `effectScale` on the weapon in `game-content/src/weapons.ts` (visual only; the hit area is unchanged). Frames are 192 px (96 at 1x) so the strip stays under 4096 px wide: wider textures break on weak GPUs.
+For a projectile weapon (Zhao Yun's spear, Zhuge Liang's fan), draw `effect.gif` pointing right: it replaces the
+projectile sprite and flies with it, rotated to its heading, its frames spread over the whole flight. The owner's
+own shots also play `attack.gif`. If an effect reads too big or too small, set `effectScale` on the weapon in `game-content/src/weapons.ts` (visual only; the hit area is unchanged). Frames are 192 px (96 at 1x) so the strip stays under 4096 px wide: wider textures break on weak GPUs.
 
 **Animated enemies:** the same three files work for an enemy folder mapped in the `characters` table (for
-example `000_monster/` → `enemy-yt-soldier`). For an enemy, `idle.gif` is its walk loop (enemies never stand
+example `000_monster_soldier/` → `enemy-yt-soldier`, `000_monster_zealot/`, `000_monster_armored_rebel/`). For an enemy, `idle.gif` is its walk loop (enemies never stand
 still; each one starts on a different frame), `attack.gif` plays once each time it touches the player, and
-`effect.gif` plays around it at that moment. No procedural hop or tilt is added. Enemies without GIFs keep the
-old hop animation.
+`effect.gif` plays around it at that moment, turned toward the player (draw a directional effect pointing right). No procedural hop or tilt is added. Enemies without GIFs keep the
+old hop animation. A boss with skills uses `effect.gif` for its slam (drawn over the slam area) and an optional
+`effect2.gif`, drawn pointing right, that flies on each bolt of its ranged volley (`000_monster_zhang_jiao/`).
 
 Source files are optional. When one is missing, `pnpm art` keeps the sprite already committed in
 `packages/game-assets/assets/`, so the source folder may hold only the GIFs being worked on.

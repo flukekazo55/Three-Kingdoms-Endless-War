@@ -41,13 +41,18 @@ export const enemies: Record<string, EnemyDef> = {
     id: 'zhang-jiao',
     name: 'Zhang Jiao, Lord of Heaven',
     behavior: 'chase',
-    hp: 2500,
-    speed: 62,
-    damage: 25,
+    hp: 4000,
+    speed: 70,
+    damage: 30,
     radius: 34,
     xp: 100,
     weight: 0.95,
     sprite: 'boss-zhang-jiao',
     boss: true,
+    skills: {
+      slam: { damage: 35, radius: 150, cooldown: 3 },
+      // Long-range talisman fan: reaches the player from well off screen.
+      volley: { damage: 18, range: 1000, cooldown: 2.2, count: 7, spreadDeg: 80, speed: 340, radius: 16, lifetime: 3.2 },
+    },
   },
 };

@@ -44,6 +44,8 @@ interface EnemyAnim {
   attack?: ArtAnim;
   effectKey: string;
   effect?: ArtAnim;
+  /** false when a slam skill already shows effect.gif, so touching the player doesn't play it twice. */
+  contactFx: boolean;
 }
 
 /** Death animation: the enemy flattens and fades while a puff expands. */
@@ -91,6 +93,11 @@ class SlotSprites {
   }
 
   /** Hides sprites not drawn this frame; `onGone` gets those that vanished from inside `view` (deaths). */
+  /** The sprite of `slot`, if it was ever drawn. */
+  at(slot: number): SlotSprite | undefined {
+    return this.slots[slot];
+  }
+
   hideUnseen(frame: number, view?: Phaser.Geom.Rectangle, onGone?: (s: SlotSprite) => void): number {
     let visible = 0;
     for (const s of this.used) {
@@ -125,6 +132,9 @@ export class EntityRenderer {
   private readonly enemies: SlotSprites;
   private readonly projectiles: SlotSprites;
   private readonly gems: SlotSprites;
+  private readonly bolts: SlotSprites;
+  /** Enemy sprite → its effect2.gif, drawn on each hostile bolt. */
+  private readonly boltFx: Record<string, { key: string; anim: ArtAnim }> = {};
   private readonly effects: Effect[] = [];
   private readonly ghosts: Ghost[] = [];
   private readonly playerScale: number;
@@ -163,6 +173,7 @@ export class EntityRenderer {
     this.enemies = new SlotSprites(scene);
     this.projectiles = new SlotSprites(scene);
     this.gems = new SlotSprites(scene);
+    this.bolts = new SlotSprites(scene);
     const sprite = sim.character.sprite;
     this.idleKey = `${sprite}-idle`;
     this.idle = ART_ANIM[this.idleKey];
@@ -178,6 +189,8 @@ export class EntityRenderer {
     this.player = scene.add.image(0, 0, sprite).setOrigin(0.5, 0.9);
     this.playerScale = textureScale(sprite);
     for (const def of Object.values(sim.content.enemies)) {
+      const fx2 = ART_ANIM[`${def.sprite}-effect2`];
+      if (fx2) this.boltFx[def.sprite] = { key: `${def.sprite}-effect2`, anim: fx2 };
       const walk = ART_ANIM[`${def.sprite}-idle`];
       if (!walk) continue;
       const attackKey = `${def.sprite}-attack`;
@@ -189,6 +202,7 @@ export class EntityRenderer {
         attack: ART_ANIM[attackKey],
         effectKey,
         effect: ART_ANIM[effectKey],
+        contactFx: !def.skills?.slam,
       };
     }
     const maxEffects = quality === 'low' ? 4 : 12;
@@ -209,7 +223,7 @@ export class EntityRenderer {
       for (let d = 0; d < 4; d++) digits.push(scene.add.image(0, 0, 'fx-digits', FRAME[0]).setVisible(false).setDepth(1e7));
       this.damageNums.push({ digits, len: 0, x: 0, y: 0, t: DMG_DUR });
     }
-    const maxGhosts = quality === 'low' ? 6 : 24;
+    const maxGhosts = quality === 'low' ? 0 : 24;
     for (let i = 0; i < maxGhosts; i++) {
       this.ghosts.push({
         img: scene.add.image(0, 0, 'fx-poof').setVisible(false).setOrigin(0.5, 0.9),
@@ -258,6 +272,14 @@ export class EntityRenderer {
     for (let i = d.len; i < 4; i++) d.digits[i]!.setVisible(false);
   }
 
+  /** An enemy used a skill: it plays attack.gif; a slam also plays effect.gif over the hit area. */
+  enemySkill(slot: number, sprite: string, skill: 'slam' | 'volley', x: number, y: number, radius: number): void {
+    const s = this.enemies.at(slot);
+    if (s) s.atkT = 0;
+    const a = this.enemyAnims[sprite];
+    if (skill === 'slam' && a?.effect) this.playEffect(a.effectKey, a.effect, x, y - 20, radius * 2 * 1.125); // ring drawn ~0.9 of its frame
+  }
+
   /** Plays a GIF effect strip once, centred at (x, y) and `size` px wide. Skipped when every effect is busy. */
   private playEffect(key: string, anim: ArtAnim, x: number, y: number, size: number, rotation = 0): void {
     let e: Effect | undefined;
@@ -279,22 +301,12 @@ export class EntityRenderer {
       .setBlendMode(Phaser.BlendModes.NORMAL);
   }
 
-  /**
-   * Projectile weapon with an effect.gif (drawn pointing right): the effect is laid along the flight path, from
-   * the general out to `reach`, and the plain projectile sprite is hidden. His own weapon also plays attack.gif.
-   */
-  thrust(texture: string, x: number, y: number, angle: number, reach: number): void {
-    const fx = this.weaponFx[texture];
-    if (!fx) return;
-    const cx = Math.cos(angle);
-    const cy = Math.sin(angle);
-    const len = reach * fx.scale;
-    this.playEffect(fx.key, fx.anim, x + (cx * len) / 2, y - 30 + (cy * len) / 2, len, angle);
-    if (this.attack && texture === this.ownWeaponSprite) {
-      this.attackT = 0;
-      this.idleT = 0;
-      this.flip = cx < 0; // face the target for the whole thrust
-    }
+  /** The general's own projectile weapon fired: play attack.gif facing the target. The effect rides the projectile. */
+  thrust(texture: string, _x: number, _y: number, angle: number, _reach: number): void {
+    if (!this.attack || texture !== this.ownWeaponSprite) return;
+    this.attackT = 0;
+    this.idleT = 0;
+    this.flip = Math.cos(angle) < 0; // face the target for the whole attack
   }
 
   /** Arc weapon swing: crescent trail, plus the weapon art sweeping through the arc if it has art. */
@@ -401,7 +413,8 @@ export class EntityRenderer {
     this.time += dt;
     const sim = this.sim;
     const p = sim.player;
-    const bob = true; // animation is a few setters per visible sprite: cheap enough for phones (low quality) too
+    const detailed = this.quality === 'high';
+    const timeMs = this.time * 1000;
     const x0 = view.x - CULL_MARGIN;
     const y0 = view.y - CULL_MARGIN;
     const x1 = view.right + CULL_MARGIN;
@@ -420,7 +433,7 @@ export class EntityRenderer {
       if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
       const a = this.enemyAnims[e.def.sprite];
       const s = this.enemies.get(e.slot, a ? a.walkKey : e.def.sprite, frame);
-      if (s.seen === frame && Math.abs(s.x - e.x) + Math.abs(s.y - e.y) > RESPAWN_JUMP && s.img.visible && view.contains(s.x, s.y)) {
+      if (detailed && Math.abs(s.x - e.x) + Math.abs(s.y - e.y) > RESPAWN_JUMP && s.img.visible && view.contains(s.x, s.y)) {
         this.spawnGhost(s); // slot reused by a new enemy in the same frame the old one died
       }
       s.x = e.x;
@@ -441,13 +454,20 @@ export class EntityRenderer {
           const reach = e.def.radius + p.radius + 6;
           if (dx * dx + dy * dy < reach * reach) {
             s.atkT = 0;
-            if (a.effect) this.playEffect(a.effectKey, a.effect, e.x, e.y - e.def.radius * 1.5, e.def.radius * 5);
+            // effect.gif is drawn pointing right: turn it toward the player (a ring looks the same either way)
+            if (a.effect && a.contactFx)
+              this.playEffect(a.effectKey, a.effect, e.x, e.y - e.def.radius * 1.5, e.def.radius * 5, Math.atan2(-dy, -dx));
           }
         }
         s.atkT += dt;
-        if (atk && s.atkT < atkDur) img.setTexture(a.attackKey, FRAME[Math.min(atk.frames - 1, Math.floor((s.atkT * 1000) / atk.ms))]);
-        else img.setTexture(a.walkKey, FRAME[(Math.floor((this.time * 1000) / a.walk.ms) + e.slot) % a.walk.frames]);
-      } else if (bob) {
+        const attacking = atk && s.atkT < atkDur;
+        const key = attacking ? a.attackKey : a.walkKey;
+        const animFrame = attacking
+          ? FRAME[Math.min(atk.frames - 1, Math.floor((s.atkT * 1000) / atk.ms))]!
+          : FRAME[(Math.floor(timeMs / a.walk.ms) + e.slot) % a.walk.frames]!;
+        if (img.texture.key !== key) img.setTexture(key, animFrame);
+        else if (img.frame.name !== animFrame) img.setFrame(animFrame);
+      } else if (detailed) {
         // Hop speed follows walk speed; the slot offsets the phase so a crowd never moves in lockstep.
         const phase = this.time * e.def.speed * 0.13 + e.slot * 1.7;
         const hop = Math.abs(Math.sin(phase));
@@ -473,7 +493,8 @@ export class EntityRenderer {
         if (flash) img.setTint(0x5a5a5a).setTintMode(Phaser.TintModes.ADD);
         else img.setTint(0xffffff).setTintMode(Phaser.TintModes.MULTIPLY);
       }
-      if (e.hp < e.maxHp) {
+      // Low quality keeps boss health readable without two extra draws for every wounded soldier.
+      if (e.hp < e.maxHp && (detailed || e.def.boss)) {
         if (!s.bar) {
           s.barBg = this.scene.add.image(0, 0, 'fx-px').setTint(0x2a1a10).setAlpha(0.85);
           s.bar = this.scene.add.image(0, 0, 'fx-px').setTint(0xe0443a).setOrigin(0, 0.5);
@@ -497,20 +518,63 @@ export class EntityRenderer {
 
     for (const pr of sim.projectiles.list) {
       if (pr.x < x0 || pr.x > x1 || pr.y < y0 || pr.y > y1) continue;
-      if (this.weaponFx[pr.sprite]) continue; // effect.gif already shows the thrust
+      const fx = this.weaponFx[pr.sprite];
+      const angle = Math.atan2(pr.vy, pr.vx);
+      if (fx) {
+        // effect.gif (drawn pointing right) flies with the projectile, its frames spread over the whole flight
+        const speed = Math.hypot(pr.vx, pr.vy);
+        const size = speed * pr.maxLife * fx.scale;
+        const f = Math.min(fx.anim.frames - 1, Math.floor((1 - pr.life / pr.maxLife) * fx.anim.frames));
+        const img = this.projectiles.get(pr.slot, fx.key, frame).img;
+        img
+          .setTexture(fx.key, FRAME[f])
+          .setVisible(true)
+          .setPosition(pr.x - (pr.vx / speed) * size * 0.3, pr.y - 30 - (pr.vy / speed) * size * 0.3) // head leads
+          .setRotation(angle)
+          .setScale(size / img.frame.width)
+          .setDepth(pr.y + 1e5);
+        continue;
+      }
       this.projectiles
         .get(pr.slot, pr.sprite, frame)
         .img.setVisible(true)
         .setPosition(pr.x, pr.y - 20)
-        .setRotation(Math.atan2(pr.vy, pr.vx))
+        .setRotation(angle)
         .setDepth(pr.y + 1e5);
+    }
+
+    for (const b of sim.bolts.list) {
+      if (b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue;
+      const fx = this.boltFx[b.sprite];
+      const angle = Math.atan2(b.vy, b.vx);
+      if (fx) {
+        const f = Math.min(fx.anim.frames - 1, Math.floor((1 - b.life / b.maxLife) * fx.anim.frames * 2) % fx.anim.frames); // loops twice per flight
+        const img = this.bolts.get(b.slot, fx.key, frame).img;
+        img
+          .setTexture(fx.key, FRAME[f])
+          .setVisible(true)
+          .setPosition(b.x, b.y - 30)
+          .setRotation(angle)
+          .setScale((b.radius * 6) / img.frame.width)
+          .setDepth(b.y + 1e5);
+      } else {
+        this.bolts
+          .get(b.slot, 'fx-bolt', frame)
+          .img.setVisible(true)
+          .setPosition(b.x, b.y - 30)
+          .setRotation(angle)
+          .setDepth(b.y + 1e5);
+      }
     }
 
     for (const g of sim.gems.list) {
       if (g.x < x0 || g.x > x1 || g.y < y0 || g.y > y1) continue;
       const img = this.gems.get(g.slot, 'gem', frame).img;
       // Each gem starts at a different frame so the sparkles don't flash in unison.
-      if (this.gemFrames > 1) img.setFrame(FRAME[(Math.floor(this.time / 0.12) + g.slot) % this.gemFrames]!);
+      if (this.gemFrames > 1) {
+        const animFrame = FRAME[(Math.floor(this.time / 0.12) + g.slot) % this.gemFrames]!;
+        if (img.frame.name !== animFrame) img.setFrame(animFrame);
+      }
       img
         .setVisible(true)
         .setPosition(g.x, g.y - 4 + Math.sin(this.time * 4 + g.slot) * 2)
@@ -518,9 +582,10 @@ export class EntityRenderer {
     }
 
     this.visibleSprites =
-      this.enemies.hideUnseen(frame, view, bob ? this.onEnemyGone : undefined) +
+      this.enemies.hideUnseen(frame, view, detailed ? this.onEnemyGone : undefined) +
       this.projectiles.hideUnseen(frame) +
-      this.gems.hideUnseen(frame);
+      this.gems.hideUnseen(frame) +
+      this.bolts.hideUnseen(frame);
 
     for (const g of this.ghosts) {
       if (g.t >= GHOST_DUR) continue;

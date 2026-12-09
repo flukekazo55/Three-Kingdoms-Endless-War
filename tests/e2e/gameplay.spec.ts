@@ -110,3 +110,14 @@ for (const [name, width, height] of [
     await expect.poll(async () => (await state(page))?.status).toBe('running');
   });
 }
+
+test('ultimate starts ready and enters cooldown via keyboard or touch', async ({ page, isMobile }) => {
+  await startRun(page);
+  const ultimate = page.getByTestId('ultimate');
+  await expect(ultimate).toBeInViewport({ ratio: 1 });
+  await expect(ultimate).toBeEnabled();
+  if (isMobile) await ultimate.tap();
+  else await page.keyboard.press('Space');
+  await expect(ultimate).toBeDisabled();
+  await expect(ultimate).toHaveText(/Azure Dragon Judgment · \d+s/);
+});

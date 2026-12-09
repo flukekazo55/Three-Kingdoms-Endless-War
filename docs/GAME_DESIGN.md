@@ -14,20 +14,21 @@ Select general → Enter battlefield → Survive waves (auto attack) → Collect
 Unlock content ← Rewards ← Defeat boss ← Level up → Choose 1 of 3 upgrades ←──┘
 ```
 
-| Step             | Phase 1 status | Notes                                                                  |
-| ---------------- | -------------- | ---------------------------------------------------------------------- |
-| Character select | ✅             | 7 generals with portraits; unlock rules supported, unused for now      |
-| Movement, camera | ✅             | WASD/arrows, floating joystick; camera follows with smoothing          |
-| Waves            | ✅             | Wave windows are fractions of stage duration; HP ramps per minute      |
-| Auto attack      | ✅             | `arc` (melee sweep) and `projectile` (piercing) weapon kinds           |
-| EXP and level up | ✅             | Gems are magnetised inside pickup radius; level-up pauses the run      |
-| Upgrades         | ✅             | New weapon / weapon level / passive / heal fallback                    |
-| Hit feedback     | ✅             | Rising damage numbers (sim `enemyHit` event); HP bar over hurt enemies |
-| Boss             | ✅             | Zhang Jiao spawns when the timer ends; killing him wins                |
-| Victory/defeat   | ✅             | End screen with time, level, kills, unlocks                            |
-| Pause/restart    | ✅             | Esc/P/button; auto-pause on tab hide or blur                           |
-| Local save       | ✅             | IndexedDB: runs, kills, best time, bosses defeated, unlocks            |
-| Weapon evolution | ⏳             | `WeaponDef.evolution` type defined; logic and data not built           |
+| Step             | Phase 1 status | Notes                                                                                              |
+| ---------------- | -------------- | -------------------------------------------------------------------------------------------------- |
+| Character select | ✅             | 5 selectable generals; 2 are hidden pending animation sets                                         |
+| Movement, camera | ✅             | WASD/arrows, floating joystick; camera follows with smoothing                                      |
+| Waves            | ✅             | Wave windows are fractions of stage duration; HP ramps per minute                                  |
+| Auto attack      | ✅             | `arc` (melee sweep) and `projectile` (piercing) weapon kinds                                       |
+| EXP and level up | ✅             | Gems are magnetised inside pickup radius; level-up pauses the run                                  |
+| Upgrades         | ✅             | New weapon / weapon level / passive / heal fallback                                                |
+| Hit feedback     | ✅             | Rising damage numbers (sim `enemyHit` event); HP bar over hurt enemies                             |
+| Boss             | ✅             | Zhang Jiao spawns when the timer ends; killing him wins. Skills: slam + long-range talisman volley |
+| Victory/defeat   | ✅             | End screen with time, level, kills, unlocks                                                        |
+| Pause/restart    | ✅             | Esc/P/button; auto-pause on tab hide or blur                                                       |
+| Local save       | ✅             | IndexedDB: runs, kills, best time, bosses defeated, unlocks                                        |
+| Weapon evolution | ✅             | Max-level weapon plus a matching passive upgrades the weapon in place                              |
+| Combat abilities | ✅             | Character signatures, manual ultimates, and an automatic Smoke Bomb                                |
 
 ## Generals
 
@@ -59,7 +60,9 @@ speed instead of extra swings. Ranged weapons aim at the nearest enemy in any di
 
 - 15 minutes (`?duration=` overrides it for testing). Grassland and village.
 - Enemies: Yellow Turban Soldier (basic), Zealot (fast, fragile), Armored Rebel (tanky elite,
-  resists knockback). Boss: Zhang Jiao, Lord of Heaven.
+  resists knockback). Boss: Zhang Jiao, Lord of Heaven (4000 HP). Two skills, data in `EnemyDef.skills`: a **slam** shockwave
+  around him (35 damage, 150 px, every 3 s) and a **talisman volley**, a fan of 7 bolts aimed at you from up to
+  1000 px away (18 damage each, every 2.2 s), so standing far off is not safe.
 - Planned but not yet built: **archers** (ranged, keep their distance), village and bamboo decor, terrain obstacles.
 
 ## Meta progression
@@ -76,3 +79,21 @@ weapon base stats and per-level deltas, passive amounts, and max weapons.
 
 - Business model (premium, ads, or cosmetics) affects meta progression depth. Decide before Phase 2.
 - Run length on mobile: 15 minutes may be long. Consider a 10-minute "skirmish" mode.
+
+## Weapon evolutions and combat abilities
+
+- An owned weapon evolves as soon as it reaches level 8 and its matching passive is owned at any level. Either upgrade order works. The evolved weapon replaces the original in its slot and keeps its remaining attack cooldown. Upgrade cards and weapon tooltips show the recipe.
+- Every general has a signature passive and an ultimate that starts ready. Press Space or tap the ability button. Forward ultimates aim in the last movement direction. Timers advance only during active combat.
+- The Smoke Bomb automatically pushes enemies back and grants two seconds of contact-damage immunity when at least eight enemies are within 145 px. It recharges in 45 seconds and its status appears in the HUD.
+
+| General     | Signature                                | Ultimate                                                  | Evolution passive |
+| ----------- | ---------------------------------------- | --------------------------------------------------------- | ----------------- |
+| Guan Yu     | More weapon damage against nearby groups | Azure Dragon Judgment hits a wide circle                  | Battle Banner     |
+| Zhang Fei   | Extra armor at half health or below      | Roar of Changban pushes enemies away and grants immunity  | Iron Armor        |
+| Liu Bei     | Heals on kills                           | Peach Garden Oath heals and attracts XP gems              | Ginseng           |
+| Zhao Yun    | Faster weapon recovery while moving      | Sevenfold Dragon Thrust deals heavy forward damage        | Swift Horse       |
+| Zhuge Liang | Stronger weapon knockback                | Eight Gates Tempest scatters enemies and attracts XP gems | Art of War        |
+| Ma Chao     | More weapon damage while moving          | White Lion Stampede sweeps forward and grants immunity    | Swift Horse       |
+| Huang Zhong | More weapon damage while still           | Heavenly Falcon Volley hits a long forward fan            | War Drum          |
+
+Ma Chao and Huang Zhong are defined in content and remain hidden in character selection while their animation sets are pending.

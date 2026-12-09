@@ -39,7 +39,11 @@ const CSS = `
 .tks-pause-btn { position: absolute; top: 18px; right: 10px; width: 44px; height: 44px; padding: 0 !important; border-radius: 50% !important;
   background: var(--lacquer) !important; color: var(--gold) !important; }
 
-/* ---------- skill / inventory slots */
+.tks-abilities { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); right: max(12px, env(safe-area-inset-right)); display: grid; justify-items: end; gap: 6px; font-size: 12px; }
+.tks-emergency-item { background: var(--lacquer); border-radius: 8px; padding: 4px 8px; }
+.tks-ui .tks-ultimate { padding: 6px 10px; }
+
+ /* ---------- skill / inventory slots */
 .tks-slot { position: relative; width: 32px; height: 32px; border-radius: 8px; border: 2px solid var(--gold); background: linear-gradient(#5a3a26, var(--lacquer-2));
   display: grid; place-items: center; font-size: 16px; color: var(--gold-hi); text-shadow: none; flex: none; }
 .tks-slot.weapon { border-color: var(--jade); }
@@ -68,6 +72,8 @@ const CSS = `
 .tks-wordmark { margin: 4px 0; line-height: 1; font-size: clamp(28px, min(8vw, 11vh), 60px); font-weight: 900; letter-spacing: 1px; color: var(--gold);
   font-family: "Kaiti SC", "STKaiti", "KaiTi", "Ma Shan Zheng", Georgia, serif; text-shadow: 0 3px 0 var(--cinnabar-dk), 0 6px 0 #0007, 0 0 24px #f2c23066; }
 .tks-wordmark small { display: block; font-size: .42em; color: var(--ivory); letter-spacing: 6px; text-shadow: 0 2px 0 #0008; margin-top: 6px; }
+.tks-logo { margin: 0; line-height: 0; }
+.tks-logo img { display: block; width: min(92vw, 640px, 120vh); height: auto; filter: drop-shadow(0 8px 18px #000a); }
 .tks-panel p { margin: 6px 0; opacity: .9; }
 .tks-cards { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 12px 0; }
 .tks-card { width: 150px; padding: 8px 10px !important; font-size: 14px; text-align: left; display: flex; flex-direction: column; gap: 4px;

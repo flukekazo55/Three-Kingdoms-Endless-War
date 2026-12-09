@@ -51,7 +51,7 @@ export interface WeaponDef {
   effectScale?: number;
   /** false: never offered as a new weapon on level-up (still usable as a starting weapon). Default true. */
   offered?: boolean;
-  /** Extension point (not implemented yet): evolve when max level + passive owned. */
+  /** Evolve immediately when max level and the required passive are owned. */
   evolution?: { requiresPassive: string; into: string };
 }
 
@@ -67,6 +67,28 @@ export interface PassiveDef {
 
 export type CharacterRole = 'warrior' | 'lancer' | 'strategist' | 'archer';
 
+export type Signature =
+  | { kind: 'crowdDamage'; enemies: number; multiplier: number }
+  | { kind: 'lowHealthArmor'; armor: number }
+  | { kind: 'healOnKill'; hp: number }
+  | { kind: 'movingCooldown'; multiplier: number }
+  | { kind: 'movingDamage'; multiplier: number }
+  | { kind: 'stillDamage'; multiplier: number }
+  | { kind: 'knockback'; multiplier: number };
+
+export interface UltimateDef {
+  name: string;
+  description: string;
+  cooldown: number;
+  damage: number;
+  radius: number;
+  arcDeg: number;
+  knockback: number;
+  heal?: number;
+  guard?: number;
+  magnet?: boolean;
+}
+
 export interface CharacterDef {
   id: string;
   name: string;
@@ -75,6 +97,9 @@ export interface CharacterDef {
   faction: 'shu' | 'wei' | 'wu' | 'neutral';
   description: string;
   startingWeapon: string;
+  signature?: Signature;
+  signatureDescription?: string;
+  ultimate?: UltimateDef;
   stats: PlayerStats;
   sprite: string;
   /** false = data defined but gameplay not implemented yet; hidden from selection. */
@@ -100,6 +125,24 @@ export interface EnemyDef {
   weight: number;
   sprite: string;
   boss?: boolean;
+  /** Extra attacks on top of contact damage (bosses). */
+  skills?: EnemySkills;
+}
+
+export interface EnemySkills {
+  /** Shockwave around the enemy whenever the player is within `radius` (renderer: effect.gif). */
+  slam?: { damage: number; radius: number; cooldown: number };
+  /** Fan of `count` bolts aimed at the player when within `range` (renderer: effect2.gif rides each bolt). */
+  volley?: {
+    damage: number;
+    range: number;
+    cooldown: number;
+    count: number;
+    spreadDeg: number;
+    speed: number;
+    radius: number;
+    lifetime: number;
+  };
 }
 
 export interface WaveDef {
@@ -139,4 +182,12 @@ export interface ContentDB {
   enemies: Record<string, EnemyDef>;
   stages: Record<string, StageDef>;
   progression: ProgressionDef;
+  emergencyItem?: {
+    name: string;
+    nearbyEnemies: number;
+    radius: number;
+    cooldown: number;
+    knockback: number;
+    guard: number;
+  };
 }

@@ -4,17 +4,19 @@ Targets (engineering goals, not guarantees): **60 FPS desktop, 30–60 FPS mobil
 
 ## What's in place
 
-| Technique                  | Where                                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------ |
-| Object pooling             | `Pool<T>` for enemies, projectiles, gems; renderer reuses one image per slot         |
-| Spatial hashing            | `SpatialHash`: typed arrays, counting-sort rebuild each step, dedup by stamp         |
-| Fixed timestep             | 60 Hz, max 5 steps/frame, then drop time                                             |
-| No allocation in hot loops | Preallocated scratch arrays; events only for rare things                             |
-| Camera culling             | Renderer skips and hides entities outside `worldView` + 96 px                        |
-| Batching                   | All unit images share a few textures; WebGL batches them. Real art goes into atlases |
-| Limited effects            | Slash effects: fixed ring of 4 (low) / 12 (high)                                     |
-| Quality setting            | `low` (mobile default): no bobbing, fewer effects, no antialias                      |
-| DOM HUD diffing            | DOM writes only when a displayed value changes                                       |
+| Technique                  | Where                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| Object pooling             | `Pool<T>` for enemies, projectiles, gems; renderer reuses one image per slot          |
+| Spatial hashing            | `SpatialHash`: typed arrays, counting-sort rebuild each step, dedup by stamp          |
+| Fixed timestep             | 60 Hz, max 5 steps/frame, then drop time                                              |
+| No allocation in hot loops | Preallocated scratch arrays; events only for rare things                              |
+| Camera culling             | Renderer skips and hides entities outside `worldView` + 96 px                         |
+| Batching                   | All unit images share a few textures; WebGL batches them. Real art goes into atlases  |
+| Limited effects            | Slash effects: fixed ring of 4 (low) / 12 (high)                                      |
+| Quality setting            | `low` (mobile default): fewer effects, no procedural enemy bobbing, boss HP bars only |
+| WebGL antialiasing         | Canvas multisampling is off. `high` still uses linear texture filtering.              |
+| Animation frame updates    | Enemy and gem sprites update their texture frame only when the frame changes.         |
+| DOM HUD diffing            | DOM writes only when a displayed value changes                                        |
 
 ## Measured so far (actually run)
 
@@ -23,8 +25,13 @@ Targets (engineering goals, not guarantees): **60 FPS desktop, 30–60 FPS mobil
 | Vitest, Node 24, 503 enemies, 120 steps (Apple Silicon) | ≈ 0.12 ms per simulation step               |
 | Headless Chromium (no GPU), `?stress=500`, 1280×720     | ≈ 40 FPS, step ≈ 0.19 ms, 506 sprites drawn |
 
-So simulation cost is negligible at this scale. The headless frame rate is bound by software rendering and
-does not predict real GPUs. **Not yet measured on real desktop GPUs or phones.** Do that next (backlog #13)
+A/B on the same production build in headless Chromium at 1280×720, seed 7, low quality, and
+515 enemies at the end of each 6-second sample. Two runs per setting changed only WebGL canvas
+multisampling. With it on, frame intervals exceeded 25 ms in 69–76 frames per sample and p95
+was 33.4 ms. With it off, 1–3 frames exceeded 25 ms and p95 was 16.7–16.8 ms. The debug
+overlay showed 0.17–0.19 ms per simulation step in both configurations.
+
+The headless frame rate is bound by software rendering and does not predict real GPUs. **Not yet measured on real desktop GPUs or phones.** Do that next (backlog #13)
 and record the numbers here.
 
 ## How to measure

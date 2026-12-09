@@ -64,6 +64,25 @@ describe('gameplay loop (headless)', () => {
     expect(sim.kills).toBeGreaterThan(0);
   });
 
+  it('the boss slams up close and fires talisman volleys from afar', () => {
+    const sim = newSim({ durationSec: 1 });
+    const skills: string[] = [];
+    let hurt = 0;
+    sim.events.on('enemySkill', (e) => skills.push(e.skill));
+    sim.events.on('playerHurt', () => hurt++);
+    run(sim, 1.2); // boss spawns at the end of the (1 s) stage, far away
+    let sawBolts = false;
+    for (let i = 0; i < 20 / DT && (sim.status === 'running' || sim.status === 'levelup'); i++) {
+      sim.step(DT, idle);
+      if (sim.bolts.size > 0) sawBolts = true;
+      if (sim.status === 'levelup') sim.chooseUpgrade(0);
+    }
+    expect(skills).toContain('volley');
+    expect(skills).toContain('slam'); // it walks in and slams
+    expect(sawBolts).toBe(true);
+    expect(hurt).toBeGreaterThan(0);
+  });
+
   it('reports every hit, including killing blows, for damage numbers', () => {
     const sim = newSim();
     let hits = 0;
@@ -133,5 +152,69 @@ describe('gameplay loop (headless)', () => {
     const ms = (performance.now() - t0) / steps;
     console.info(`[stress] ${sim.enemies.size} enemies, ${ms.toFixed(3)} ms / step`);
     expect(sim.enemies.size).toBeGreaterThanOrEqual(450);
+  });
+});
+
+describe('combat abilities', () => {
+  it.each(['weapon first', 'passive first'])('evolves the blade in one slot (%s)', (order) => {
+    const sim = newSim();
+    const blade = sim.weapons.get('green-dragon-blade')!;
+    const { into, requiresPassive } = blade.def.evolution!;
+    blade.level = order === 'weapon first' ? 7 : 8;
+    if (order === 'weapon first') sim.passives.set(requiresPassive, 1);
+    sim.grantXp(sim.xpNext);
+    sim.pendingChoices =
+      order === 'weapon first'
+        ? [{ kind: 'weapon-level', id: blade.def.id, title: '', description: '', nextLevel: 8 }]
+        : [{ kind: 'passive', id: requiresPassive, title: '', description: '', nextLevel: 1 }];
+    sim.chooseUpgrade(0);
+    expect([...sim.weapons.keys()]).toEqual([into]);
+    expect(sim.weapons.get(into)!.stats.damage).toBeGreaterThan(blade.stats.damage);
+  });
+
+  it('triggers the smoke bomb only when surrounded and recharges in combat', () => {
+    const sim = newSim({ stressEnemies: 8 });
+    sim.step(DT, idle);
+    const enemies = sim.enemies.list;
+    for (let i = 0; i < 7; i++) {
+      const angle = (i * Math.PI) / 4;
+      enemies[i]!.x = Math.cos(angle) * 105;
+      enemies[i]!.y = Math.sin(angle) * 105;
+    }
+    sim.step(DT, idle);
+    expect(sim.itemCooldown).toBe(0);
+    enemies[7]!.x = 75;
+    enemies[7]!.y = -75;
+    sim.step(DT, idle);
+    expect(sim.itemCooldown).toBe(content.emergencyItem!.cooldown);
+    expect(sim.player.invuln).toBe(content.emergencyItem!.guard);
+    expect(enemies[7]!.ky).toBeLessThan(0);
+    sim.step(DT, idle);
+    expect(sim.itemCooldown).toBeLessThan(content.emergencyItem!.cooldown);
+  });
+
+  it('applies Guan Yu’s crowd bonus and deals ultimate damage only when ready', () => {
+    const sim = newSim({ stressEnemies: 3 });
+    sim.step(DT, idle);
+    for (let i = 0; i < 3; i++) {
+      const e = sim.enemies.list[i]!;
+      e.x = 40 + i * 20;
+      e.y = 0;
+      e.hp = 1000;
+    }
+    let damage = 0;
+    sim.events.on('enemyHit', (e) => {
+      damage = e.damage;
+    });
+    sim.weapons.get('green-dragon-blade')!.timer = 0;
+    sim.step(DT, idle);
+    expect(damage).toBeCloseTo(14 * 1.1 * 1.35);
+
+    sim.step(DT, { ...idle, ultimate: true });
+    expect(damage).toBeCloseTo(sim.character.ultimate!.damage * 1.1);
+    expect(sim.ultimateCooldown).toBe(sim.character.ultimate!.cooldown);
+    damage = 0;
+    sim.step(DT, { ...idle, ultimate: true });
+    expect(damage).toBe(0);
   });
 });

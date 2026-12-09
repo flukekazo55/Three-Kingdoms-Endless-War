@@ -33,7 +33,7 @@ bonuses, relationships, equipment, talents, achievements. Optional co-op multipl
 | --- | ------------------------------------------------------------------------------------ | ---- |
 | 1   | Playtest-tune early waves: first enemies currently take ~10 s to arrive              | S    |
 | 2   | Archer enemy: `ranged` behaviour + hostile projectiles                               | M    |
-| 3   | Weapon evolution: Guan Yu's blade + War Drum → evolved blade                         | M    |
+| 3   | Weapon evolution shipped: Guan Yu’s blade + Battle Banner → Azure Dragon Blade       | M    |
 | 4   | Damage numbers and death puff (pooled, quality-gated)                                | S    |
 | 5   | Boss mechanics for Zhang Jiao: telegraphed lightning AoE, summons                    | M    |
 | 7   | Zhuge Liang: `chain` lightning weapon kind                                           | M    |

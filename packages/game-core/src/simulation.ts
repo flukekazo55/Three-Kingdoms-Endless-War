@@ -1,7 +1,7 @@
 import { Emitter, Rng } from '@tks/shared';
 import type { RunResult } from './meta';
 import { Pool, type Pooled } from './pool';
-import { applyPassives, computeDamage, weaponStatsAtLevel, xpToNext } from './rules';
+import { applyPassives, computeDamage, weaponMaxLevel, weaponStatsAtLevel, xpToNext } from './rules';
 import { SpatialHash } from './spatial-hash';
 import type { CharacterDef, ContentDB, EnemyDef, PlayerStats, StageDef, WeaponDef, WeaponStats } from './types';
 import { rollUpgradeChoices, type UpgradeChoice } from './upgrades';
@@ -12,6 +12,7 @@ export type RunStatus = 'running' | 'levelup' | 'paused' | 'victory' | 'defeat';
 export interface MoveInput {
   x: number;
   y: number;
+  ultimate?: boolean;
 }
 
 export interface Player {
@@ -35,6 +36,23 @@ export interface Enemy extends Pooled {
   kx: number; // knockback velocity
   ky: number;
   hitFlash: number;
+  /** Seconds until each skill is ready again. */
+  slamT: number;
+  volleyT: number;
+}
+
+/** Hostile bolt from an enemy skill; hurts the player. */
+export interface Bolt extends Pooled {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  /** Sprite of the enemy that fired it. */
+  sprite: string;
 }
 
 export interface Projectile extends Pooled {
@@ -47,6 +65,8 @@ export interface Projectile extends Pooled {
   knockback: number;
   pierceLeft: number;
   life: number;
+  /** Lifetime at launch, so the renderer can play an effect over the whole flight. */
+  maxLife: number;
   sprite: string;
   readonly hits: Int32Array;
   hitCount: number;
@@ -67,10 +87,13 @@ export interface WeaponInstance {
 }
 
 export interface SimEvents {
+  /** Reused per attack. Read it in the handler. */
   weaponFired: { weaponId: string; sprite: string; x: number; y: number; angle: number; radius: number; arcDeg: number };
   playerHurt: { hp: number; damage: number };
   /** One object reused for every hit (no allocation in the step loop): read it in the handler, don't keep it. */
   enemyHit: { x: number; y: number; radius: number; damage: number };
+  /** Reused per cast. `slot` is the caster's enemy slot. */
+  enemySkill: { slot: number; sprite: string; skill: 'slam' | 'volley'; x: number; y: number; radius: number };
   levelUp: { level: number; choices: UpgradeChoice[] };
   bossSpawned: { enemyId: string };
   runEnded: RunResult;
@@ -109,7 +132,9 @@ function alreadyHit(pr: Projectile, slot: number): boolean {
  */
 export class Simulation {
   readonly events = new Emitter<SimEvents>();
+  private readonly fireEvent: SimEvents['weaponFired'] = { weaponId: '', sprite: '', x: 0, y: 0, angle: 0, radius: 0, arcDeg: 0 };
   private readonly hitEvent: SimEvents['enemyHit'] = { x: 0, y: 0, radius: 0, damage: 0 };
+  private readonly skillEvent: SimEvents['enemySkill'] = { slot: 0, sprite: '', skill: 'slam', x: 0, y: 0, radius: 0 };
   readonly content: ContentDB;
   readonly character: CharacterDef;
   readonly stage: StageDef;
@@ -119,6 +144,7 @@ export class Simulation {
   readonly enemies: Pool<Enemy>;
   readonly projectiles: Pool<Projectile>;
   readonly gems: Pool<Gem>;
+  readonly bolts: Pool<Bolt>;
   readonly weapons = new Map<string, WeaponInstance>();
   readonly passives = new Map<string, number>();
 
@@ -130,6 +156,8 @@ export class Simulation {
   xpNext: number;
   pendingChoices: UpgradeChoice[] = [];
   bossSpawned = false;
+  ultimateCooldown = 0;
+  itemCooldown = 0;
   spawnRadius = DEFAULT_SPAWN_RADIUS;
 
   private readonly rng: Rng;
@@ -172,6 +200,8 @@ export class Simulation {
       kx: 0,
       ky: 0,
       hitFlash: 0,
+      slamT: 0,
+      volleyT: 0,
     }));
     this.projectiles = new Pool(opts.maxProjectiles ?? 300, (slot) => ({
       slot,
@@ -185,9 +215,23 @@ export class Simulation {
       knockback: 0,
       pierceLeft: 0,
       life: 0,
+      maxLife: 0,
       sprite: '',
       hits: new Int32Array(MAX_PROJECTILE_HITS),
       hitCount: 0,
+    }));
+    this.bolts = new Pool(120, (slot) => ({
+      slot,
+      alive: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      damage: 0,
+      radius: 0,
+      life: 0,
+      maxLife: 0,
+      sprite: '',
     }));
     this.gems = new Pool(opts.maxGems ?? 400, (slot) => ({ slot, alive: false, x: 0, y: 0, value: 0, magnet: false }));
     this.hash = new SpatialHash(64, maxEnemies);
@@ -206,14 +250,17 @@ export class Simulation {
     this.updatePlayer(dt, input);
     this.spawn(dt);
     this.hash.build(this.enemies.list.length, this.enemyX, this.enemyY);
+    this.updateAbilities(dt, input.ultimate === true);
     this.updateEnemies(dt);
     this.updateWeapons(dt);
     this.updateProjectiles(dt);
+    this.updateBolts(dt);
     this.updateGems(dt);
 
     this.enemies.compact();
     this.projectiles.compact();
     this.gems.compact();
+    this.bolts.compact();
 
     if (this.player.hp <= 0) return this.finish(false);
     if (this.bossKilled) return this.finish(true);
@@ -241,6 +288,7 @@ export class Simulation {
         this.player.hp = Math.min(this.player.stats.maxHp, this.player.hp + this.content.progression.healChoiceAmount);
         break;
     }
+    this.evolveWeapons();
     this.pendingLevelUps--;
     this.pendingChoices = [];
     this.status = 'running';
@@ -326,6 +374,8 @@ export class Simulation {
     e.maxHp = e.hp = def.hp * (1 + this.stage.hpGrowthPerMin * minutes);
     e.kx = e.ky = 0;
     e.hitFlash = 0;
+    e.slamT = (def.skills?.slam?.cooldown ?? 0) * 0.5;
+    e.volleyT = (def.skills?.volley?.cooldown ?? 0) * 0.5;
     return true;
   }
 
@@ -365,20 +415,132 @@ export class Simulation {
         e.y += oy * push;
       }
 
+      if (e.def.skills) this.useSkills(e, dist, dt);
+
       // Contact damage.
-      if (p.invuln <= 0 && dist < r + p.radius) {
-        const damage = computeDamage(e.def.damage, 1, p.stats.armor);
-        p.hp -= damage;
-        p.invuln = PLAYER_INVULN_SEC;
-        this.events.emit('playerHurt', { hp: p.hp, damage });
+      if (dist < r + p.radius) this.hurtPlayer(e.def.damage);
+    }
+  }
+
+  private useSkills(e: Enemy, dist: number, dt: number): void {
+    const p = this.player;
+    const { slam, volley } = e.def.skills!;
+    if (slam) {
+      e.slamT -= dt;
+      if (e.slamT <= 0 && dist < slam.radius + p.radius) {
+        e.slamT = slam.cooldown;
+        this.emitSkill(e, 'slam', slam.radius);
+        this.hurtPlayer(slam.damage);
       }
     }
+    if (volley) {
+      e.volleyT -= dt;
+      if (e.volleyT <= 0 && dist < volley.range) {
+        e.volleyT = volley.cooldown;
+        const base = Math.atan2(p.y - e.y, p.x - e.x);
+        const step = volley.count > 1 ? (volley.spreadDeg * Math.PI) / 180 / (volley.count - 1) : 0;
+        for (let c = 0; c < volley.count; c++) {
+          const b = this.bolts.acquire();
+          if (!b) break;
+          const a = base + (c - (volley.count - 1) / 2) * step;
+          b.x = e.x;
+          b.y = e.y;
+          b.vx = Math.cos(a) * volley.speed;
+          b.vy = Math.sin(a) * volley.speed;
+          b.damage = volley.damage;
+          b.radius = volley.radius;
+          b.life = b.maxLife = volley.lifetime;
+          b.sprite = e.def.sprite;
+        }
+        this.emitSkill(e, 'volley', volley.range);
+      }
+    }
+  }
+
+  private emitSkill(e: Enemy, skill: 'slam' | 'volley', radius: number): void {
+    const ev = this.skillEvent;
+    ev.slot = e.slot;
+    ev.sprite = e.def.sprite;
+    ev.skill = skill;
+    ev.x = e.x;
+    ev.y = e.y;
+    ev.radius = radius;
+    this.events.emit('enemySkill', ev);
+  }
+
+  /** Any damage to the player: armour (and a low-health armour signature) applies; invulnerability frames block it. */
+  private hurtPlayer(base: number): void {
+    const p = this.player;
+    if (p.invuln > 0) return;
+    const signature = this.character.signature;
+    const bonus = signature?.kind === 'lowHealthArmor' && p.hp <= p.stats.maxHp / 2 ? signature.armor : 0;
+    const damage = computeDamage(base, 1, p.stats.armor + bonus);
+    p.hp -= damage;
+    p.invuln = PLAYER_INVULN_SEC;
+    this.events.emit('playerHurt', { hp: p.hp, damage });
+  }
+
+  private updateBolts(dt: number): void {
+    const p = this.player;
+    for (const b of this.bolts.list) {
+      if (!b.alive) continue;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      const dx = b.x - p.x;
+      const dy = b.y - p.y;
+      const min = b.radius + p.radius;
+      if (p.invuln <= 0 && dx * dx + dy * dy < min * min) {
+        this.hurtPlayer(b.damage);
+        b.alive = false;
+      } else if (b.life <= 0) b.alive = false;
+    }
+  }
+
+  private updateAbilities(dt: number, useUltimate: boolean): void {
+    this.itemCooldown = Math.max(0, this.itemCooldown - dt);
+    this.ultimateCooldown = Math.max(0, this.ultimateCooldown - dt);
+    const p = this.player;
+    const item = this.content.emergencyItem;
+    if (item && this.itemCooldown === 0 && this.countNearby(item.radius, item.nearbyEnemies) >= item.nearbyEnemies) {
+      this.itemCooldown = item.cooldown;
+      p.invuln = Math.max(p.invuln, item.guard);
+      this.sweep('emergency-item', 'fx-slash', item.radius, 360, 0, item.knockback, Math.atan2(p.facingY, p.facingX));
+    }
+
+    const ult = this.character.ultimate;
+    if (!ult || !useUltimate || this.ultimateCooldown > 0) return;
+    this.ultimateCooldown = ult.cooldown;
+    if (ult.heal) p.hp = Math.min(p.stats.maxHp, p.hp + ult.heal);
+    if (ult.guard) p.invuln = Math.max(p.invuln, ult.guard);
+    this.sweep(
+      'ultimate',
+      'fx-slash',
+      ult.radius,
+      ult.arcDeg,
+      computeDamage(ult.damage, p.stats.might),
+      ult.knockback,
+      Math.atan2(p.facingY, p.facingX),
+    );
+    if (ult.magnet) for (const gem of this.gems.list) gem.magnet = true;
+  }
+
+  private countNearby(radius: number, limit: number): number {
+    const p = this.player;
+    const near = this.hash.query(p.x, p.y, radius, this.near);
+    let count = 0;
+    for (const i of near) {
+      const e = this.enemies.list[i]!;
+      if (e.alive && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= radius ** 2 && ++count >= limit) break;
+    }
+    return count;
   }
 
   private updateWeapons(dt: number): void {
     const p = this.player;
     for (const w of this.weapons.values()) {
-      w.timer -= dt;
+      const signature = this.character.signature;
+      w.timer -= signature?.kind === 'movingCooldown' && p.moving ? dt / signature.multiplier : dt;
       if (w.timer > 0) continue;
       const fired = w.def.kind === 'arc' ? this.fireArc(w) : this.fireProjectiles(w);
       // No target: retry next tick instead of wasting the cooldown.
@@ -390,29 +552,54 @@ export class Simulation {
     const p = this.player;
     const s = w.stats;
     const radius = s.area * p.stats.area;
-    const half = (s.arcDeg * Math.PI) / 360;
-    const damage = computeDamage(s.damage, p.stats.might);
-    const list = this.enemies.list;
-    const near = this.near;
+    const damage = this.weaponDamage(s.damage, radius);
+    const knockback = this.weaponKnockback(s.knockback);
     const facing = Math.atan2(p.facingY, p.facingX);
     for (let c = 0; c < s.count; c++) {
       const angle = facing + (c * Math.PI * 2) / s.count;
-      this.hash.query(p.x, p.y, radius + this.maxEnemyRadius, near);
-      for (let k = 0; k < near.length; k++) {
-        const e = list[near[k]!]!;
-        if (!e.alive) continue;
-        const dx = e.x - p.x;
-        const dy = e.y - p.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist > radius + e.def.radius) continue;
-        let diff = Math.atan2(dy, dx) - angle;
-        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-        if (Math.abs(diff) > half && dist > e.def.radius + p.radius) continue;
-        this.hitEnemy(e, damage, dx / (dist || 1), dy / (dist || 1), s.knockback);
-      }
-      this.events.emit('weaponFired', { weaponId: w.def.id, sprite: w.def.sprite, x: p.x, y: p.y, angle, radius, arcDeg: s.arcDeg });
+      this.sweep(w.def.id, w.def.sprite, radius, s.arcDeg, damage, knockback, angle);
     }
     return true;
+  }
+
+  private sweep(weaponId: string, sprite: string, radius: number, arcDeg: number, damage: number, knockback: number, angle: number): void {
+    const p = this.player;
+    const half = (arcDeg * Math.PI) / 360;
+    const list = this.enemies.list;
+    const near = this.near;
+    this.hash.query(p.x, p.y, radius + this.maxEnemyRadius, near);
+    for (let k = 0; k < near.length; k++) {
+      const e = list[near[k]!]!;
+      if (!e.alive) continue;
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > radius + e.def.radius) continue;
+      let diff = Math.atan2(dy, dx) - angle;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      if (Math.abs(diff) > half && dist > e.def.radius + p.radius) continue;
+      if (damage > 0) this.hitEnemy(e, damage, dx / (dist || 1), dy / (dist || 1), knockback);
+      else this.pushEnemy(e, dx / (dist || 1), dy / (dist || 1), knockback);
+    }
+    this.emitFire(weaponId, sprite, angle, radius, arcDeg);
+  }
+
+  private weaponDamage(base: number, radius: number): number {
+    const signature = this.character.signature;
+    const p = this.player;
+    if (
+      signature &&
+      ((signature.kind === 'movingDamage' && p.moving) ||
+        (signature.kind === 'stillDamage' && !p.moving) ||
+        (signature.kind === 'crowdDamage' && this.countNearby(radius, signature.enemies) >= signature.enemies))
+    )
+      base *= signature.multiplier;
+    return computeDamage(base, p.stats.might);
+  }
+
+  private weaponKnockback(base: number): number {
+    const signature = this.character.signature;
+    return signature?.kind === 'knockback' ? base * signature.multiplier : base;
   }
 
   private fireProjectiles(w: WeaponInstance): boolean {
@@ -430,6 +617,8 @@ export class Simulation {
     if (!target) return false;
     const base = Math.atan2(target.y - p.y, target.x - p.x);
     const spread = 0.18;
+    const damage = this.weaponDamage(s.damage, 160);
+    const knockback = this.weaponKnockback(s.knockback);
     for (let c = 0; c < s.count; c++) {
       const pr = this.projectiles.acquire();
       if (!pr) break;
@@ -438,23 +627,16 @@ export class Simulation {
       pr.y = p.y;
       pr.vx = Math.cos(angle) * s.speed;
       pr.vy = Math.sin(angle) * s.speed;
-      pr.damage = computeDamage(s.damage, p.stats.might);
+      pr.damage = damage;
       pr.radius = s.area * p.stats.area;
-      pr.knockback = s.knockback;
+      pr.knockback = knockback;
       pr.pierceLeft = Math.max(1, s.pierce);
       pr.life = s.lifetime;
+      pr.maxLife = s.lifetime;
       pr.sprite = w.def.sprite;
       pr.hitCount = 0;
       // radius = how far it flies, arcDeg 0 marks a projectile
-      this.events.emit('weaponFired', {
-        weaponId: w.def.id,
-        sprite: w.def.sprite,
-        x: p.x,
-        y: p.y,
-        angle,
-        radius: s.speed * s.lifetime,
-        arcDeg: 0,
-      });
+      this.emitFire(w.def.id, w.def.sprite, angle, s.speed * s.lifetime, 0);
     }
     return true;
   }
@@ -509,6 +691,18 @@ export class Simulation {
 
   // ---------------------------------------------------------------- helpers
 
+  private emitFire(weaponId: string, sprite: string, angle: number, radius: number, arcDeg: number): void {
+    const event = this.fireEvent;
+    event.weaponId = weaponId;
+    event.sprite = sprite;
+    event.x = this.player.x;
+    event.y = this.player.y;
+    event.angle = angle;
+    event.radius = radius;
+    event.arcDeg = arcDeg;
+    this.events.emit('weaponFired', event);
+  }
+
   private hitEnemy(e: Enemy, damage: number, nx: number, ny: number, knockback: number): void {
     e.hp -= damage;
     e.hitFlash = 0.1;
@@ -518,14 +712,23 @@ export class Simulation {
     ev.radius = e.def.radius;
     ev.damage = damage;
     this.events.emit('enemyHit', ev);
-    const k = knockback * (1 - e.def.weight);
-    e.kx += nx * k;
-    e.ky += ny * k;
+    this.pushEnemy(e, nx, ny, knockback);
     if (e.hp > 0) return;
     e.alive = false;
     this.kills++;
+    const signature = this.character.signature;
+    if (signature?.kind === 'healOnKill') {
+      const p = this.player;
+      p.hp = Math.min(p.stats.maxHp, p.hp + signature.hp);
+    }
     this.dropGem(e.x, e.y, e.def.xp);
     if (e.def.boss) this.bossKilled = true;
+  }
+
+  private pushEnemy(e: Enemy, nx: number, ny: number, knockback: number): void {
+    const k = knockback * (1 - e.def.weight);
+    e.kx += nx * k;
+    e.ky += ny * k;
   }
 
   private dropGem(x: number, y: number, value: number): void {
@@ -568,6 +771,17 @@ export class Simulation {
     const def = this.content.weapons[id];
     if (!def || this.weapons.has(id)) return;
     this.weapons.set(id, { def, level: 1, timer: 0.5, stats: weaponStatsAtLevel(def, 1, { ...def.base }) });
+  }
+
+  private evolveWeapons(): void {
+    for (const [id, weapon] of this.weapons) {
+      const recipe = weapon.def.evolution;
+      if (!recipe || weapon.level < weaponMaxLevel(weapon.def) || !this.passives.has(recipe.requiresPassive)) continue;
+      const def = this.content.weapons[recipe.into];
+      if (!def || this.weapons.has(def.id)) continue;
+      this.weapons.delete(id);
+      this.weapons.set(def.id, { def, level: 1, timer: weapon.timer, stats: { ...def.base } });
+    }
   }
 
   private recomputeStats(): void {

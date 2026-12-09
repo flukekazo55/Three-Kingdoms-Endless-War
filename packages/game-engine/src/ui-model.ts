@@ -26,7 +26,18 @@ export const choiceIcon = (content: ContentDB) => (c: UpgradeChoice) => iconFor(
 
 export function loadoutOf(sim: Simulation): LoadoutItem[] {
   const items: LoadoutItem[] = [];
-  for (const [id, w] of sim.weapons) items.push({ id, name: w.def.name, kind: 'weapon', level: w.level, ...iconFor(sim.content, id) });
+  for (const [id, w] of sim.weapons) {
+    const recipe = w.def.evolution;
+    const passive = recipe && sim.content.passives[recipe.requiresPassive];
+    items.push({
+      id,
+      name: w.def.name,
+      kind: 'weapon',
+      level: w.def.levels.length ? w.level : undefined,
+      description: passive ? `Evolve at Lv ${w.def.levels.length + 1} with ${passive.name}` : w.def.description,
+      ...iconFor(sim.content, id),
+    });
+  }
   for (const [id, level] of sim.passives) {
     items.push({ id, name: sim.content.passives[id]?.name ?? id, kind: 'passive', level, ...iconFor(sim.content, id) });
   }

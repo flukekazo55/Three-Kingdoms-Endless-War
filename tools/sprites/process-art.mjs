@@ -26,7 +26,10 @@ const characters = {
   '007_huang_zhong': 'char-huang-zhong',
   // Enemies are smaller than generals; `hold` composites a weapon into the right fist.
   // For an enemy, idle.gif is its walk loop (enemies never stand still) and attack.gif plays on contact.
-  '000_monster': { key: 'enemy-yt-soldier', height: 72 },
+  '000_monster_soldier': { key: 'enemy-yt-soldier', height: 72 },
+  '000_monster_zealot': { key: 'enemy-yt-zealot', height: 64 },
+  '000_monster_armored_rebel': { key: 'enemy-yt-armored', height: 80 },
+  '000_monster_zhang_jiao': { key: 'boss-zhang-jiao', height: 130 },
 };
 
 const weapons = {
@@ -387,6 +390,9 @@ for (const [dir, entry] of Object.entries(characters)) {
   else log(key, KEEP);
   if (existsSync(attack)) log(`${key}-attack`, await processCharacterAnim(attack, `${key}-attack`, undefined, height));
   if (existsSync(effect)) log(`${key}-effect`, await processEffect(effect, `${key}-effect`));
+  // A second effect (a boss's ranged skill), drawn pointing right like a projectile effect.
+  const effect2 = join(SRC, dir, 'effect2.gif');
+  if (existsSync(effect2)) log(`${key}-effect2`, await processEffect(effect2, `${key}-effect2`));
 }
 for (const [path, key] of Object.entries(weapons)) {
   const file = join(SRC, path);

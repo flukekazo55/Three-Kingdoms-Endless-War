@@ -33,6 +33,7 @@ export class BattleScene extends Phaser.Scene {
   init(data: { characterId: string }): void {
     this.characterId = data.characterId;
     this.acc = 0;
+    this.move.ultimate = false;
   }
 
   create(): void {
@@ -61,6 +62,10 @@ export class BattleScene extends Phaser.Scene {
       s.audio.play('hit');
     });
     sim.events.on('enemyHit', (e) => this.view.damageNumber(e.x, e.y - 58 - e.radius * 1.5, e.damage, 0xffd75a));
+    sim.events.on('enemySkill', (e) => {
+      this.view.enemySkill(e.slot, e.sprite, e.skill, e.x, e.y, e.radius);
+      if (e.skill === 'slam') this.cameras.main.shake(140, 0.008);
+    });
     sim.events.on('playerHurt', (e) => {
       this.view.damageNumber(sim.player.x, sim.player.y - 105, e.damage, 0xff4d3d); // red: damage taken
       s.audio.play('hurt');
@@ -96,7 +101,11 @@ export class BattleScene extends Phaser.Scene {
       );
     });
 
-    s.ui.showHud(() => this.pauseRun(), s.platform.isTouch, ART[sim.character.sprite]);
+    s.ui.showHud(() => this.pauseRun(), s.platform.isTouch, ART[sim.character.sprite], {
+      ultimate: sim.character.ultimate,
+      item: sim.content.emergencyItem,
+      onUltimate: this.requestUltimate,
+    });
     s.ui.setLoadout(loadoutOf(sim));
     window.addEventListener('keydown', this.onKey);
     const stopLifecycle = watchLifecycle({ onPause: () => this.pauseRun() });
@@ -120,6 +129,7 @@ export class BattleScene extends Phaser.Scene {
     let steps = 0;
     while (this.acc >= STEP && steps < MAX_STEPS_PER_FRAME) {
       sim.step(STEP, this.move);
+      this.move.ultimate = false;
       this.acc -= STEP;
       steps++;
     }
@@ -140,6 +150,8 @@ export class BattleScene extends Phaser.Scene {
       timeLeft: sim.timeLeft,
       kills: sim.kills,
       bossActive: sim.bossSpawned,
+      ultimateCooldown: sim.ultimateCooldown,
+      itemCooldown: sim.itemCooldown,
     });
 
     if (s.settings.debug && (this.debugTimer -= deltaMs) <= 0) {
@@ -157,7 +169,15 @@ export class BattleScene extends Phaser.Scene {
     this.sim.spawnRadius = Math.hypot(size.width, size.height) / 2 + 60;
   }
 
+  private requestUltimate = (): void => {
+    if (this.sim.status === 'running') this.move.ultimate = true;
+  };
+
   private onKey = (e: KeyboardEvent): void => {
+    if (e.code === 'Space' && this.sim.status === 'running' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      if (!e.repeat) this.requestUltimate();
+    }
     if ((e.key === 'Escape' || e.key === 'p') && this.sim.status === 'running') this.pauseRun();
     if (e.key === 'F3' || e.key === '`') {
       this.s.settings.debug = !this.s.settings.debug;
@@ -167,6 +187,7 @@ export class BattleScene extends Phaser.Scene {
 
   private pauseRun(): void {
     if (this.sim.status !== 'running') return;
+    this.move.ultimate = false;
     this.sim.pause();
     this.s.ui.showPause(
       {

@@ -11,6 +11,7 @@ export const content: ContentDB = {
   passives,
   enemies,
   stages,
+  emergencyItem: { name: 'Smoke Bomb', nearbyEnemies: 8, radius: 145, cooldown: 45, knockback: 900, guard: 2 },
   progression: { xpBase: 5, xpLinear: 7, xpExponent: 1.15, maxWeapons: 4, choicesPerLevel: 3, healChoiceAmount: 30 },
 };
 

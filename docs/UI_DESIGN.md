@@ -103,7 +103,7 @@ Ease-out everywhere, with a 150–250 ms duration. Buttons squash slightly to 0.
 - Pause screen with the inventory grid (6 + 6 slots) and run stats.
 - The run-end screen styled as the reward popup.
 - Character select with a role tag and stat bars.
-- A title screen over the key visual.
+- A title screen over the key visual, showing the game logo (`game-assets/assets/ui/logo.png`, 1200 px wide, palette PNG ~200 KB, drawn as a DOM `<img>` and not loaded as a texture). Without the file it falls back to a text wordmark.
 
 **Not built:**
 
