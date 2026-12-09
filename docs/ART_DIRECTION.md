@@ -155,6 +155,20 @@ Fill in the brackets.
 > halberd. Clean fantasy background with an ancient Chinese village and mountains in the distance. Fun and
 > friendly online RPG mood. Original designs only, not a copy of any existing game.
 
+### XP gem
+
+The gem is the most common sprite on screen, so it must read at 20 px: bold silhouette, few facets, bright
+highlight. It must not be yellow (enemy colour). It ships as `assets/fx/gem.png` (transparent, about 40×48 px at 2×).
+
+> Original cute stylized 3D game pickup icon: a small magical spirit crystal for an ancient Chinese fantasy
+> chibi game, chunky rounded teardrop gem shape with 4 to 6 big soft facets, glowing sky-blue to cyan
+> gradient, bright white specular highlight on the top left, soft inner glow, tiny sparkle star beside it,
+> thin gold cloud-pattern cap on top, polished vinyl-toy render, soft lighting, readable silhouette at very
+> small size, centered, front view, single object, plain white background. Original design, no text.
+
+Tier variants, if XP tiers are added later: swap the colour to "jade green" (medium) or "rose red with
+gold" (large), keeping the shape.
+
 Environment and UI prompts are in [ENVIRONMENT_CONCEPT.md](ENVIRONMENT_CONCEPT.md) and [UI_DESIGN.md](UI_DESIGN.md).
 
 ### Negative prompt
