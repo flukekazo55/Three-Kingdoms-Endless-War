@@ -1,4 +1,4 @@
-import { ART_ANIM, textureScale, type ArtAnim } from '@tks/game-assets';
+import { ART_ANIM, FRAME, textureScale, type ArtAnim } from '@tks/game-assets';
 import type { Simulation } from '@tks/game-core';
 import * as Phaser from 'phaser';
 import type { Quality } from '../settings';
@@ -72,6 +72,8 @@ interface Effect {
   sweep: number;
   /** Full-circle swing: the trail spins with the weapon. */
   spin: boolean;
+  /** Hand-drawn effect strip playing frame by frame instead of the procedural trail. */
+  anim?: ArtAnim;
 }
 
 /** Syncs simulation state to Phaser objects each frame: the only place sim data meets sprites. */
@@ -91,7 +93,17 @@ export class EntityRenderer {
   private readonly attack?: ArtAnim;
   /** Weapon whose swing the attack animation already shows, so its separate weapon sprite is hidden. */
   private readonly ownWeaponSprite: string;
+  private readonly effectKey: string;
+  private readonly effect?: ArtAnim;
   private attackT = Infinity;
+  private idleT = 0;
+  private flip = false;
+  /** 0..1, eases in and out so starting and stopping a walk never snaps. */
+  private walkAmt = 0;
+  private lean = 0;
+  /** Second image drawn over the player with the next frame, faded in by the frame's progress. */
+  private readonly playerBlend: Phaser.GameObjects.Image;
+  private readonly playerImgs: Phaser.GameObjects.Image[];
   private playerKey = '';
   private frame = 0;
   private time = 0;
@@ -116,8 +128,15 @@ export class EntityRenderer {
     this.idle = ART_ANIM[this.idleKey];
     this.attackKey = `${sprite}-attack`;
     this.attack = ART_ANIM[this.attackKey];
+    this.effectKey = `${sprite}-effect`;
+    this.effect = ART_ANIM[this.effectKey];
     this.ownWeaponSprite = sim.content.weapons[sim.character.startingWeapon]?.sprite ?? '';
     this.player = scene.add.image(0, 0, sprite).setOrigin(0.5, 0.9);
+    this.playerBlend = scene.add
+      .image(0, 0, sprite)
+      .setOrigin(0.5, 0.9)
+      .setVisible(this.idle !== undefined);
+    this.playerImgs = [this.player, this.playerBlend];
     this.playerScale = textureScale(sprite);
     const maxEffects = quality === 'low' ? 4 : 12;
     for (let i = 0; i < maxEffects; i++) {
@@ -170,6 +189,7 @@ export class EntityRenderer {
     e.spin = arcDeg >= 360;
     e.t = 0;
     e.dur = e.spin ? 0.3 : 0.18;
+    e.anim = undefined;
     e.sweep = (Math.min(arcDeg, 360) * Math.PI) / 180;
     e.from = angle - e.sweep / 2;
     e.img
@@ -179,10 +199,25 @@ export class EntityRenderer {
       .setScale(radius / 52)
       .setVisible(true)
       .setAlpha(1)
-      .setDepth(y + 1e5);
+      .setDepth(y + 1e5)
+      .setBlendMode(Phaser.BlendModes.ADD);
     e.weapon.setVisible(false);
-    if (this.attack && texture === this.ownWeaponSprite) {
+    const own = texture === this.ownWeaponSprite;
+    if (own && this.effect) {
+      // The drawing fills its square frame edge to edge, so the frame spans the weapon's reach (2 × radius).
+      e.anim = this.effect;
+      e.spin = false;
+      e.dur = (this.effect.frames * this.effect.ms) / 1000;
+      e.img
+        .setTexture(this.effectKey, FRAME[0])
+        .setPosition(x, y - 30)
+        .setRotation(0)
+        .setScale((radius * 2) / this.scene.textures.getFrame(this.effectKey, FRAME[0]).width)
+        .setBlendMode(Phaser.BlendModes.NORMAL);
+    }
+    if (own && this.attack) {
       this.attackT = 0; // the general's own spin animation shows the weapon
+      this.idleT = 0; // idle resumes from its first frame, which matches the attack's last
       return;
     }
     if (texture === 'fx-slash') return;
@@ -197,6 +232,83 @@ export class EntityRenderer {
       .setDepth(y + 1e5 + 1);
   }
 
+  /**
+   * Hand-animated general: the GIF frames carry the motion, so the renderer only adds what they can't:
+   * a cross-fade to the next frame (smooth even at 7 fps), a gentle walk bob, an eased lean and facing.
+   */
+  private renderAnimatedPlayer(dt: number, tint: number): void {
+    const p = this.sim.player;
+    const attacking = this.attack !== undefined && this.attackT * 1000 < this.attack.frames * this.attack.ms;
+    if (!attacking) this.idleT += dt;
+    const anim = attacking ? this.attack! : this.idle!;
+    const key = attacking ? this.attackKey : this.idleKey;
+    if (key !== this.playerKey) {
+      this.playerKey = key;
+      this.player.setTexture(key);
+      this.playerBlend.setTexture(key);
+    }
+    const t = ((attacking ? this.attackT : this.idleT) * 1000) / anim.ms;
+    const i = Math.floor(t);
+    const last = anim.frames - 1;
+    const cur = attacking ? Math.min(i, last) : i % anim.frames;
+    const next = attacking ? Math.min(i + 1, last) : (i + 1) % anim.frames;
+
+    // Facing flips at once, but not mid-spin, so the attack never jumps.
+    if (!attacking) this.flip = p.facingX < 0;
+    const ease = Math.min(1, dt * 8);
+    this.walkAmt += ((p.moving ? 1 : 0) - this.walkAmt) * ease;
+    if (this.walkAmt > 0.01) this.walkPhase += dt * 9;
+    else this.walkPhase = 0;
+    this.lean += ((p.moving && !attacking ? p.facingX * 0.05 : 0) - this.lean) * ease;
+    const lift = this.walkAmt * (1 - Math.cos(this.walkPhase * 2)) * 1.5; // 0..3 px, no hard landing
+
+    for (const img of this.playerImgs) {
+      img
+        .setPosition(p.x, p.y - lift)
+        .setRotation(this.lean)
+        .setFlipX(this.flip)
+        .setTint(tint)
+        .setScale(this.playerScale);
+    }
+    this.player.setFrame(FRAME[cur]!).setDepth(p.y);
+    this.playerBlend
+      .setFrame(FRAME[next]!)
+      .setDepth(p.y + 0.01)
+      .setAlpha(cur === next ? 0 : t - i);
+  }
+
+  /** Single still image: procedural hop and waddle, breathing, spin to turn, lunge on each swing. */
+  private renderStillPlayer(dt: number, tint: number): void {
+    const p = this.sim.player;
+    const facing = p.facingX < 0 ? -1 : 1;
+    this.turn += (facing - this.turn) * Math.min(1, dt * 14);
+    let sx: number;
+    let sy: number;
+    let lift = 0;
+    let tilt = 0;
+    if (p.moving) {
+      this.walkPhase += dt * 11;
+      const hop = Math.abs(Math.sin(this.walkPhase));
+      lift = hop * 5;
+      sy = 1 + (hop - 0.35) * 0.1; // stretch in the air, squash on landing
+      sx = 2 - sy;
+      tilt = Math.sin(this.walkPhase) * 0.07 + p.facingX * 0.05;
+    } else {
+      this.walkPhase = 0;
+      const breathe = Math.sin(this.time * 3);
+      sy = 1 + breathe * 0.025;
+      sx = 1 - breathe * 0.015;
+    }
+    sx *= 1 + this.punch * 0.12;
+    sy *= 1 - this.punch * 0.08;
+    this.player
+      .setPosition(p.x, p.y - lift)
+      .setDepth(p.y)
+      .setRotation(tilt)
+      .setTint(tint)
+      .setScale(this.playerScale * sx * (Math.abs(this.turn) < 0.2 ? 0.2 * Math.sign(this.turn || 1) : this.turn), this.playerScale * sy);
+  }
+
   render(dt: number, view: Phaser.Geom.Rectangle): void {
     const frame = ++this.frame;
     this.time += dt;
@@ -208,56 +320,14 @@ export class EntityRenderer {
     const x1 = view.right + CULL_MARGIN;
     const y1 = view.bottom + CULL_MARGIN;
 
-    // Player: hop and waddle while walking, breathe while idle, spin to turn, lunge on each swing.
-    const facing = p.facingX < 0 ? -1 : 1;
-    this.turn += (facing - this.turn) * Math.min(1, dt * 14);
     this.punch = Math.max(0, this.punch - dt * 7);
-    let sx = 1;
-    let sy = 1;
-    let lift = 0;
-    let tilt = 0;
-    if (bob) {
-      if (p.moving) {
-        this.walkPhase += dt * 11;
-        const hop = Math.abs(Math.sin(this.walkPhase));
-        lift = hop * 5;
-        sy = 1 + (hop - 0.35) * 0.1; // stretch in the air, squash on landing
-        sx = 2 - sy;
-        tilt = Math.sin(this.walkPhase) * 0.07 + p.facingX * 0.05;
-      } else {
-        this.walkPhase = 0;
-        const breathe = Math.sin(this.time * 3);
-        sy = 1 + breathe * 0.025;
-        sx = 1 - breathe * 0.015;
-      }
-      sx *= 1 + this.punch * 0.12;
-      sy *= 1 - this.punch * 0.08;
-    }
-
-    // Hand-drawn animation: attack plays once per swing, idle loops otherwise.
     this.attackT += dt;
-    const attacking = this.attack !== undefined && this.attackT * 1000 < this.attack.frames * this.attack.ms;
-    const anim = attacking ? this.attack : this.idle;
-    const key = attacking ? this.attackKey : anim ? this.idleKey : this.sim.character.sprite;
-    if (key !== this.playerKey) {
-      this.playerKey = key;
-      this.player.setTexture(key);
-    }
-    if (anim) {
-      const i = Math.floor(((attacking ? this.attackT : this.time) * 1000) / anim.ms);
-      this.player.setFrame(attacking ? Math.min(i, anim.frames - 1) : i % anim.frames);
-      // the animation carries the motion: keep only the walk hop, no squash or tilt
-      sx = 1;
-      sy = 1;
-      tilt = 0;
-    }
-    const hurtBlink = p.invuln > 0 && Math.floor(this.time * 20) % 2 === 0;
-    this.player
-      .setPosition(p.x, p.y - lift)
-      .setDepth(p.y)
-      .setRotation(tilt)
-      .setTint(hurtBlink ? 0xff7a7a : 0xffffff)
-      .setScale(this.playerScale * sx * (Math.abs(this.turn) < 0.2 ? 0.2 * Math.sign(this.turn || 1) : this.turn), this.playerScale * sy);
+    // Hurt: a smooth red pulse instead of a hard blink.
+    const hurt = p.invuln > 0 ? 0.5 + 0.5 * Math.sin(this.time * 25) : 0;
+    const gb = Math.round(255 - 120 * hurt);
+    const tint = 0xff0000 | (gb << 8) | gb;
+    if (this.idle) this.renderAnimatedPlayer(dt, tint);
+    else this.renderStillPlayer(dt, tint);
 
     for (const e of sim.enemies.list) {
       if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
@@ -315,7 +385,7 @@ export class EntityRenderer {
       if (g.x < x0 || g.x > x1 || g.y < y0 || g.y > y1) continue;
       const img = this.gems.get(g.slot, 'gem', frame).img;
       // Each gem starts at a different frame so the sparkles don't flash in unison.
-      if (this.gemFrames > 1) img.setFrame((Math.floor(this.time / 0.12) + g.slot) % this.gemFrames);
+      if (this.gemFrames > 1) img.setFrame(FRAME[(Math.floor(this.time / 0.12) + g.slot) % this.gemFrames]!);
       img
         .setVisible(true)
         .setPosition(g.x, g.y - 4 + Math.sin(this.time * 4 + g.slot) * 2)
@@ -343,7 +413,8 @@ export class EntityRenderer {
       if (fx.t >= fx.dur) continue;
       fx.t += dt;
       const k = Math.min(1, fx.t / fx.dur);
-      fx.img.setAlpha(1 - k);
+      if (fx.anim) fx.img.setFrame(FRAME[Math.min(fx.anim.frames - 1, Math.floor((fx.t * 1000) / fx.anim.ms))]!);
+      else fx.img.setAlpha(1 - k);
       if (fx.spin) fx.img.setRotation(fx.from + fx.sweep * k);
       if (fx.weapon.visible) fx.weapon.setRotation(fx.from + fx.sweep * k).setAlpha(k < 0.8 ? 1 : (1 - k) * 5);
       if (k >= 1) {

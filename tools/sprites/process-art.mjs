@@ -40,6 +40,8 @@ const weapons = {
 // Animated sprites: GIF frames laid side by side as `<key>@<frames>x<msPerFrame>.png`; the game splits
 // the strip into frames at boot. A character folder may hold `idle.gif` and `attack.gif`: they are picked
 // up automatically (`idle.gif` then replaces `character.png`, its first frame becoming the static sprite).
+// `effect.gif` is the attack effect around the general: cropped square around the image centre (so it stays
+// centred on him), and the game scales it so the drawing spans the weapon's reach.
 // Character animations keep the feet of frame 0 at the (0.5, 0.9) pivot so idle and attack line up.
 const sheets = {
   'gem/gem.gif': { key: 'gem', height: 22 },
@@ -294,6 +296,42 @@ async function processWeapon(file, key) {
   return `${out.width}x${out.height}`;
 }
 
+const EFFECT_SIZE = 96; // px at 1x; 16 frames x 192 px stays under the 4096 px texture limit of weak GPUs
+
+async function processEffect(file, key) {
+  const { frames, ms } = await gifFrames(file);
+  const { width: W, height: H } = frames[0];
+  const cx = W / 2;
+  const cy = H / 2;
+  let half = 1;
+  for (const f of frames) {
+    const b = bbox(f.rgba, W, H);
+    half = Math.max(half, cx - b.x0, b.x1 + 1 - cx, cy - b.y0, b.y1 + 1 - cy);
+  }
+  half = Math.ceil(half);
+  const size = EFFECT_SIZE * ART_RESOLUTION;
+  const tiles = [];
+  for (let i = 0; i < frames.length; i++) {
+    // Separate passes: sharp would otherwise reorder extend/extract.
+    const padded = await sharp(frames[i].rgba, { raw: { width: W, height: H, channels: 4 } })
+      .extend({ top: half, bottom: half, left: half, right: half, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+    const input = await sharp(padded)
+      .extract({ left: Math.round(cx), top: Math.round(cy), width: half * 2, height: half * 2 })
+      .resize(size, size, { kernel: 'lanczos3' })
+      .png()
+      .toBuffer();
+    tiles.push({ input, left: i * size, top: 0 });
+  }
+  await removeStrips(join(OUT, 'fx'), key);
+  await sharp({ create: { width: size * tiles.length, height: size, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite(tiles)
+    .png({ compressionLevel: 9 })
+    .toFile(join(OUT, 'fx', `${key}@${tiles.length}x${ms}.png`));
+  return `${tiles.length} frames of ${size}x${size}, ${ms} ms`;
+}
+
 async function processSheet(file, key, height) {
   const { frames, ms } = await gifFrames(file);
   const { width, height: srcH } = frames[0];
@@ -333,18 +371,27 @@ async function processSheet(file, key, height) {
 await mkdir(join(OUT, 'characters'), { recursive: true });
 await mkdir(join(OUT, 'fx'), { recursive: true });
 await mkdir(join(OUT, 'weapons'), { recursive: true });
+// Sources are optional: a missing file keeps the sprite already committed in packages/game-assets/assets.
+const KEEP = '(no source file, keeping the current sprite)';
+const log = (key, result) => console.log(`${key.padEnd(30)} ${result}`);
+
 for (const [dir, entry] of Object.entries(characters)) {
   const { key, height, hold } = typeof entry === 'string' ? { key: entry } : entry;
   const idle = join(SRC, dir, 'idle.gif');
+  const still = join(SRC, dir, 'character.png');
   const attack = join(SRC, dir, 'attack.gif');
-  if (existsSync(idle)) console.log(`${(key + '-idle').padEnd(30)} ${await processCharacterAnim(idle, `${key}-idle`, key, height)}`);
-  else console.log(`${key.padEnd(30)} ${await processCharacter(join(SRC, dir, 'character.png'), key, height, hold)}`);
-  if (existsSync(attack))
-    console.log(`${(key + '-attack').padEnd(30)} ${await processCharacterAnim(attack, `${key}-attack`, undefined, height)}`);
+  const effect = join(SRC, dir, 'effect.gif');
+  if (existsSync(idle)) log(`${key}-idle`, await processCharacterAnim(idle, `${key}-idle`, key, height));
+  else if (existsSync(still) && (!hold || existsSync(join(SRC, dir, hold)))) log(key, await processCharacter(still, key, height, hold));
+  else log(key, KEEP);
+  if (existsSync(attack)) log(`${key}-attack`, await processCharacterAnim(attack, `${key}-attack`, undefined, height));
+  if (existsSync(effect)) log(`${key}-effect`, await processEffect(effect, `${key}-effect`));
 }
 for (const [path, key] of Object.entries(weapons)) {
-  console.log(`${key.padEnd(30)} ${await processWeapon(join(SRC, path), key)}`);
+  const file = join(SRC, path);
+  log(key, existsSync(file) ? await processWeapon(file, key) : KEEP);
 }
 for (const [path, { key, height }] of Object.entries(sheets)) {
-  console.log(`${key.padEnd(30)} ${await processSheet(join(SRC, path), key, height)}`);
+  const file = join(SRC, path);
+  log(key, existsSync(file) ? await processSheet(file, key, height) : KEEP);
 }

@@ -36,7 +36,17 @@ script's `characters` / `weapons` tables, run `pnpm art`, and use the key as `sp
 frame of `idle.gif` sets the scale and the feet position, and is also written as the static sprite (portraits,
 HUD). Both strips keep the feet at the (0.5, 0.9) pivot so they line up, and older strips of the same key are
 deleted. In game, idle loops (on the title, the menu card via CSS, and in battle) and attack plays once per swing
-of the general's own weapon; that weapon's separate spinning sprite is then hidden.
+of the general's own weapon; that weapon's separate spinning sprite is then hidden. GIFs run at a low frame
+rate, so the renderer cross-fades each frame into the next and adds an eased walk bob and lean; facing does not
+flip mid-swing.
+
+`effect.gif` in the same folder is the swing effect. It is cropped square around the GIF's centre so it stays
+centred on the general, and stored as `fx/<key>-effect@<frames>x<ms>.png`. It replaces the procedural light
+ring for his own weapon, scaled so the frame spans the weapon's reach (2 × area radius), and plays once per swing.
+Frames are 192 px (96 at 1x) so the strip stays under 4096 px wide: wider textures break on weak GPUs.
+
+Source files are optional. When one is missing, `pnpm art` keeps the sprite already committed in
+`packages/game-assets/assets/`, so the source folder may hold only the GIFs being worked on.
 
 Animated pickups and effects come from GIFs (white background) in the script's `sheets` table. Every frame is
 cut out with one shared crop and laid side by side as `assets/fx/<key>@<frames>.png`, for example

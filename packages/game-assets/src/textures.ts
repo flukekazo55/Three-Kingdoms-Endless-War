@@ -1,6 +1,6 @@
 import { Rng } from '@tks/shared';
 import type * as Phaser from 'phaser';
-import { ART, ART_ANIM } from './art';
+import { ART, ART_ANIM, FRAME } from './art';
 import { drawChibi, type ChibiSpec } from './chibi';
 import { generatePropTextures, PROPS } from './props';
 
@@ -106,7 +106,8 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
     const tex = scene.textures.get(key);
     const src = tex.getSourceImage();
     const fw = src.width / n;
-    for (let i = 0; i < n; i++) tex.add(i, 0, i * fw, 0, fw, src.height);
+    if (n > FRAME.length) console.warn(`${key}: ${n} frames, only the first ${FRAME.length} are used`);
+    for (let i = 0; i < Math.min(n, FRAME.length); i++) tex.add(FRAME[i]!, 0, i * fw, 0, fw, src.height);
   }
 
   const g = scene.make.graphics({}, false);

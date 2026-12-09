@@ -28,6 +28,12 @@ export const ART_ANIM: Readonly<Record<string, ArtAnim>> = Object.fromEntries(
     .map((f) => [f.key, { frames: f.frames, ms: f.ms }]),
 );
 
+/**
+ * Frame names of animated strips: strings, because Phaser reads frame `0` as "no frame" and shows the whole strip.
+ * Indexing this array keeps the per-frame lookups allocation-free.
+ */
+export const FRAME = Array.from({ length: 64 }, (_, i) => String(i));
+
 /** Art files are drawn at 2x game size for high-DPI screens. */
 export const ART_RESOLUTION = 2;
 
