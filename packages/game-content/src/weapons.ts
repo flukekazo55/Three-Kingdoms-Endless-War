@@ -12,7 +12,7 @@ export const weapons: Record<string, WeaponDef> = {
     description: 'Spins the great blade in a full circle around you.',
     kind: 'arc',
     sprite: 'weapon-green-dragon-blade',
-    base: spin({ damage: 14, cooldown: 1.2, area: 95, knockback: 260 }),
+    base: spin({ damage: 14, cooldown: 1.2, area: 125, knockback: 260 }), // the ring art fills its frame, so area = ring size
     levels: [
       { damage: 6 },
       { area: 15 },
