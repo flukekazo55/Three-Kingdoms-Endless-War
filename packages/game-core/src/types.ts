@@ -1,0 +1,138 @@
+/**
+ * Content contracts. Everything gameplay-tunable lives in data that implements these
+ * interfaces (see @tks/game-content). The core never hard-codes a character, weapon or stage.
+ */
+
+export interface PlayerStats {
+  maxHp: number;
+  moveSpeed: number; // px / s
+  /** Damage multiplier. */
+  might: number;
+  /** Weapon area multiplier. */
+  area: number;
+  /** Cooldown multiplier (lower is faster). */
+  cooldown: number;
+  pickupRadius: number; // px
+  armor: number; // flat damage reduction
+  regen: number; // hp / s
+}
+
+export type WeaponKind = 'arc' | 'projectile';
+
+export interface WeaponStats {
+  damage: number;
+  cooldown: number; // s
+  /** Arc: swing radius in px. Projectile: hit radius in px. */
+  area: number;
+  /** Arc only: swing width in degrees. */
+  arcDeg: number;
+  /** Projectile only: px / s. */
+  speed: number;
+  /** Projectile only: enemies a projectile can hit before vanishing. */
+  pierce: number;
+  /** Arc: swings (front, back, ...). Projectile: projectiles per volley. */
+  count: number;
+  knockback: number; // px / s impulse
+  /** Projectile only: lifetime in s. */
+  lifetime: number;
+}
+
+export interface WeaponDef {
+  id: string;
+  name: string;
+  description: string;
+  kind: WeaponKind;
+  base: WeaponStats;
+  /** Additive deltas applied for level 2, 3, ... Max level = levels.length + 1. */
+  levels: Partial<WeaponStats>[];
+  /** Renderer hint, e.g. texture key for projectiles / slash effects. */
+  sprite: string;
+  /** Extension point (not implemented yet): evolve when max level + passive owned. */
+  evolution?: { requiresPassive: string; into: string };
+}
+
+export interface PassiveDef {
+  id: string;
+  name: string;
+  description: string;
+  stat: keyof PlayerStats;
+  /** Added to the stat per level. Multiplier stats start at 1, so 0.1 means +10%. */
+  perLevel: number;
+  maxLevel: number;
+}
+
+export type CharacterRole = 'warrior' | 'lancer' | 'strategist' | 'archer';
+
+export interface CharacterDef {
+  id: string;
+  name: string;
+  title: string;
+  role: CharacterRole;
+  faction: 'shu' | 'wei' | 'wu' | 'neutral';
+  description: string;
+  startingWeapon: string;
+  stats: PlayerStats;
+  sprite: string;
+  /** false = data defined but gameplay not implemented yet; hidden from selection. */
+  playable: boolean;
+  /** Unlock rule; omitted means unlocked from the start. */
+  unlock?: UnlockRule;
+}
+
+export type UnlockRule = { type: 'defeatBoss'; stageId: string } | { type: 'totalKills'; count: number };
+
+export type EnemyBehavior = 'chase';
+
+export interface EnemyDef {
+  id: string;
+  name: string;
+  behavior: EnemyBehavior;
+  hp: number;
+  speed: number;
+  damage: number;
+  radius: number;
+  xp: number;
+  /** Knockback resistance 0..1. */
+  weight: number;
+  sprite: string;
+  boss?: boolean;
+}
+
+export interface WaveDef {
+  /** Start / end as a fraction of the stage duration (0..1), so test durations scale. */
+  from: number;
+  to: number;
+  enemyId: string;
+  /** Spawns per second while active. */
+  rate: number;
+}
+
+export interface StageDef {
+  id: string;
+  name: string;
+  description: string;
+  durationSec: number;
+  waves: WaveDef[];
+  bossId: string;
+  /** Stage-wide enemy HP multiplier growth per minute (difficulty ramp). */
+  hpGrowthPerMin: number;
+}
+
+export interface ProgressionDef {
+  /** XP to reach level L+1 from L: base + linear * (L-1)^exponent. */
+  xpBase: number;
+  xpLinear: number;
+  xpExponent: number;
+  maxWeapons: number;
+  choicesPerLevel: number;
+  healChoiceAmount: number;
+}
+
+export interface ContentDB {
+  characters: Record<string, CharacterDef>;
+  weapons: Record<string, WeaponDef>;
+  passives: Record<string, PassiveDef>;
+  enemies: Record<string, EnemyDef>;
+  stages: Record<string, StageDef>;
+  progression: ProgressionDef;
+}

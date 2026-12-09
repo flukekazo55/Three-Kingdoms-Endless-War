@@ -1,0 +1,17 @@
+import type { ContentDB } from '@tks/game-core';
+import { characters } from './characters';
+import { enemies } from './enemies';
+import { passives } from './passives';
+import { stages } from './stages';
+import { weapons } from './weapons';
+
+export const content: ContentDB = {
+  characters,
+  weapons,
+  passives,
+  enemies,
+  stages,
+  progression: { xpBase: 5, xpLinear: 7, xpExponent: 1.15, maxWeapons: 4, choicesPerLevel: 3, healChoiceAmount: 30 },
+};
+
+export const DEFAULT_STAGE_ID = 'yellow-turban';

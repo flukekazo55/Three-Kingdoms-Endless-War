@@ -1,0 +1,36 @@
+import { normalizeSave } from '@tks/game-core';
+import { TEXTURE_KEYS, generatePlaceholderTextures, loadArt } from '@tks/game-assets';
+import * as Phaser from 'phaser';
+import { SAVE_KEY, type GameServices } from '../services';
+
+/** Builds textures and loads the save, then hands off to the menu. */
+export class BootScene extends Phaser.Scene {
+  constructor(private readonly s: GameServices) {
+    super('boot');
+  }
+
+  preload(): void {
+    loadArt(this);
+    this.load.on('loaderror', (file: { key: string }) => console.error(`[assets] failed to load ${file.key}`));
+  }
+
+  create(): void {
+    generatePlaceholderTextures(this);
+    const known = new Set<string>(TEXTURE_KEYS);
+    const c = this.s.content;
+    for (const def of [...Object.values(c.characters), ...Object.values(c.enemies), ...Object.values(c.weapons)]) {
+      if (!known.has(def.sprite)) console.warn(`[assets] missing texture "${def.sprite}" for ${def.id}`);
+    }
+
+    this.s.storage
+      .get(SAVE_KEY)
+      .catch((err) => {
+        console.error('Failed to load save, starting fresh', err);
+        return undefined;
+      })
+      .then((raw) => {
+        this.s.save = normalizeSave(raw);
+        this.scene.start('menu');
+      });
+  }
+}

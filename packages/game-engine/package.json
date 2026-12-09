@@ -1,0 +1,21 @@
+{
+  "name": "@tks/game-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tks/game-assets": "workspace:*",
+    "@tks/game-content": "workspace:*",
+    "@tks/game-core": "workspace:*",
+    "@tks/game-ui": "workspace:*",
+    "@tks/platform-adapter": "workspace:*",
+    "@tks/shared": "workspace:*",
+    "phaser": "^4.2.1"
+  }
+}

@@ -1,0 +1,7 @@
+# Keep CLI uploads small: source art (~40 MB) and local outputs aren't needed to build.
+three_kingdoms_assets
+node_modules
+**/dist
+playwright-report
+test-results
+coverage

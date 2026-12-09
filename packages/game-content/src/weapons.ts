@@ -1,0 +1,89 @@
+import type { WeaponDef, WeaponStats } from '@tks/game-core';
+
+const zero: WeaponStats = { damage: 0, cooldown: 1, area: 0, arcDeg: 0, speed: 0, pierce: 0, count: 1, knockback: 0, lifetime: 0 };
+
+/** Melee weapons spin a full 360° around the general (arcDeg 360), so levels add damage, reach and speed instead of extra swings. */
+const spin = (stats: Partial<WeaponStats>): WeaponStats => ({ ...zero, arcDeg: 360, ...stats });
+
+export const weapons: Record<string, WeaponDef> = {
+  'green-dragon-blade': {
+    id: 'green-dragon-blade',
+    name: 'Green Dragon Crescent Blade',
+    description: 'Spins the great blade in a full circle around you.',
+    kind: 'arc',
+    sprite: 'weapon-green-dragon-blade',
+    base: spin({ damage: 14, cooldown: 1.2, area: 95, knockback: 260 }),
+    levels: [
+      { damage: 6 },
+      { area: 15 },
+      { damage: 8 },
+      { cooldown: -0.15 },
+      { damage: 10, area: 15 },
+      { cooldown: -0.15 },
+      { damage: 14 },
+    ],
+  },
+  'serpent-spear': {
+    id: 'serpent-spear',
+    name: 'Serpent Spear',
+    description: 'Slow, heavy spinning sweep with huge knockback.',
+    kind: 'arc',
+    sprite: 'weapon-serpent-spear',
+    base: spin({ damage: 20, cooldown: 1.5, area: 105, knockback: 380 }),
+    levels: [{ damage: 8 }, { area: 15 }, { damage: 10 }, { cooldown: -0.2 }, { damage: 12 }, { area: 20 }, { damage: 16 }],
+  },
+  'phoenix-twin-swords': {
+    id: 'phoenix-twin-swords',
+    name: 'Imperial Phoenix Twin Swords',
+    description: 'Quick twin-blade whirl around you.',
+    kind: 'arc',
+    sprite: 'weapon-phoenix-twin-swords',
+    base: spin({ damage: 8, cooldown: 0.6, area: 75, knockback: 120 }),
+    levels: [{ damage: 3 }, { cooldown: -0.08 }, { area: 12 }, { damage: 4 }, { cooldown: -0.08 }, { damage: 5, area: 10 }, { damage: 6 }],
+  },
+  'white-lion-spear': {
+    id: 'white-lion-spear',
+    name: 'White Lion Spear',
+    description: 'Long-reaching spinning spear sweep.',
+    kind: 'arc',
+    sprite: 'weapon-white-lion-spear',
+    base: spin({ damage: 12, cooldown: 0.95, area: 115, knockback: 200 }),
+    levels: [{ damage: 5 }, { area: 15 }, { cooldown: -0.12 }, { damage: 6 }, { area: 15 }, { damage: 8 }, { cooldown: -0.12 }],
+  },
+  'dragon-spear': {
+    id: 'dragon-spear',
+    name: 'Silver Dragon Spear',
+    description: 'Fast thrusts at the nearest enemy that pierce through several foes.',
+    kind: 'projectile',
+    sprite: 'weapon-silver-dragon-spear',
+    base: { ...zero, damage: 10, cooldown: 0.8, area: 10, speed: 520, pierce: 3, knockback: 120, lifetime: 0.6 },
+    levels: [{ pierce: 1 }, { damage: 5 }, { count: 1 }, { speed: 120, pierce: 2 }, { cooldown: -0.15 }, { damage: 8 }, { count: 1 }],
+  },
+  'falcon-bow': {
+    id: 'falcon-bow',
+    name: 'Heavenly Falcon Bow',
+    description: 'Powerful arrows at the nearest enemy, piercing through ranks.',
+    kind: 'projectile',
+    sprite: 'fx-bolt', // shortcut: placeholder arrow until the bow/arrow art exists
+    base: { ...zero, damage: 18, cooldown: 1, area: 9, speed: 750, pierce: 2, knockback: 90, lifetime: 1.2 },
+    levels: [{ damage: 6 }, { count: 1 }, { pierce: 1 }, { cooldown: -0.15 }, { damage: 8 }, { count: 1 }, { pierce: 2 }],
+  },
+  'feather-fan': {
+    id: 'feather-fan',
+    name: 'Celestial White Feather Fan',
+    description: 'Gusts of wind that push enemies back.',
+    kind: 'projectile',
+    sprite: 'fx-wind',
+    base: { ...zero, damage: 8, cooldown: 1.2, area: 22, speed: 280, pierce: 6, knockback: 420, lifetime: 1.4 },
+    levels: [{ damage: 4 }, { area: 6 }, { count: 1 }, { knockback: 120, pierce: 3 }, { cooldown: -0.2 }, { damage: 6 }, { count: 1 }],
+  },
+  'repeating-crossbow': {
+    id: 'repeating-crossbow',
+    name: 'Repeating Crossbow',
+    description: 'Fires bolts at the nearest enemy.',
+    kind: 'projectile',
+    sprite: 'fx-bolt',
+    base: { ...zero, damage: 9, cooldown: 0.9, area: 8, speed: 600, pierce: 1, knockback: 60, lifetime: 1.1 },
+    levels: [{ count: 1 }, { damage: 4 }, { cooldown: -0.15 }, { count: 1 }, { pierce: 1 }, { damage: 6 }, { count: 1 }],
+  },
+};

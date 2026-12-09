@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+.DS_Store
+*.log
+.vite
+
+# Source art (large, regenerate sprites with `pnpm art`). Kept outside git; processed sprites are committed.
+three_kingdoms_assets/

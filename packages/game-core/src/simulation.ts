@@ -1,0 +1,565 @@
+import { Emitter, Rng } from '@tks/shared';
+import type { RunResult } from './meta';
+import { Pool, type Pooled } from './pool';
+import { applyPassives, computeDamage, weaponStatsAtLevel, xpToNext } from './rules';
+import { SpatialHash } from './spatial-hash';
+import type { CharacterDef, ContentDB, EnemyDef, PlayerStats, StageDef, WeaponDef, WeaponStats } from './types';
+import { rollUpgradeChoices, type UpgradeChoice } from './upgrades';
+
+export type RunStatus = 'running' | 'levelup' | 'paused' | 'victory' | 'defeat';
+
+/** Normalized movement intent, length <= 1. Produced by any input source. */
+export interface MoveInput {
+  x: number;
+  y: number;
+}
+
+export interface Player {
+  x: number;
+  y: number;
+  facingX: number;
+  facingY: number;
+  moving: boolean;
+  hp: number;
+  readonly radius: number;
+  invuln: number;
+  readonly stats: PlayerStats;
+}
+
+export interface Enemy extends Pooled {
+  def: EnemyDef;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  kx: number; // knockback velocity
+  ky: number;
+  hitFlash: number;
+}
+
+export interface Projectile extends Pooled {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  radius: number;
+  knockback: number;
+  pierceLeft: number;
+  life: number;
+  sprite: string;
+  readonly hits: Int32Array;
+  hitCount: number;
+}
+
+export interface Gem extends Pooled {
+  x: number;
+  y: number;
+  value: number;
+  magnet: boolean;
+}
+
+export interface WeaponInstance {
+  readonly def: WeaponDef;
+  level: number;
+  timer: number;
+  readonly stats: WeaponStats;
+}
+
+export interface SimEvents {
+  weaponFired: { weaponId: string; sprite: string; x: number; y: number; angle: number; radius: number; arcDeg: number };
+  playerHurt: { hp: number; damage: number };
+  levelUp: { level: number; choices: UpgradeChoice[] };
+  bossSpawned: { enemyId: string };
+  runEnded: RunResult;
+}
+
+export interface SimOptions {
+  content: ContentDB;
+  characterId: string;
+  stageId: string;
+  /** Required so runs are reproducible; pass e.g. Date.now() from the engine. */
+  seed: number;
+  /** Overrides the stage duration (e.g. short test runs). Waves scale with it. */
+  durationSec?: number;
+  maxEnemies?: number;
+  maxProjectiles?: number;
+  maxGems?: number;
+  /** Stress test: keep at least this many enemies alive. */
+  stressEnemies?: number;
+}
+
+const MAX_PROJECTILE_HITS = 16;
+const GEM_MAGNET_SPEED = 520;
+const GEM_COLLECT_RADIUS = 18;
+const PLAYER_INVULN_SEC = 0.45;
+const DEFAULT_SPAWN_RADIUS = 720;
+const TARGET_RANGE = 650;
+
+function alreadyHit(pr: Projectile, slot: number): boolean {
+  for (let i = 0; i < pr.hitCount; i++) if (pr.hits[i] === slot) return true;
+  return false;
+}
+
+/**
+ * The whole run as pure, deterministic TypeScript: no rendering, no DOM, no timers.
+ * Drive it with `step(dt, input)` at a fixed timestep; read state to render it.
+ */
+export class Simulation {
+  readonly events = new Emitter<SimEvents>();
+  readonly content: ContentDB;
+  readonly character: CharacterDef;
+  readonly stage: StageDef;
+  readonly durationSec: number;
+
+  readonly player: Player;
+  readonly enemies: Pool<Enemy>;
+  readonly projectiles: Pool<Projectile>;
+  readonly gems: Pool<Gem>;
+  readonly weapons = new Map<string, WeaponInstance>();
+  readonly passives = new Map<string, number>();
+
+  status: RunStatus = 'running';
+  elapsed = 0;
+  kills = 0;
+  level = 1;
+  xp = 0;
+  xpNext: number;
+  pendingChoices: UpgradeChoice[] = [];
+  bossSpawned = false;
+  spawnRadius = DEFAULT_SPAWN_RADIUS;
+
+  private readonly rng: Rng;
+  private readonly hash: SpatialHash;
+  private readonly near: number[] = [];
+  private readonly waveAcc: number[];
+  private readonly maxEnemyRadius: number;
+  private readonly stressEnemies: number;
+  private readonly enemyX = (i: number) => this.enemies.list[i]!.x;
+  private readonly enemyY = (i: number) => this.enemies.list[i]!.y;
+  private pendingLevelUps = 0;
+  private bossKilled = false;
+
+  constructor(opts: SimOptions) {
+    const { content } = opts;
+    const character = content.characters[opts.characterId];
+    const stage = content.stages[opts.stageId];
+    if (!character) throw new Error(`Unknown character: ${opts.characterId}`);
+    if (!stage) throw new Error(`Unknown stage: ${opts.stageId}`);
+    this.content = content;
+    this.character = character;
+    this.stage = stage;
+    this.durationSec = opts.durationSec ?? stage.durationSec;
+    this.rng = new Rng(opts.seed);
+    this.stressEnemies = opts.stressEnemies ?? 0;
+    this.xpNext = xpToNext(1, content.progression);
+    this.waveAcc = stage.waves.map(() => 0);
+    this.maxEnemyRadius = Math.max(...Object.values(content.enemies).map((e) => e.radius));
+
+    const maxEnemies = Math.max(opts.maxEnemies ?? 600, this.stressEnemies + 50);
+    const anyEnemy = Object.values(content.enemies)[0]!;
+    this.enemies = new Pool(maxEnemies, (slot) => ({
+      slot,
+      alive: false,
+      def: anyEnemy,
+      x: 0,
+      y: 0,
+      hp: 0,
+      maxHp: 0,
+      kx: 0,
+      ky: 0,
+      hitFlash: 0,
+    }));
+    this.projectiles = new Pool(opts.maxProjectiles ?? 300, (slot) => ({
+      slot,
+      alive: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      damage: 0,
+      radius: 0,
+      knockback: 0,
+      pierceLeft: 0,
+      life: 0,
+      sprite: '',
+      hits: new Int32Array(MAX_PROJECTILE_HITS),
+      hitCount: 0,
+    }));
+    this.gems = new Pool(opts.maxGems ?? 400, (slot) => ({ slot, alive: false, x: 0, y: 0, value: 0, magnet: false }));
+    this.hash = new SpatialHash(64, maxEnemies);
+
+    const stats = { ...character.stats };
+    this.player = { x: 0, y: 0, facingX: 1, facingY: 0, moving: false, hp: stats.maxHp, radius: 14, invuln: 0, stats };
+    this.addWeapon(character.startingWeapon);
+  }
+
+  // ---------------------------------------------------------------- public API
+
+  step(dt: number, input: MoveInput): void {
+    if (this.status !== 'running') return;
+    this.elapsed += dt;
+
+    this.updatePlayer(dt, input);
+    this.spawn(dt);
+    this.hash.build(this.enemies.list.length, this.enemyX, this.enemyY);
+    this.updateEnemies(dt);
+    this.updateWeapons(dt);
+    this.updateProjectiles(dt);
+    this.updateGems(dt);
+
+    this.enemies.compact();
+    this.projectiles.compact();
+    this.gems.compact();
+
+    if (this.player.hp <= 0) return this.finish(false);
+    if (this.bossKilled) return this.finish(true);
+    if (this.pendingLevelUps > 0) this.openLevelUp();
+  }
+
+  chooseUpgrade(index: number): void {
+    if (this.status !== 'levelup') return;
+    const choice = this.pendingChoices[index];
+    if (!choice) return;
+    switch (choice.kind) {
+      case 'weapon-new':
+        this.addWeapon(choice.id);
+        break;
+      case 'weapon-level': {
+        const w = this.weapons.get(choice.id);
+        if (w) weaponStatsAtLevel(w.def, ++w.level, w.stats);
+        break;
+      }
+      case 'passive':
+        this.passives.set(choice.id, choice.nextLevel);
+        this.recomputeStats();
+        break;
+      case 'heal':
+        this.player.hp = Math.min(this.player.stats.maxHp, this.player.hp + this.content.progression.healChoiceAmount);
+        break;
+    }
+    this.pendingLevelUps--;
+    this.pendingChoices = [];
+    this.status = 'running';
+    if (this.pendingLevelUps > 0) this.openLevelUp();
+  }
+
+  pause(): void {
+    if (this.status === 'running') this.status = 'paused';
+  }
+
+  resume(): void {
+    if (this.status === 'paused') this.status = 'running';
+  }
+
+  /** Remaining stage time shown on the HUD. */
+  get timeLeft(): number {
+    return Math.max(0, this.durationSec - this.elapsed);
+  }
+
+  /** Debug / test helper. */
+  grantXp(amount: number): void {
+    this.addXp(amount);
+    if (this.status === 'running' && this.pendingLevelUps > 0) this.openLevelUp();
+  }
+
+  // ---------------------------------------------------------------- systems
+
+  private updatePlayer(dt: number, input: MoveInput): void {
+    const p = this.player;
+    const s = p.stats;
+    p.moving = input.x !== 0 || input.y !== 0;
+    if (p.moving) {
+      p.x += input.x * s.moveSpeed * dt;
+      p.y += input.y * s.moveSpeed * dt;
+      const len = Math.hypot(input.x, input.y);
+      p.facingX = input.x / len;
+      p.facingY = input.y / len;
+    }
+    if (p.invuln > 0) p.invuln -= dt;
+    if (s.regen > 0) p.hp = Math.min(s.maxHp, p.hp + s.regen * dt);
+  }
+
+  private spawn(dt: number): void {
+    const t = this.elapsed / this.durationSec;
+    const waves = this.stage.waves;
+    for (let i = 0; i < waves.length; i++) {
+      const w = waves[i]!;
+      if (t < w.from || t >= w.to) continue;
+      let acc = this.waveAcc[i]! + w.rate * dt;
+      while (acc >= 1) {
+        acc -= 1;
+        this.spawnEnemy(this.content.enemies[w.enemyId]!);
+      }
+      this.waveAcc[i] = acc;
+    }
+    if (this.stressEnemies > 0) {
+      const def = this.content.enemies[waves[0]!.enemyId]!;
+      while (this.enemies.size < this.stressEnemies && this.spawnEnemy(def));
+    }
+    if (!this.bossSpawned && this.elapsed >= this.durationSec) {
+      this.bossSpawned = true;
+      this.spawnEnemy(this.content.enemies[this.stage.bossId]!, true);
+      this.events.emit('bossSpawned', { enemyId: this.stage.bossId });
+    }
+  }
+
+  private spawnEnemy(def: EnemyDef, force = false): boolean {
+    let e = this.enemies.acquire();
+    if (!e && force) {
+      // Recycle any non-boss enemy so the boss always appears.
+      const victim = this.enemies.list.find((x) => !x.def.boss);
+      if (victim) {
+        victim.def = def;
+        e = victim;
+      }
+    }
+    if (!e) return false;
+    const a = this.rng.next() * Math.PI * 2;
+    const minutes = this.elapsed / 60;
+    e.def = def;
+    e.x = this.player.x + Math.cos(a) * this.spawnRadius;
+    e.y = this.player.y + Math.sin(a) * this.spawnRadius;
+    e.maxHp = e.hp = def.hp * (1 + this.stage.hpGrowthPerMin * minutes);
+    e.kx = e.ky = 0;
+    e.hitFlash = 0;
+    return true;
+  }
+
+  private updateEnemies(dt: number): void {
+    const p = this.player;
+    const list = this.enemies.list;
+    const near = this.near;
+    const damp = Math.exp(-8 * dt);
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i]!;
+      if (!e.alive) continue;
+      const r = e.def.radius;
+      let dx = p.x - e.x;
+      let dy = p.y - e.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      dx /= dist;
+      dy /= dist;
+      e.x += (dx * e.def.speed + e.kx) * dt;
+      e.y += (dy * e.def.speed + e.ky) * dt;
+      e.kx *= damp;
+      e.ky *= damp;
+      if (e.hitFlash > 0) e.hitFlash -= dt;
+
+      // Separation: push out of overlapping neighbours so hordes spread instead of stacking.
+      this.hash.query(e.x, e.y, r + this.maxEnemyRadius, near);
+      for (let k = 0; k < near.length; k++) {
+        const o = list[near[k]!]!;
+        if (o === e || !o.alive) continue;
+        const ox = e.x - o.x;
+        const oy = e.y - o.y;
+        const min = r + o.def.radius;
+        const d2 = ox * ox + oy * oy;
+        if (d2 >= min * min || d2 === 0) continue;
+        const d = Math.sqrt(d2);
+        const push = ((min - d) / d) * 0.5 * (e.def.boss ? 0.1 : 1);
+        e.x += ox * push;
+        e.y += oy * push;
+      }
+
+      // Contact damage.
+      if (p.invuln <= 0 && dist < r + p.radius) {
+        const damage = computeDamage(e.def.damage, 1, p.stats.armor);
+        p.hp -= damage;
+        p.invuln = PLAYER_INVULN_SEC;
+        this.events.emit('playerHurt', { hp: p.hp, damage });
+      }
+    }
+  }
+
+  private updateWeapons(dt: number): void {
+    const p = this.player;
+    for (const w of this.weapons.values()) {
+      w.timer -= dt;
+      if (w.timer > 0) continue;
+      const fired = w.def.kind === 'arc' ? this.fireArc(w) : this.fireProjectiles(w);
+      // No target: retry next tick instead of wasting the cooldown.
+      w.timer = fired ? Math.max(0.1, w.stats.cooldown * p.stats.cooldown) : 0;
+    }
+  }
+
+  private fireArc(w: WeaponInstance): boolean {
+    const p = this.player;
+    const s = w.stats;
+    const radius = s.area * p.stats.area;
+    const half = (s.arcDeg * Math.PI) / 360;
+    const damage = computeDamage(s.damage, p.stats.might);
+    const list = this.enemies.list;
+    const near = this.near;
+    const facing = Math.atan2(p.facingY, p.facingX);
+    for (let c = 0; c < s.count; c++) {
+      const angle = facing + (c * Math.PI * 2) / s.count;
+      this.hash.query(p.x, p.y, radius + this.maxEnemyRadius, near);
+      for (let k = 0; k < near.length; k++) {
+        const e = list[near[k]!]!;
+        if (!e.alive) continue;
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > radius + e.def.radius) continue;
+        let diff = Math.atan2(dy, dx) - angle;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        if (Math.abs(diff) > half && dist > e.def.radius + p.radius) continue;
+        this.hitEnemy(e, damage, dx / (dist || 1), dy / (dist || 1), s.knockback);
+      }
+      this.events.emit('weaponFired', { weaponId: w.def.id, sprite: w.def.sprite, x: p.x, y: p.y, angle, radius, arcDeg: s.arcDeg });
+    }
+    return true;
+  }
+
+  private fireProjectiles(w: WeaponInstance): boolean {
+    const p = this.player;
+    const s = w.stats;
+    let target: Enemy | undefined;
+    let best = TARGET_RANGE * TARGET_RANGE;
+    for (const e of this.enemies.list) {
+      const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+      if (e.alive && d2 < best) {
+        best = d2;
+        target = e;
+      }
+    }
+    if (!target) return false;
+    const base = Math.atan2(target.y - p.y, target.x - p.x);
+    const spread = 0.18;
+    for (let c = 0; c < s.count; c++) {
+      const pr = this.projectiles.acquire();
+      if (!pr) break;
+      const angle = base + (c - (s.count - 1) / 2) * spread;
+      pr.x = p.x;
+      pr.y = p.y;
+      pr.vx = Math.cos(angle) * s.speed;
+      pr.vy = Math.sin(angle) * s.speed;
+      pr.damage = computeDamage(s.damage, p.stats.might);
+      pr.radius = s.area * p.stats.area;
+      pr.knockback = s.knockback;
+      pr.pierceLeft = Math.max(1, s.pierce);
+      pr.life = s.lifetime;
+      pr.sprite = w.def.sprite;
+      pr.hitCount = 0;
+    }
+    return true;
+  }
+
+  private updateProjectiles(dt: number): void {
+    const list = this.enemies.list;
+    const near = this.near;
+    for (const pr of this.projectiles.list) {
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.life -= dt;
+      if (pr.life <= 0) {
+        pr.alive = false;
+        continue;
+      }
+      this.hash.query(pr.x, pr.y, pr.radius + this.maxEnemyRadius, near);
+      for (let k = 0; k < near.length && pr.alive; k++) {
+        const e = list[near[k]!]!;
+        if (!e.alive || alreadyHit(pr, e.slot)) continue;
+        const dx = e.x - pr.x;
+        const dy = e.y - pr.y;
+        const min = pr.radius + e.def.radius;
+        if (dx * dx + dy * dy > min * min) continue;
+        const speed = Math.hypot(pr.vx, pr.vy) || 1;
+        this.hitEnemy(e, pr.damage, pr.vx / speed, pr.vy / speed, pr.knockback);
+        if (pr.hitCount < MAX_PROJECTILE_HITS) pr.hits[pr.hitCount++] = e.slot;
+        if (--pr.pierceLeft <= 0) pr.alive = false;
+      }
+    }
+  }
+
+  private updateGems(dt: number): void {
+    const p = this.player;
+    const pickup = p.stats.pickupRadius;
+    for (const g of this.gems.list) {
+      const dx = p.x - g.x;
+      const dy = p.y - g.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < GEM_COLLECT_RADIUS) {
+        g.alive = false;
+        this.addXp(g.value);
+        continue;
+      }
+      if (!g.magnet && dist < pickup) g.magnet = true;
+      if (g.magnet) {
+        const step = Math.min(dist, (GEM_MAGNET_SPEED + p.stats.moveSpeed) * dt);
+        g.x += (dx / dist) * step;
+        g.y += (dy / dist) * step;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  private hitEnemy(e: Enemy, damage: number, nx: number, ny: number, knockback: number): void {
+    e.hp -= damage;
+    e.hitFlash = 0.1;
+    const k = knockback * (1 - e.def.weight);
+    e.kx += nx * k;
+    e.ky += ny * k;
+    if (e.hp > 0) return;
+    e.alive = false;
+    this.kills++;
+    this.dropGem(e.x, e.y, e.def.xp);
+    if (e.def.boss) this.bossKilled = true;
+  }
+
+  private dropGem(x: number, y: number, value: number): void {
+    const g = this.gems.acquire();
+    if (g) {
+      g.x = x;
+      g.y = y;
+      g.value = value;
+      g.magnet = false;
+      return;
+    }
+    // Pool full: merge the value into an existing gem so no XP is lost.
+    const list = this.gems.list;
+    if (list.length > 0) list[this.rng.int(list.length)]!.value += value;
+  }
+
+  private addXp(amount: number): void {
+    this.xp += amount;
+    while (this.xp >= this.xpNext) {
+      this.xp -= this.xpNext;
+      this.level++;
+      this.xpNext = xpToNext(this.level, this.content.progression);
+      this.pendingLevelUps++;
+    }
+  }
+
+  private openLevelUp(): void {
+    this.pendingChoices = rollUpgradeChoices(this.content, { weapons: this.levelsOf(), passives: this.passives }, this.rng);
+    this.status = 'levelup';
+    this.events.emit('levelUp', { level: this.level, choices: this.pendingChoices });
+  }
+
+  private levelsOf(): Map<string, number> {
+    const m = new Map<string, number>();
+    for (const [id, w] of this.weapons) m.set(id, w.level);
+    return m;
+  }
+
+  private addWeapon(id: string): void {
+    const def = this.content.weapons[id];
+    if (!def || this.weapons.has(id)) return;
+    this.weapons.set(id, { def, level: 1, timer: 0.5, stats: weaponStatsAtLevel(def, 1, { ...def.base }) });
+  }
+
+  private recomputeStats(): void {
+    const p = this.player;
+    const oldMax = p.stats.maxHp;
+    applyPassives(this.character.stats, this.passives, this.content.passives, p.stats);
+    p.hp += Math.max(0, p.stats.maxHp - oldMax);
+  }
+
+  private finish(victory: boolean): void {
+    this.status = victory ? 'victory' : 'defeat';
+    this.events.emit('runEnded', { stageId: this.stage.id, victory, timeSec: this.elapsed, kills: this.kills });
+  }
+}

@@ -1,0 +1,59 @@
+# Asset Pipeline
+
+## Today
+
+Texture keys (`char-guan-yu`, `weapon-green-dragon-blade`, `enemy-yt-soldier`, `fx-slash`, `gem`, …) are the
+contract between content and art. Two sources fill them:
+
+1. **Real art**: PNGs in `packages/game-assets/assets/**`. The file name is the key. They are found by
+   `import.meta.glob` (`src/art.ts`) and loaded in `BootScene.preload()`.
+2. **Placeholders**: drawn at boot by `generatePlaceholderTextures()` for any key without real art
+   (enemies, boss, effects, ground, gems).
+
+`BootScene` warns in the console when content references a key that has neither.
+
+### Character and weapon art (`pnpm art`)
+
+Source art is opaque PNGs on a white background in `three_kingdoms_assets/<NNN_name>/` (gitignored, about 40 MB).
+`tools/sprites/process-art.mjs` (sharp) does the following:
+
+- Removes the white background by **flood fill from the image border**, so white or silver armour inside the
+  silhouette is kept. Then it defringes the anti-aliased edge (alpha estimated from whiteness, colour un-blended).
+- Trims and scales to **2× game size** (characters: body 200 px tall; weapons: 220 px long).
+  `textureScale(key)` draws them at 0.5.
+- **Characters:** bakes a soft radial ground shadow and pads the bottom so the feet sit at the (0.5, 0.9) pivot.
+- **Weapons:** rotated so the tip points **right (+x)**, the renderer's angle 0. Arc weapons are drawn swinging
+  through their arc; projectile weapons fly tip-first.
+
+Enemies use the same flow with a smaller `height` (soldier: 72 px). An optional `hold` file composites an
+upright weapon into the right fist (`999_soldier` → `enemy-yt-soldier`).
+
+To add a general: put `NNN_name/character.png` (and `weapon_*.png`) in the source folder, map it in the
+script's `characters` / `weapons` tables, run `pnpm art`, and use the key as `sprite` in content.
+
+Current art is a **single front-facing pose** per general. Walking is a procedural bob and facing is a horizontal flip.
+
+## Target pipeline (pre-rendered 3D → sprite sheets)
+
+```
+Blender (original chibi model, rig, animations)
+  → render orthographic 3/4 camera, transparent bg, 2× target size
+    per animation: idle, walk, attack, hurt, death
+    per direction: 4 (S, E, N, W) at first; mirror W from E; 8 later if needed
+  → tools/atlas: trim + pack into texture atlases (≤ 2048², power of two), JSON hash format
+  → packages/game-assets/assets/<group>.png + .json
+  → BootScene: this.load.atlas(group, png, json) instead of placeholders
+```
+
+**Frame naming:** `<key>/<anim>/<dir>/<frame>`, e.g. `char-guan-yu/walk/e/03`.
+**Sizes:** characters 96–128 px tall at 1×, bosses 2×, gems and projectiles 16–48 px.
+**Pivot:** feet at (0.5, 0.9) to match the renderer's origin.
+**Atlases by usage:** `characters`, `enemies-stage1`, `fx`, `ui`, so a stage only loads what it uses.
+**Formats:** PNG source. Consider WebP/AVIF or KTX2 compression in Phase 2 after measuring.
+**Audio:** OGG + M4A (iOS), short SFX < 50 KB, music streamed.
+
+## Rules
+
+- Only original or properly licensed assets. Record the source and licence in `packages/game-assets/CREDITS.md` when the first real asset lands.
+- Keep source files (`.blend`, `.psd`) out of git or in LFS. Commit exported atlases only.
+- Never change a texture key without updating content. Tests and the boot check will flag it.
