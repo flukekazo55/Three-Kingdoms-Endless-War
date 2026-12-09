@@ -142,12 +142,19 @@ export class EntityRenderer {
   /** Hand-animated strips (`<sprite>-idle`, `<sprite>-attack`); when present they replace the procedural motion. */
   private readonly idleKey: string;
   private readonly idle?: ArtAnim;
-  private readonly attackKey: string;
-  private readonly attack?: ArtAnim;
+  /** Attack strip in use: switches to `-attack-evolved` once the signature weapon has evolved. */
+  private attackKey: string;
+  private attack?: ArtAnim;
+  private readonly baseAttackKey: string;
+  private readonly evoAttackKey: string;
+  /** Weapons that are an evolution of another (they also play the owner's effect-evolved.gif). */
+  private readonly evolvedIds = new Set<string>();
+  private readonly ultimateKey: string;
+  private readonly ultimate?: ArtAnim;
   /** Weapon whose swing the attack animation already shows, so its separate weapon sprite is hidden. */
   private readonly ownWeaponSprite: string;
   /** Weapon sprite → its owner's effect.gif, so a weapon picked up from another general shows his effect. */
-  private readonly weaponFx: Record<string, { key: string; anim: ArtAnim; scale: number }> = {};
+  private readonly weaponFx: Record<string, { key: string; anim: ArtAnim; scale: number; evoKey: string; evo?: ArtAnim }> = {};
   private attackT = Infinity;
   private idleT = 0;
   private flip = false;
@@ -177,13 +184,18 @@ export class EntityRenderer {
     const sprite = sim.character.sprite;
     this.idleKey = `${sprite}-idle`;
     this.idle = ART_ANIM[this.idleKey];
-    this.attackKey = `${sprite}-attack`;
+    this.baseAttackKey = this.attackKey = `${sprite}-attack`;
     this.attack = ART_ANIM[this.attackKey];
+    this.evoAttackKey = `${sprite}-attack-evolved`;
+    this.ultimateKey = `${sprite}-ultimate`;
+    this.ultimate = ART_ANIM[this.ultimateKey];
+    for (const w of Object.values(sim.content.weapons)) if (w.evolution) this.evolvedIds.add(w.evolution.into);
     for (const ch of Object.values(sim.content.characters)) {
       const weapon = sim.content.weapons[ch.startingWeapon];
       const key = `${ch.sprite}-effect`;
       const anim = ART_ANIM[key];
-      if (weapon && anim) this.weaponFx[weapon.sprite] = { key, anim, scale: weapon.effectScale ?? 1 };
+      const evoKey = `${ch.sprite}-effect-evolved`;
+      if (weapon && anim) this.weaponFx[weapon.sprite] = { key, anim, scale: weapon.effectScale ?? 1, evoKey, evo: ART_ANIM[evoKey] };
     }
     this.ownWeaponSprite = sim.content.weapons[sim.character.startingWeapon]?.sprite ?? '';
     this.player = scene.add.image(0, 0, sprite).setOrigin(0.5, 0.9);
@@ -302,24 +314,48 @@ export class EntityRenderer {
   }
 
   /** The general's own projectile weapon fired: play attack.gif facing the target. The effect rides the projectile. */
-  thrust(texture: string, _x: number, _y: number, angle: number, _reach: number): void {
-    if (!this.attack || texture !== this.ownWeaponSprite) return;
-    this.attackT = 0;
-    this.idleT = 0;
+  thrust(weaponId: string, texture: string, _x: number, _y: number, angle: number, _reach: number): void {
+    if (texture !== this.ownWeaponSprite) return;
+    this.startAttack(this.evolvedIds.has(weaponId));
     this.flip = Math.cos(angle) < 0; // face the target for the whole attack
   }
 
+  /** Id of the general's evolved signature weapon if he holds it, else ''. */
+  private ownEvolvedId(): string {
+    const into = this.sim.content.weapons[this.sim.character.startingWeapon]?.evolution?.into ?? '';
+    return this.sim.weapons.has(into) ? into : '';
+  }
+
+  /** Plays the general's attack.gif from the start (the evolved one after his weapon evolved). */
+  private startAttack(evolved: boolean): void {
+    const key = evolved && ART_ANIM[this.evoAttackKey] ? this.evoAttackKey : this.baseAttackKey;
+    this.attackKey = key;
+    this.attack = ART_ANIM[key];
+    if (!this.attack) return;
+    this.attackT = 0;
+    this.idleT = 0;
+  }
+
   /** Arc weapon swing: crescent trail, plus the weapon art sweeping through the arc if it has art. */
-  slash(texture: string, x: number, y: number, angle: number, radius: number, arcDeg: number): void {
+  slash(weaponId: string, texture: string, x: number, y: number, angle: number, radius: number, arcDeg: number): void {
     this.punch = 1;
+    if (weaponId === 'ultimate' && this.ultimate) {
+      // Big on purpose: the ring overshoots the hit area a little so the ultimate reads as the screen-filling move.
+      this.playEffect(this.ultimateKey, this.ultimate, x, y - 30, radius * 2 * 1.25);
+      this.startAttack(this.evolvedIds.has(this.ownEvolvedId()));
+      return;
+    }
     const fx = this.weaponFx[texture];
     if (fx) {
       // The drawing fills its square frame edge to edge, so the frame spans the weapon's reach (2 × radius).
       this.playEffect(fx.key, fx.anim, x, y - 30, radius * 2 * fx.scale);
-      if (this.attack && texture === this.ownWeaponSprite) {
-        this.attackT = 0;
-        this.idleT = 0;
+      const evolved = this.evolvedIds.has(weaponId);
+      if (evolved && fx.evo) {
+        // After evolving, the first effect still plays and effect-evolved.gif (drawn pointing right) rides out on top.
+        const len = radius * 2 * fx.scale;
+        this.playEffect(fx.evoKey, fx.evo, x + (Math.cos(angle) * len) / 3, y - 30 + (Math.sin(angle) * len) / 3, len, angle);
       }
+      if (texture === this.ownWeaponSprite) this.startAttack(evolved);
       return; // the GIF is the whole swing: no light ring, no spinning weapon
     }
     let e = this.effects[0]!;

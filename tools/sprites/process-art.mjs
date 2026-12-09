@@ -381,15 +381,25 @@ const log = (key, result) => console.log(`${key.padEnd(30)} ${result}`);
 
 for (const [dir, entry] of Object.entries(characters)) {
   const { key, height, hold } = typeof entry === 'string' ? { key: entry } : entry;
+  // First existing file of the given names (a general with an evolution names them *-before-evolve.gif).
+  const pick = (...names) => names.map((n) => join(SRC, dir, n)).find((f) => existsSync(f));
   const idle = join(SRC, dir, 'idle.gif');
   const still = join(SRC, dir, 'character.png');
-  const attack = join(SRC, dir, 'attack.gif');
-  const effect = join(SRC, dir, 'effect.gif');
+  const attack = pick('attack.gif', 'attack-before-evolve.gif');
+  const effect = pick('effect.gif', 'effect-before-evolve.gif');
   if (existsSync(idle)) log(`${key}-idle`, await processCharacterAnim(idle, `${key}-idle`, key, height));
   else if (existsSync(still) && (!hold || existsSync(join(SRC, dir, hold)))) log(key, await processCharacter(still, key, height, hold));
   else log(key, KEEP);
-  if (existsSync(attack)) log(`${key}-attack`, await processCharacterAnim(attack, `${key}-attack`, undefined, height));
-  if (existsSync(effect)) log(`${key}-effect`, await processEffect(effect, `${key}-effect`));
+  if (attack) log(`${key}-attack`, await processCharacterAnim(attack, `${key}-attack`, undefined, height));
+  if (effect) log(`${key}-effect`, await processEffect(effect, `${key}-effect`));
+  // After the signature weapon evolves: its attack and an extra effect played on top of the first one.
+  const attackEvo = pick('attack-after-evolve.gif');
+  if (attackEvo) log(`${key}-attack-evolved`, await processCharacterAnim(attackEvo, `${key}-attack-evolved`, undefined, height));
+  const effectEvo = pick('effect-after-evolve.gif');
+  if (effectEvo) log(`${key}-effect-evolved`, await processEffect(effectEvo, `${key}-effect-evolved`));
+  // The manual ultimate skill.
+  const ultimate = pick('ultimate.gif');
+  if (ultimate) log(`${key}-ultimate`, await processEffect(ultimate, `${key}-ultimate`));
   // A second effect (a boss's ranged skill), drawn pointing right like a projectile effect.
   const effect2 = join(SRC, dir, 'effect2.gif');
   if (existsSync(effect2)) log(`${key}-effect2`, await processEffect(effect2, `${key}-effect2`));

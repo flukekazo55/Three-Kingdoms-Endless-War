@@ -54,6 +54,12 @@ still; each one starts on a different frame), `attack.gif` plays once each time 
 old hop animation. A boss with skills uses `effect.gif` for its slam (drawn over the slam area) and an optional
 `effect2.gif`, drawn pointing right, that flies on each bolt of its ranged volley (`000_monster_zhang_jiao/`).
 
+**Evolution and ultimate:** a general's folder may instead name its files `attack-before-evolve.gif` /
+`effect-before-evolve.gif` (used like `attack.gif` / `effect.gif`) and add `attack-after-evolve.gif` and
+`effect-after-evolve.gif`. Once his signature weapon has evolved, each swing plays the evolved attack, and the
+first effect still plays with the evolved one (drawn pointing right) riding out on top. `ultimate.gif` plays,
+large, when the manual ultimate is used (`002_guan_yu/` has all of these).
+
 Source files are optional. When one is missing, `pnpm art` keeps the sprite already committed in
 `packages/game-assets/assets/`, so the source folder may hold only the GIFs being worked on.
 
