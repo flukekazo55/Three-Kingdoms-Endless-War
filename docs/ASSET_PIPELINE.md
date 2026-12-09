@@ -43,7 +43,9 @@ as they are, at the GIF's own timing: no added bob, lean or cross-fade. The spri
 `effect.gif` in the same folder is the swing effect. It is cropped square around the GIF's centre so it stays
 centred on the general, and stored as `fx/<key>-effect@<frames>x<ms>.png`. It replaces the procedural light
 ring for his own weapon, scaled so the frame spans the weapon's reach (2 × area radius), and plays once per swing.
-Frames are 192 px (96 at 1x) so the strip stays under 4096 px wide: wider textures break on weak GPUs.
+For a general whose own weapon is a projectile (Zhao Yun's spear), draw `effect.gif` pointing right: each shot
+plays `attack.gif` and lays the effect along the flight path (rotated to the target, as long as the shot's reach),
+and the plain projectile sprite is hidden. Frames are 192 px (96 at 1x) so the strip stays under 4096 px wide: wider textures break on weak GPUs.
 
 **Animated enemies:** the same three files work for an enemy folder mapped in the `characters` table (for
 example `000_monster/` → `enemy-yt-soldier`). For an enemy, `idle.gif` is its walk loop (enemies never stand

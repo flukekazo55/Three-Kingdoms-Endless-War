@@ -445,6 +445,16 @@ export class Simulation {
       pr.life = s.lifetime;
       pr.sprite = w.def.sprite;
       pr.hitCount = 0;
+      // radius = how far it flies, arcDeg 0 marks a projectile
+      this.events.emit('weaponFired', {
+        weaponId: w.def.id,
+        sprite: w.def.sprite,
+        x: p.x,
+        y: p.y,
+        angle,
+        radius: s.speed * s.lifetime,
+        arcDeg: 0,
+      });
     }
     return true;
   }

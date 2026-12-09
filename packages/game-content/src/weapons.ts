@@ -35,7 +35,6 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'phoenix-twin-swords': {
     id: 'phoenix-twin-swords',
-    offered: false, // no GIF effect yet: offer once its art lands
     name: 'Imperial Phoenix Twin Swords',
     description: 'Quick twin-blade whirl around you.',
     kind: 'arc',

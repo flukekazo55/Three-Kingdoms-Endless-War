@@ -136,8 +136,8 @@ export class EntityRenderer {
   private readonly attack?: ArtAnim;
   /** Weapon whose swing the attack animation already shows, so its separate weapon sprite is hidden. */
   private readonly ownWeaponSprite: string;
-  private readonly effectKey: string;
-  private readonly effect?: ArtAnim;
+  /** Weapon sprite → its owner's effect.gif, so a weapon picked up from another general shows his effect. */
+  private readonly weaponFx: Record<string, { key: string; anim: ArtAnim }> = {};
   private attackT = Infinity;
   private idleT = 0;
   private flip = false;
@@ -168,8 +168,12 @@ export class EntityRenderer {
     this.idle = ART_ANIM[this.idleKey];
     this.attackKey = `${sprite}-attack`;
     this.attack = ART_ANIM[this.attackKey];
-    this.effectKey = `${sprite}-effect`;
-    this.effect = ART_ANIM[this.effectKey];
+    for (const ch of Object.values(sim.content.characters)) {
+      const weapon = sim.content.weapons[ch.startingWeapon];
+      const key = `${ch.sprite}-effect`;
+      const anim = ART_ANIM[key];
+      if (weapon && anim) this.weaponFx[weapon.sprite] = { key, anim };
+    }
     this.ownWeaponSprite = sim.content.weapons[sim.character.startingWeapon]?.sprite ?? '';
     this.player = scene.add.image(0, 0, sprite).setOrigin(0.5, 0.9);
     this.playerScale = textureScale(sprite);
@@ -202,8 +206,7 @@ export class EntityRenderer {
     const maxNums = quality === 'low' ? 16 : 48;
     for (let i = 0; i < maxNums; i++) {
       const digits: Phaser.GameObjects.Image[] = [];
-      for (let d = 0; d < 4; d++)
-        digits.push(scene.add.image(0, 0, 'fx-digits', FRAME[0]).setVisible(false).setDepth(1e7).setTint(0xffd75a));
+      for (let d = 0; d < 4; d++) digits.push(scene.add.image(0, 0, 'fx-digits', FRAME[0]).setVisible(false).setDepth(1e7));
       this.damageNums.push({ digits, len: 0, x: 0, y: 0, t: DMG_DUR });
     }
     const maxGhosts = quality === 'low' ? 6 : 24;
@@ -237,8 +240,8 @@ export class EntityRenderer {
       .setVisible(true);
   }
 
-  /** Shows `damage` rising from (x, y). Reuses the oldest number when all are in flight. */
-  damageNumber(x: number, y: number, damage: number): void {
+  /** Shows `damage` rising from (x, y) in `tint`. Reuses the oldest number when all are in flight. */
+  damageNumber(x: number, y: number, damage: number, tint: number): void {
     const d = this.damageNums[this.nextDamageNum]!;
     this.nextDamageNum = (this.nextDamageNum + 1) % this.damageNums.length;
     let n = Math.min(9999, Math.max(1, Math.round(damage)));
@@ -247,14 +250,16 @@ export class EntityRenderer {
     d.y = y;
     d.t = 0;
     for (let i = d.len - 1; i >= 0; i--) {
-      d.digits[i]!.setFrame(FRAME[n % 10]!).setVisible(true);
+      d.digits[i]!.setFrame(FRAME[n % 10]!)
+        .setTint(tint)
+        .setVisible(true);
       n = Math.floor(n / 10);
     }
     for (let i = d.len; i < 4; i++) d.digits[i]!.setVisible(false);
   }
 
   /** Plays a GIF effect strip once, centred at (x, y) and `size` px wide. Skipped when every effect is busy. */
-  private playEffect(key: string, anim: ArtAnim, x: number, y: number, size: number): void {
+  private playEffect(key: string, anim: ArtAnim, x: number, y: number, size: number, rotation = 0): void {
     let e: Effect | undefined;
     for (const fx of this.effects) if (fx.t >= fx.dur) e = fx;
     if (!e) return;
@@ -266,7 +271,7 @@ export class EntityRenderer {
     e.img
       .setTexture(key, FRAME[0])
       .setPosition(x, y)
-      .setRotation(0)
+      .setRotation(rotation)
       .setScale(size / this.scene.textures.getFrame(key, FRAME[0]).width)
       .setVisible(true)
       .setAlpha(1)
@@ -274,18 +279,35 @@ export class EntityRenderer {
       .setBlendMode(Phaser.BlendModes.NORMAL);
   }
 
+  /**
+   * Projectile weapon with an effect.gif (drawn pointing right): the effect is laid along the flight path, from
+   * the general out to `reach`, and the plain projectile sprite is hidden. His own weapon also plays attack.gif.
+   */
+  thrust(texture: string, x: number, y: number, angle: number, reach: number): void {
+    const fx = this.weaponFx[texture];
+    if (!fx) return;
+    const cx = Math.cos(angle);
+    const cy = Math.sin(angle);
+    this.playEffect(fx.key, fx.anim, x + (cx * reach) / 2, y - 30 + (cy * reach) / 2, reach, angle);
+    if (this.attack && texture === this.ownWeaponSprite) {
+      this.attackT = 0;
+      this.idleT = 0;
+      this.flip = cx < 0; // face the target for the whole thrust
+    }
+  }
+
   /** Arc weapon swing: crescent trail, plus the weapon art sweeping through the arc if it has art. */
   slash(texture: string, x: number, y: number, angle: number, radius: number, arcDeg: number): void {
     this.punch = 1;
-    const own = texture === this.ownWeaponSprite;
-    if (own && this.effect) {
+    const fx = this.weaponFx[texture];
+    if (fx) {
       // The drawing fills its square frame edge to edge, so the frame spans the weapon's reach (2 × radius).
-      this.playEffect(this.effectKey, this.effect, x, y - 30, radius * 2);
-      if (this.attack) {
+      this.playEffect(fx.key, fx.anim, x, y - 30, radius * 2);
+      if (this.attack && texture === this.ownWeaponSprite) {
         this.attackT = 0;
         this.idleT = 0;
-        return; // the GIFs are the whole swing: no light ring, no spinning weapon
       }
+      return; // the GIF is the whole swing: no light ring, no spinning weapon
     }
     let e = this.effects[0]!;
     for (const fx of this.effects) if (fx.t >= fx.dur) e = fx;
@@ -474,6 +496,7 @@ export class EntityRenderer {
 
     for (const pr of sim.projectiles.list) {
       if (pr.x < x0 || pr.x > x1 || pr.y < y0 || pr.y > y1) continue;
+      if (this.weaponFx[pr.sprite]) continue; // effect.gif already shows the thrust
       this.projectiles
         .get(pr.slot, pr.sprite, frame)
         .img.setVisible(true)

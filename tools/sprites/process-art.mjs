@@ -20,7 +20,7 @@ const characters = {
   '001_zhao_yun': 'char-zhao-yun',
   '002_guan_yu': 'char-guan-yu',
   '003_zhang_fei': 'char-zhang-fei',
-  '004_liu_bei': 'char-liu-bei',
+  '003_lui_bei': 'char-liu-bei',
   '005_zhuge_liang': 'char-zhuge-liang',
   '006_ma_chao': 'char-ma-chao',
   '007_huang_zhong': 'char-huang-zhong',

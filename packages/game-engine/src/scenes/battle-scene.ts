@@ -57,10 +57,12 @@ export class BattleScene extends Phaser.Scene {
 
     sim.events.on('weaponFired', (e) => {
       if (e.arcDeg > 0) this.view.slash(e.sprite, e.x, e.y, e.angle, e.radius, e.arcDeg);
+      else this.view.thrust(e.sprite, e.x, e.y, e.angle, e.radius);
       s.audio.play('hit');
     });
-    sim.events.on('enemyHit', (e) => this.view.damageNumber(e.x, e.y - 58 - e.radius * 1.5, e.damage));
-    sim.events.on('playerHurt', () => {
+    sim.events.on('enemyHit', (e) => this.view.damageNumber(e.x, e.y - 58 - e.radius * 1.5, e.damage, 0xffd75a));
+    sim.events.on('playerHurt', (e) => {
+      this.view.damageNumber(sim.player.x, sim.player.y - 105, e.damage, 0xff4d3d); // red: damage taken
       s.audio.play('hurt');
       this.cameras.main.shake(80, 0.004);
     });
