@@ -75,11 +75,11 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'feather-fan': {
     id: 'feather-fan',
-    offered: false, // no GIF effect yet: offer once its art lands
     name: 'Celestial White Feather Fan',
     description: 'Gusts of wind that push enemies back.',
     kind: 'projectile',
     sprite: 'fx-wind',
+    effectScale: 0.6, // the gust over its full 392 px flight looked oversized
     base: { ...zero, damage: 8, cooldown: 1.2, area: 22, speed: 280, pierce: 6, knockback: 420, lifetime: 1.4 },
     levels: [{ damage: 4 }, { area: 6 }, { count: 1 }, { knockback: 120, pierce: 3 }, { cooldown: -0.2 }, { damage: 6 }, { count: 1 }],
   },

@@ -31,7 +31,7 @@ Unlock content ← Rewards ← Defeat boss ← Level up → Choose 1 of 3 upgrad
 
 ## Generals
 
-Only **Guan Yu**, **Zhao Yun**, **Liu Bei** and **Zhang Fei** are offered right now: they have the hand-animated GIF art (idle, attack, effect). The other three stay fully defined and tested, but hidden (`READY` in `game-content/src/characters.ts`) until their art is redone. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
+Only **Guan Yu**, **Zhao Yun**, **Liu Bei**, **Zhang Fei** and **Zhuge Liang** are offered right now: they have the hand-animated GIF art (idle, attack, effect). The other two stay fully defined and tested, but hidden (`READY` in `game-content/src/characters.ts`) until their art is redone. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
 
 | General     | Role       | Weapon                       | Attack                                                        |
 | ----------- | ---------- | ---------------------------- | ------------------------------------------------------------- |
@@ -49,7 +49,7 @@ speed instead of extra swings. Ranged weapons aim at the nearest enemy in any di
 ## Upgrades
 
 - **Weapons** (max 4 owned): only weapons not marked `offered: false` can be picked up. For now that is
-  the signature weapons of Guan Yu, Zhao Yun, Liu Bei and Zhang Fei; the rest return once their GIF effects exist. A weapon
+  the signature weapons of Guan Yu, Zhao Yun, Liu Bei, Zhang Fei and Zhuge Liang; the rest return once their GIF effects exist. A weapon
   shows its owner's `effect.gif` whoever wields it, so Zhao Yun's spear picked up by Guan Yu still shows the spear thrust.
 - **Passives** (max level 5): War Drum (might), Swift Horse (speed), Iron Armor, Jade Seal (max HP),
   Art of War (cooldown), Battle Banner (area), Ginseng (regen), Lodestone (pickup range).
