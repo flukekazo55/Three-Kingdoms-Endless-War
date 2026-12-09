@@ -1,6 +1,6 @@
 import { Rng } from '@tks/shared';
 import type * as Phaser from 'phaser';
-import { ART } from './art';
+import { ART, ART_FRAMES } from './art';
 import { drawChibi, type ChibiSpec } from './chibi';
 import { generatePropTextures, PROPS } from './props';
 
@@ -100,6 +100,15 @@ export function loadArt(scene: Phaser.Scene): void {
  * the build stays tiny. When real art lands, BootScene loads an atlas with the same keys instead.
  */
 export function generatePlaceholderTextures(scene: Phaser.Scene): void {
+  // Split loaded strips into numbered frames ('0', '1', ...).
+  for (const [key, n] of Object.entries(ART_FRAMES)) {
+    if (!scene.textures.exists(key)) continue;
+    const tex = scene.textures.get(key);
+    const src = tex.getSourceImage();
+    const fw = src.width / n;
+    for (let i = 0; i < n; i++) tex.add(i, 0, i * fw, 0, fw, src.height);
+  }
+
   const g = scene.make.graphics({}, false);
   const bake = (key: string, w: number, h: number, draw: () => void) => {
     if (scene.textures.exists(key)) return; // real art wins

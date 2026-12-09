@@ -1,4 +1,4 @@
-import { textureScale } from '@tks/game-assets';
+import { ART_FRAMES, textureScale } from '@tks/game-assets';
 import type { Simulation } from '@tks/game-core';
 import * as Phaser from 'phaser';
 import type { Quality } from '../settings';
@@ -83,6 +83,7 @@ export class EntityRenderer {
   private readonly effects: Effect[] = [];
   private readonly ghosts: Ghost[] = [];
   private readonly playerScale: number;
+  private readonly gemFrames = ART_FRAMES['gem'] ?? 1;
   private frame = 0;
   private time = 0;
   /** -1..1, eases toward the facing direction so turning reads as a quick spin. */
@@ -275,9 +276,11 @@ export class EntityRenderer {
 
     for (const g of sim.gems.list) {
       if (g.x < x0 || g.x > x1 || g.y < y0 || g.y > y1) continue;
-      this.gems
-        .get(g.slot, 'gem', frame)
-        .img.setVisible(true)
+      const img = this.gems.get(g.slot, 'gem', frame).img;
+      // Each gem starts at a different frame so the sparkles don't flash in unison.
+      if (this.gemFrames > 1) img.setFrame((Math.floor(this.time / 0.12) + g.slot) % this.gemFrames);
+      img
+        .setVisible(true)
         .setPosition(g.x, g.y - 4 + Math.sin(this.time * 4 + g.slot) * 2)
         .setDepth(g.y - 1000);
     }

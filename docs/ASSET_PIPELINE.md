@@ -31,7 +31,13 @@ upright weapon into the right fist (`999_soldier` → `enemy-yt-soldier`).
 To add a general: put `NNN_name/character.png` (and `weapon_*.png`) in the source folder, map it in the
 script's `characters` / `weapons` tables, run `pnpm art`, and use the key as `sprite` in content.
 
-Current art is a **single front-facing pose** per general. Walking is a procedural bob and facing is a horizontal flip.
+Animated pickups and effects come from GIFs (white background) in the script's `sheets` table. Every frame is
+cut out with one shared crop and laid side by side as `assets/fx/<key>@<frames>.png`, for example
+`gem/gem.gif` → `gem@9.png` (9 frames of 38×44). `ART_FRAMES` splits the strip into frames at boot. The
+renderer loops the XP gem at 120 ms a frame, offset per gem.
+
+Current art is a **single front-facing pose** per general. The renderer animates it procedurally: hop and waddle,
+breathing, a spin to turn, a lunge, a hit squash and a death puff.
 
 ## Target pipeline (pre-rendered 3D → sprite sheets)
 

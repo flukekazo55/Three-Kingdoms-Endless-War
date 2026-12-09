@@ -36,6 +36,12 @@ const weapons = {
   '006_ma_chao/weapon_white_lion_spear.png': 'weapon-white-lion-spear',
 };
 
+// Animated pickups/effects: every GIF frame is cut out with one shared crop and laid side by side
+// as `<key>@<frames>.png`; the game splits the strip into frames at boot.
+const sheets = {
+  'gem/gem.gif': { key: 'gem', height: 22 },
+};
+
 const BG_MIN = 236; // every channel >= this counts as background white
 const BG_MAX_SPREAD = 14; // and nearly grey (max - min channel)
 const EDGE_SOFTNESS = 70; // edge pixels fade from alpha 0 at white to 1 at (255 - this)
@@ -117,9 +123,14 @@ function touchesBg(bg, i, width, height) {
 
 const clamp8 = (v) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 
+async function cutoutRaw(input) {
+  const { data, info } = await input.raw().toBuffer({ resolveWithObject: true });
+  return { rgba: removeWhiteBackground(data, info.width, info.height, info.channels), width: info.width, height: info.height };
+}
+
 async function cutout(file) {
-  const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
-  const rgba = removeWhiteBackground(data, info.width, info.height, info.channels);
+  const { rgba, width, height } = await cutoutRaw(sharp(file));
+  const info = { width, height };
   // Round-trip through PNG so trim() sees the new alpha channel.
   const png = await sharp(rgba, { raw: { width: info.width, height: info.height, channels: 4 } })
     .png()
@@ -189,7 +200,50 @@ async function processWeapon(file, key) {
   return `${out.width}x${out.height}`;
 }
 
+async function processSheet(file, key, height) {
+  const { pages = 1 } = await sharp(file, { animated: true }).metadata();
+  const frames = [];
+  for (let i = 0; i < pages; i++) frames.push(await cutoutRaw(sharp(file, { page: i })));
+  const { width, height: srcH } = frames[0];
+  // Shared bounding box of everything visible in any frame, so the frames stay aligned.
+  let x0 = width,
+    y0 = srcH,
+    x1 = 0,
+    y1 = 0;
+  for (const f of frames) {
+    for (let y = 0; y < srcH; y++) {
+      for (let x = 0; x < width; x++) {
+        if (f.rgba[(y * width + x) * 4 + 3] > 8) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+  }
+  const crop = { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+  const h = height * ART_RESOLUTION;
+  const w = Math.round((crop.width * h) / crop.height);
+  const tiles = [];
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    const input = await sharp(f.rgba, { raw: { width, height: srcH, channels: 4 } })
+      .extract(crop)
+      .resize({ width: w, height: h, kernel: 'lanczos3' })
+      .png()
+      .toBuffer();
+    tiles.push({ input, left: i * w, top: 0 });
+  }
+  await sharp({ create: { width: w * frames.length, height: h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite(tiles)
+    .png({ compressionLevel: 9 })
+    .toFile(join(OUT, 'fx', `${key}@${frames.length}.png`));
+  return `${frames.length} frames of ${w}x${h}`;
+}
+
 await mkdir(join(OUT, 'characters'), { recursive: true });
+await mkdir(join(OUT, 'fx'), { recursive: true });
 await mkdir(join(OUT, 'weapons'), { recursive: true });
 for (const [dir, entry] of Object.entries(characters)) {
   const { key, height, hold } = typeof entry === 'string' ? { key: entry } : entry;
@@ -197,4 +251,7 @@ for (const [dir, entry] of Object.entries(characters)) {
 }
 for (const [path, key] of Object.entries(weapons)) {
   console.log(`${key.padEnd(30)} ${await processWeapon(join(SRC, path), key)}`);
+}
+for (const [path, { key, height }] of Object.entries(sheets)) {
+  console.log(`${key.padEnd(30)} ${await processSheet(join(SRC, path), key, height)}`);
 }

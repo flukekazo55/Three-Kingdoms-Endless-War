@@ -5,8 +5,20 @@
  */
 const files = import.meta.glob<string>('../assets/**/*.png', { eager: true, import: 'default', query: '?url' });
 
-export const ART: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(files).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.png'.length), url]),
+/** `assets/fx/gem@9.png` is a horizontal strip of 9 frames under the key `gem`. */
+const parse = (path: string) => {
+  const [key = '', frames] = path.slice(path.lastIndexOf('/') + 1, -'.png'.length).split('@');
+  return { key, frames: Number(frames ?? 1) };
+};
+
+export const ART: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(files).map(([path, url]) => [parse(path).key, url]));
+
+/** Frame count of each animated strip (keys absent here are single images). */
+export const ART_FRAMES: Readonly<Record<string, number>> = Object.fromEntries(
+  Object.keys(files)
+    .map(parse)
+    .filter((f) => f.frames > 1)
+    .map((f) => [f.key, f.frames]),
 );
 
 /** Art files are drawn at 2x game size for high-DPI screens. */
