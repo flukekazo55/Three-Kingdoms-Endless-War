@@ -11,7 +11,10 @@ const baseStats: PlayerStats = {
   regen: 0,
 };
 
-const shu = (def: Omit<CharacterDef, 'faction' | 'playable'>): CharacterDef => ({ ...def, faction: 'shu', playable: true });
+/** Generals with finished idle/attack animations; the rest stay defined but hidden until their art is redone. */
+const READY = new Set(['guan-yu']);
+
+const shu = (def: Omit<CharacterDef, 'faction' | 'playable'>): CharacterDef => ({ ...def, faction: 'shu', playable: READY.has(def.id) });
 
 export const characters: Record<string, CharacterDef> = {
   'guan-yu': shu({

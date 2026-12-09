@@ -1,6 +1,6 @@
 import { Rng } from '@tks/shared';
 import type * as Phaser from 'phaser';
-import { ART, ART_FRAMES } from './art';
+import { ART, ART_ANIM } from './art';
 import { drawChibi, type ChibiSpec } from './chibi';
 import { generatePropTextures, PROPS } from './props';
 
@@ -101,7 +101,7 @@ export function loadArt(scene: Phaser.Scene): void {
  */
 export function generatePlaceholderTextures(scene: Phaser.Scene): void {
   // Split loaded strips into numbered frames ('0', '1', ...).
-  for (const [key, n] of Object.entries(ART_FRAMES)) {
+  for (const [key, { frames: n }] of Object.entries(ART_ANIM)) {
     if (!scene.textures.exists(key)) continue;
     const tex = scene.textures.get(key);
     const src = tex.getSourceImage();

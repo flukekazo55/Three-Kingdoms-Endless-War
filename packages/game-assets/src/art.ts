@@ -5,20 +5,27 @@
  */
 const files = import.meta.glob<string>('../assets/**/*.png', { eager: true, import: 'default', query: '?url' });
 
-/** `assets/fx/gem@9.png` is a horizontal strip of 9 frames under the key `gem`. */
+/** `assets/fx/gem@9x120.png` is a horizontal strip of 9 frames, 120 ms each, under the key `gem`. */
 const parse = (path: string) => {
-  const [key = '', frames] = path.slice(path.lastIndexOf('/') + 1, -'.png'.length).split('@');
-  return { key, frames: Number(frames ?? 1) };
+  const [key = '', anim = ''] = path.slice(path.lastIndexOf('/') + 1, -'.png'.length).split('@');
+  const [frames = 1, ms = 100] = anim.split('x').map(Number);
+  return { key, frames, ms };
 };
 
 export const ART: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(files).map(([path, url]) => [parse(path).key, url]));
 
-/** Frame count of each animated strip (keys absent here are single images). */
-export const ART_FRAMES: Readonly<Record<string, number>> = Object.fromEntries(
+export interface ArtAnim {
+  frames: number;
+  /** Milliseconds per frame. */
+  ms: number;
+}
+
+/** Animated strips by key (keys absent here are single images). */
+export const ART_ANIM: Readonly<Record<string, ArtAnim>> = Object.fromEntries(
   Object.keys(files)
     .map(parse)
     .filter((f) => f.frames > 1)
-    .map((f) => [f.key, f.frames]),
+    .map((f) => [f.key, { frames: f.frames, ms: f.ms }]),
 );
 
 /** Art files are drawn at 2x game size for high-DPI screens. */

@@ -34,6 +34,8 @@ export interface MenuCharacter {
   selectable: boolean;
   /** Image URL shown on the card. */
   portrait?: string;
+  /** When `portrait` is a horizontal strip of frames: loop it. */
+  portraitAnim?: { frames: number; ms: number; aspect: number };
   /** e.g. "Warrior". */
   role?: string;
   /** Base stats normalised to 0..1 against the cast. */
@@ -70,6 +72,17 @@ function slot(item: (IconRef & { name?: string; level?: number; kind?: string })
   el.setAttribute('aria-label', item.level ? `${item.name} level ${item.level}` : (item.name ?? ''));
   el.append(item.icon ? h('img', { src: item.icon, alt: '' }) : item.glyph);
   if (item.level) el.append(h('small', { textContent: String(item.level) }));
+  return el;
+}
+
+/** Static image, or a frame strip stepped through with CSS (no JS timer). */
+function portrait(src: string, anim?: MenuCharacter['portraitAnim']): HTMLElement {
+  if (!anim) return h('img', { className: 'tks-portrait', src, alt: '' });
+  const el = h('div', { className: 'tks-portrait tks-strip' });
+  el.style.backgroundImage = `url("${src}")`;
+  el.style.backgroundSize = `${anim.frames * 100}% 100%`;
+  el.style.aspectRatio = String(anim.aspect);
+  el.style.animation = `tks-strip ${anim.frames * anim.ms}ms steps(${anim.frames}, jump-none) infinite`;
   return el;
 }
 
@@ -184,7 +197,7 @@ export class GameUI {
       const card = h(
         'button',
         { className: 'tks-card', disabled: !c.selectable },
-        c.portrait ? h('img', { className: 'tks-portrait', src: c.portrait, alt: '' }) : null,
+        c.portrait ? portrait(c.portrait, c.portraitAnim) : null,
         c.role ? h('span', { className: 'tks-role', textContent: c.role }) : null,
         h('strong', { textContent: c.name }),
         h('small', { textContent: c.title }),

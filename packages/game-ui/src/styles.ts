@@ -75,6 +75,8 @@ const CSS = `
 .tks-card.selected { transform: translateY(-4px); border-color: #fff !important; box-shadow: 0 0 0 3px var(--gold), 0 8px 0 #0006 !important; }
 .tks-card small { font-weight: 500; opacity: .85; font-size: 12px; }
 .tks-portrait { width: 80px; height: 88px; object-fit: contain; align-self: center; filter: drop-shadow(0 3px 0 #0005); }
+.tks-strip { height: auto !important; background-repeat: no-repeat; }
+@keyframes tks-strip { to { background-position: 100% 0; } }
 .tks-card:disabled .tks-portrait { filter: brightness(.35) grayscale(.6); }
 .tks-role { align-self: flex-start; font-size: 10px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; padding: 1px 6px; border-radius: 999px;
   background: var(--jade-dk); border: 1px solid var(--jade); }
@@ -107,7 +109,7 @@ const CSS = `
   .tks-ribbon { font-size: 17px; margin-bottom: 6px; padding: 3px 22px; }
   .tks-desc, .tks-bars { display: none; }
   .tks-cards { gap: 6px; margin: 8px 0; }
-  .tks-chars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tks-chars { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 110px)); justify-content: center; }
   .tks-chars .tks-card { width: auto; padding: 5px 4px !important; gap: 2px; align-items: center; text-align: center; font-size: 12px; min-height: 0; }
   .tks-chars .tks-card strong { line-height: 1.15; }
   .tks-chars .tks-card small { font-size: 10px; line-height: 1.15; }
@@ -125,7 +127,6 @@ const CSS = `
 }
 /* phone in landscape: everything in one row, no scrolling needed */
 @media (max-height: 520px) {
-  .tks-chars { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .tks-chars .tks-card small:not(.tks-desc) { display: none; }
   .tks-portrait { width: 44px; height: 48px; }
   .tks-choice { width: calc(33% - 6px); flex-direction: column !important; text-align: center !important; }

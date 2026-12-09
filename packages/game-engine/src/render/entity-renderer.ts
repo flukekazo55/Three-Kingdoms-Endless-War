@@ -1,4 +1,4 @@
-import { ART_FRAMES, textureScale } from '@tks/game-assets';
+import { ART_ANIM, textureScale, type ArtAnim } from '@tks/game-assets';
 import type { Simulation } from '@tks/game-core';
 import * as Phaser from 'phaser';
 import type { Quality } from '../settings';
@@ -36,7 +36,7 @@ class SlotSprites {
   get(slot: number, texture: string, frame: number): SlotSprite {
     let s = this.slots[slot];
     if (!s) {
-      s = { img: this.scene.add.image(0, 0, texture), seen: 0, flashing: false, scale: textureScale(texture), x: 0, y: 0 };
+      s = { img: this.scene.add.image(0, 0, texture), seen: 0, flashing: false, scale: textureScale(texture), x: NaN, y: NaN }; // NaN: no previous position, so no false death puff
       s.img.setScale(s.scale);
       this.slots[slot] = s;
       this.used.push(s);
@@ -83,7 +83,16 @@ export class EntityRenderer {
   private readonly effects: Effect[] = [];
   private readonly ghosts: Ghost[] = [];
   private readonly playerScale: number;
-  private readonly gemFrames = ART_FRAMES['gem'] ?? 1;
+  private readonly gemFrames = ART_ANIM['gem']?.frames ?? 1;
+  /** Hand-animated strips (`<sprite>-idle`, `<sprite>-attack`); when present they replace the procedural motion. */
+  private readonly idleKey: string;
+  private readonly idle?: ArtAnim;
+  private readonly attackKey: string;
+  private readonly attack?: ArtAnim;
+  /** Weapon whose swing the attack animation already shows, so its separate weapon sprite is hidden. */
+  private readonly ownWeaponSprite: string;
+  private attackT = Infinity;
+  private playerKey = '';
   private frame = 0;
   private time = 0;
   /** -1..1, eases toward the facing direction so turning reads as a quick spin. */
@@ -102,8 +111,14 @@ export class EntityRenderer {
     this.enemies = new SlotSprites(scene);
     this.projectiles = new SlotSprites(scene);
     this.gems = new SlotSprites(scene);
-    this.player = scene.add.image(0, 0, sim.character.sprite).setOrigin(0.5, 0.9);
-    this.playerScale = textureScale(sim.character.sprite);
+    const sprite = sim.character.sprite;
+    this.idleKey = `${sprite}-idle`;
+    this.idle = ART_ANIM[this.idleKey];
+    this.attackKey = `${sprite}-attack`;
+    this.attack = ART_ANIM[this.attackKey];
+    this.ownWeaponSprite = sim.content.weapons[sim.character.startingWeapon]?.sprite ?? '';
+    this.player = scene.add.image(0, 0, sprite).setOrigin(0.5, 0.9);
+    this.playerScale = textureScale(sprite);
     const maxEffects = quality === 'low' ? 4 : 12;
     for (let i = 0; i < maxEffects; i++) {
       this.effects.push({
@@ -166,6 +181,10 @@ export class EntityRenderer {
       .setAlpha(1)
       .setDepth(y + 1e5);
     e.weapon.setVisible(false);
+    if (this.attack && texture === this.ownWeaponSprite) {
+      this.attackT = 0; // the general's own spin animation shows the weapon
+      return;
+    }
     if (texture === 'fx-slash') return;
     const w = this.scene.textures.get(texture).getSourceImage().width;
     e.weapon
@@ -213,6 +232,24 @@ export class EntityRenderer {
       }
       sx *= 1 + this.punch * 0.12;
       sy *= 1 - this.punch * 0.08;
+    }
+
+    // Hand-drawn animation: attack plays once per swing, idle loops otherwise.
+    this.attackT += dt;
+    const attacking = this.attack !== undefined && this.attackT * 1000 < this.attack.frames * this.attack.ms;
+    const anim = attacking ? this.attack : this.idle;
+    const key = attacking ? this.attackKey : anim ? this.idleKey : this.sim.character.sprite;
+    if (key !== this.playerKey) {
+      this.playerKey = key;
+      this.player.setTexture(key);
+    }
+    if (anim) {
+      const i = Math.floor(((attacking ? this.attackT : this.time) * 1000) / anim.ms);
+      this.player.setFrame(attacking ? Math.min(i, anim.frames - 1) : i % anim.frames);
+      // the animation carries the motion: keep only the walk hop, no squash or tilt
+      sx = 1;
+      sy = 1;
+      tilt = 0;
     }
     const hurtBlink = p.invuln > 0 && Math.floor(this.time * 20) % 2 === 0;
     this.player

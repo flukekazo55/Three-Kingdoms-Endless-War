@@ -53,8 +53,8 @@ describe('gameplay loop (headless)', () => {
     expect(sim.status).toBe('running');
   });
 
-  it.each(Object.keys(content.characters))('%s is playable and their weapon kills enemies', (characterId) => {
-    expect(content.characters[characterId]!.playable).toBe(true);
+  // Hidden generals stay runnable so they can return as soon as their art is ready.
+  it.each(Object.keys(content.characters))('%s can run and their weapon kills enemies', (characterId) => {
     const sim = newSim({ characterId });
     sim.player.stats.maxHp = sim.player.hp = 1e9;
     for (let i = 0; i < 60 * 40 && sim.kills === 0; i++) {

@@ -1,4 +1,4 @@
-import { ART, PROP_FOOT, textureScale } from '@tks/game-assets';
+import { ART, ART_ANIM, PROP_FOOT, textureScale, type ArtAnim } from '@tks/game-assets';
 import { isCharacterUnlocked, type CharacterDef, type ContentDB } from '@tks/game-core';
 import { DEFAULT_STAGE_ID } from '@tks/game-content';
 import { Rng } from '@tks/shared';
@@ -19,17 +19,14 @@ function unlockHint(def: CharacterDef, content: ContentDB): string | undefined {
 // Key visual (docs/ART_DIRECTION.md#key-visual): designed at 1280×720 around the bottom centre.
 const W = 1280;
 const H = 720;
-/** Main cast: Guan Yu centre, Zhao Yun left, Zhang Fei right, Zhuge Liang front. [sprite, x, y, scale] */
-const HEROES: [string, number, number, number][] = [
-  ['char-zhao-yun', -205, -40, 2.3],
-  ['char-zhang-fei', 165, -40, 2.3],
-  ['char-guan-yu', 0, -60, 2.45],
-  ['char-zhuge-liang', -105, 0, 2.4],
-];
+/** Heroes on the title, [sprite, x, y, scale]. Only Guan Yu has the new animated art so far; he stands alone. */
+const HEROES: [string, number, number, number][] = [['char-guan-yu', 0, -10, 3.2]];
 
 export class MenuScene extends Phaser.Scene {
   private world!: Phaser.GameObjects.Container;
   private heroes!: Phaser.GameObjects.Container;
+  private animated: { img: Phaser.GameObjects.Image; anim: ArtAnim }[] = [];
+  private animMs = 0;
   private clouds: Phaser.GameObjects.Graphics[] = [];
   private petals: Phaser.GameObjects.Ellipse[] = [];
 
@@ -40,6 +37,7 @@ export class MenuScene extends Phaser.Scene {
   create(data: { title?: boolean }): void {
     this.clouds = [];
     this.petals = [];
+    this.animated = [];
     this.buildKeyVisual();
     const onResize = (size: Phaser.Structs.Size) => this.layout(size.width, size.height);
     this.layout(this.scale.width, this.scale.height);
@@ -53,7 +51,7 @@ export class MenuScene extends Phaser.Scene {
   private showSelect(): void {
     const { content, save, ui } = this.s;
     ui.closeOverlay();
-    const cast = Object.values(content.characters);
+    const cast = Object.values(content.characters).filter((def) => def.playable);
     const characters = cast.map((def) => {
       const unlocked = isCharacterUnlocked(def, save);
       return {
@@ -62,7 +60,8 @@ export class MenuScene extends Phaser.Scene {
         title: def.title,
         description: def.description,
         selectable: unlocked && def.playable,
-        portrait: ART[def.sprite],
+        portrait: ART[`${def.sprite}-idle`] ?? ART[def.sprite],
+        portraitAnim: this.stripInfo(`${def.sprite}-idle`),
         ...menuExtras(def, cast),
         note: !unlocked ? unlockHint(def, content) : !def.playable ? 'Coming soon' : undefined,
       };
@@ -127,14 +126,16 @@ export class MenuScene extends Phaser.Scene {
 
     // heroes, in their own container so they stay framed on tall phones
     const heroes = (this.heroes = this.add.container(0, 0));
-    for (const [key, x, y, scale] of [...HEROES].sort((a, b) => a[2] - b[2])) {
+    for (const [sprite, x, y, scale] of [...HEROES].sort((a, b) => a[2] - b[2])) {
+      const anim = ART_ANIM[`${sprite}-idle`];
+      const key = anim ? `${sprite}-idle` : sprite;
       if (!this.textures.exists(key)) continue;
-      heroes.add(
-        this.add
-          .image(x, y, key)
-          .setOrigin(0.5, 0.9)
-          .setScale(scale * textureScale(key)),
-      );
+      const img = this.add
+        .image(x, y, key)
+        .setOrigin(0.5, 0.9)
+        .setScale(scale * textureScale(key));
+      if (anim) this.animated.push({ img, anim });
+      heroes.add(img);
     }
 
     // drifting peach petals
@@ -175,8 +176,18 @@ export class MenuScene extends Phaser.Scene {
     this.heroes.setPosition(w / 2, h - Math.min(96, h * 0.14)).setScale(Math.min(w / 620, h / H, 1.6));
   }
 
+  /** Frame count, timing and aspect of an animated strip, for the CSS-animated menu portrait. */
+  private stripInfo(key: string): { frames: number; ms: number; aspect: number } | undefined {
+    const anim = ART_ANIM[key];
+    if (!anim || !this.textures.exists(key)) return undefined;
+    const f = this.textures.getFrame(key, 0);
+    return { ...anim, aspect: f.width / f.height };
+  }
+
   override update(_time: number, deltaMs: number): void {
     const dt = deltaMs / 1000;
+    this.animMs += deltaMs;
+    for (const { img, anim } of this.animated) img.setFrame(Math.floor(this.animMs / anim.ms) % anim.frames);
     for (const c of this.clouds) {
       c.x += dt * 12;
       if (c.x > W * 0.75) c.x = -W * 0.75;

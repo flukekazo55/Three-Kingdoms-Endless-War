@@ -31,6 +31,13 @@ upright weapon into the right fist (`999_soldier` → `enemy-yt-soldier`).
 To add a general: put `NNN_name/character.png` (and `weapon_*.png`) in the source folder, map it in the
 script's `characters` / `weapons` tables, run `pnpm art`, and use the key as `sprite` in content.
 
+**Animated characters:** drop `idle.gif` and/or `attack.gif` into a character's source folder, for example
+`002_guan_yu/`. `pnpm art` picks them up with no table edit. A GIF may be transparent or on white. The first
+frame of `idle.gif` sets the scale and the feet position, and is also written as the static sprite (portraits,
+HUD). Both strips keep the feet at the (0.5, 0.9) pivot so they line up, and older strips of the same key are
+deleted. In game, idle loops (on the title, the menu card via CSS, and in battle) and attack plays once per swing
+of the general's own weapon; that weapon's separate spinning sprite is then hidden.
+
 Animated pickups and effects come from GIFs (white background) in the script's `sheets` table. Every frame is
 cut out with one shared crop and laid side by side as `assets/fx/<key>@<frames>.png`, for example
 `gem/gem.gif` → `gem@9.png` (9 frames of 38×44). `ART_FRAMES` splits the strip into frames at boot. The

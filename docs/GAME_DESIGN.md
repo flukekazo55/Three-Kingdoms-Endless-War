@@ -30,7 +30,7 @@ Unlock content ← Rewards ← Defeat boss ← Level up → Choose 1 of 3 upgrad
 
 ## Generals
 
-All seven are playable from the start. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
+Only **Guan Yu** is offered right now: he is the first with the new hand-animated art (idle and attack GIFs). The other six stay fully defined and tested, but hidden (`READY` in `game-content/src/characters.ts`) until their art is redone. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
 
 | General     | Role       | Weapon                       | Attack                                                        |
 | ----------- | ---------- | ---------------------------- | ------------------------------------------------------------- |

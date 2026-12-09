@@ -19,12 +19,12 @@ async function startRun(page: Page) {
   await expect.poll(async () => (await state(page))?.status).toBe('running');
 }
 
-test('menu lets every general be selected', async ({ page }) => {
+test('menu offers the ready generals', async ({ page }) => {
   await page.goto('/?debug');
   await page.getByTestId('begin').click();
-  for (const id of ['guan-yu', 'zhang-fei', 'liu-bei', 'zhao-yun', 'ma-chao', 'huang-zhong', 'zhuge-liang']) {
-    await expect(page.getByTestId(`char-${id}`)).toBeEnabled();
-  }
+  // Only generals with finished animations are offered.
+  await expect(page.getByTestId('char-guan-yu')).toBeEnabled();
+  await expect(page.locator('[data-testid^="char-"]')).toHaveCount(1);
   await expect(page.locator('canvas')).toBeVisible();
 });
 
@@ -93,7 +93,7 @@ for (const [name, width, height] of [
       await el.tap();
     };
     await tap('begin');
-    await tap('char-zhao-yun');
+    await tap('char-guan-yu');
     await tap('start');
     await expect.poll(async () => (await state(page))?.status).toBe('running');
 

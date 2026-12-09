@@ -3,7 +3,8 @@
 // the silhouette survives), defringes the edge, trims, scales to 2x game size, and for characters
 // bakes a soft ground shadow with the feet at the (0.5, 0.9) pivot.
 // Usage: pnpm art [sourceDir]   (default: three_kingdoms_assets)
-import { mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 
@@ -36,8 +37,10 @@ const weapons = {
   '006_ma_chao/weapon_white_lion_spear.png': 'weapon-white-lion-spear',
 };
 
-// Animated pickups/effects: every GIF frame is cut out with one shared crop and laid side by side
-// as `<key>@<frames>.png`; the game splits the strip into frames at boot.
+// Animated sprites: GIF frames laid side by side as `<key>@<frames>x<msPerFrame>.png`; the game splits
+// the strip into frames at boot. A character folder may hold `idle.gif` and `attack.gif`: they are picked
+// up automatically (`idle.gif` then replaces `character.png`, its first frame becoming the static sprite).
+// Character animations keep the feet of frame 0 at the (0.5, 0.9) pivot so idle and attack line up.
 const sheets = {
   'gem/gem.gif': { key: 'gem', height: 22 },
 };
@@ -124,8 +127,99 @@ function touchesBg(bg, i, width, height) {
 const clamp8 = (v) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 
 async function cutoutRaw(input) {
-  const { data, info } = await input.raw().toBuffer({ resolveWithObject: true });
-  return { rgba: removeWhiteBackground(data, info.width, info.height, info.channels), width: info.width, height: info.height };
+  const { data, info } = await input.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  // Already transparent (e.g. a GIF exported without background): keep its alpha as is.
+  const rgba = data[3] < 255 ? data : removeWhiteBackground(data, info.width, info.height, info.channels);
+  return { rgba, width: info.width, height: info.height };
+}
+
+/** Bounding box of pixels with alpha > 8. */
+function bbox(rgba, width, height) {
+  let x0 = width,
+    y0 = height,
+    x1 = 0,
+    y1 = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rgba[(y * width + x) * 4 + 3] > 8) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/** Deletes earlier strips of `key` (e.g. `key@9x140.png`) so a GIF with a new frame count doesn't leave a stale twin. */
+async function removeStrips(dir, key) {
+  for (const f of await readdir(dir)) if (f.startsWith(`${key}@`)) await unlink(join(dir, f));
+}
+
+async function gifFrames(file) {
+  const meta = await sharp(file, { animated: true }).metadata();
+  const pages = meta.pages ?? 1;
+  const ms = meta.delay ? Math.round(meta.delay.reduce((a, b) => a + b, 0) / pages) : 100;
+  const frames = [];
+  for (let i = 0; i < pages; i++) frames.push(await cutoutRaw(sharp(file, { page: i })));
+  return { frames, ms };
+}
+
+async function processCharacterAnim(file, key, still, height = CHARACTER_HEIGHT) {
+  const { frames, ms } = await gifFrames(file);
+  const { width: W, height: H } = frames[0];
+  const boxes = frames.map((f) => bbox(f.rgba, W, H));
+  // Frame 0 is the rest pose: its height sets the scale and its bottom centre is the feet.
+  const b0 = boxes[0];
+  const scale = (height * ART_RESOLUTION) / (b0.y1 - b0.y0 + 1);
+  const ax = (b0.x0 + b0.x1 + 1) / 2;
+  const ay = b0.y1 + 1;
+  let reach = 0;
+  let up = 0;
+  for (const b of boxes) {
+    reach = Math.max(reach, ax - b.x0, b.x1 + 1 - ax);
+    up = Math.max(up, ay - b.y0);
+  }
+  const half = Math.ceil(reach * scale);
+  const above = Math.ceil(up * scale);
+  const fw = half * 2;
+  const fh = Math.ceil(above / 0.9);
+  const bodyW = (b0.x1 - b0.x0 + 1) * scale;
+  const shadow = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${fw}" height="${fh}"><defs><radialGradient id="g"><stop offset="0" stop-color="#000" stop-opacity=".32"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><ellipse cx="${half}" cy="${above - 2}" rx="${bodyW * 0.32}" ry="${(fh - above) * 0.7}" fill="url(#g)"/></svg>`,
+  );
+  const sw = Math.round(W * scale);
+  const sh = Math.round(H * scale);
+  const tiles = [];
+  for (const f of frames) {
+    // Separate passes: sharp would otherwise reorder extend/extract.
+    const padded = await sharp(f.rgba, { raw: { width: W, height: H, channels: 4 } })
+      .resize(sw, sh, { kernel: 'lanczos3' })
+      .extend({ top: fh, bottom: fh, left: fw, right: fw, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+    const body = await sharp(padded)
+      .extract({ left: Math.round(fw + ax * scale - half), top: Math.round(fh + ay * scale - above), width: fw, height: fh })
+      .png()
+      .toBuffer();
+    tiles.push(
+      await sharp({ create: { width: fw, height: fh, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+        .composite([{ input: shadow }, { input: body }])
+        .png()
+        .toBuffer(),
+    );
+  }
+  await removeStrips(join(OUT, 'characters'), key);
+  await sharp({ create: { width: fw * tiles.length, height: fh, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite(tiles.map((input, i) => ({ input, left: i * fw, top: 0 })))
+    .png({ compressionLevel: 9 })
+    .toFile(join(OUT, 'characters', `${key}@${tiles.length}x${ms}.png`));
+  if (still)
+    await sharp(tiles[0])
+      .png({ compressionLevel: 9 })
+      .toFile(join(OUT, 'characters', `${still}.png`));
+  return `${tiles.length} frames of ${fw}x${fh}, ${ms} ms`;
 }
 
 async function cutout(file) {
@@ -201,9 +295,7 @@ async function processWeapon(file, key) {
 }
 
 async function processSheet(file, key, height) {
-  const { pages = 1 } = await sharp(file, { animated: true }).metadata();
-  const frames = [];
-  for (let i = 0; i < pages; i++) frames.push(await cutoutRaw(sharp(file, { page: i })));
+  const { frames, ms } = await gifFrames(file);
   const { width, height: srcH } = frames[0];
   // Shared bounding box of everything visible in any frame, so the frames stay aligned.
   let x0 = width,
@@ -211,16 +303,11 @@ async function processSheet(file, key, height) {
     x1 = 0,
     y1 = 0;
   for (const f of frames) {
-    for (let y = 0; y < srcH; y++) {
-      for (let x = 0; x < width; x++) {
-        if (f.rgba[(y * width + x) * 4 + 3] > 8) {
-          if (x < x0) x0 = x;
-          if (x > x1) x1 = x;
-          if (y < y0) y0 = y;
-          if (y > y1) y1 = y;
-        }
-      }
-    }
+    const b = bbox(f.rgba, width, srcH);
+    x0 = Math.min(x0, b.x0);
+    y0 = Math.min(y0, b.y0);
+    x1 = Math.max(x1, b.x1);
+    y1 = Math.max(y1, b.y1);
   }
   const crop = { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
   const h = height * ART_RESOLUTION;
@@ -235,10 +322,11 @@ async function processSheet(file, key, height) {
       .toBuffer();
     tiles.push({ input, left: i * w, top: 0 });
   }
+  await removeStrips(join(OUT, 'fx'), key);
   await sharp({ create: { width: w * frames.length, height: h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite(tiles)
     .png({ compressionLevel: 9 })
-    .toFile(join(OUT, 'fx', `${key}@${frames.length}.png`));
+    .toFile(join(OUT, 'fx', `${key}@${frames.length}x${ms}.png`));
   return `${frames.length} frames of ${w}x${h}`;
 }
 
@@ -247,7 +335,12 @@ await mkdir(join(OUT, 'fx'), { recursive: true });
 await mkdir(join(OUT, 'weapons'), { recursive: true });
 for (const [dir, entry] of Object.entries(characters)) {
   const { key, height, hold } = typeof entry === 'string' ? { key: entry } : entry;
-  console.log(`${key.padEnd(30)} ${await processCharacter(join(SRC, dir, 'character.png'), key, height, hold)}`);
+  const idle = join(SRC, dir, 'idle.gif');
+  const attack = join(SRC, dir, 'attack.gif');
+  if (existsSync(idle)) console.log(`${(key + '-idle').padEnd(30)} ${await processCharacterAnim(idle, `${key}-idle`, key, height)}`);
+  else console.log(`${key.padEnd(30)} ${await processCharacter(join(SRC, dir, 'character.png'), key, height, hold)}`);
+  if (existsSync(attack))
+    console.log(`${(key + '-attack').padEnd(30)} ${await processCharacterAnim(attack, `${key}-attack`, undefined, height)}`);
 }
 for (const [path, key] of Object.entries(weapons)) {
   console.log(`${key.padEnd(30)} ${await processWeapon(join(SRC, path), key)}`);
