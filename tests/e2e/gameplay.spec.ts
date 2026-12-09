@@ -77,3 +77,33 @@ test('pause and restart', async ({ page, isMobile }) => {
   await expect.poll(async () => (await state(page))?.status).toBe('running');
   expect((await state(page))!.kills).toBe(0);
 });
+
+// Real finger taps on small phones: every button must be on screen and respond to touch.
+for (const [name, width, height] of [
+  ['small portrait', 360, 640],
+  ['landscape', 740, 360],
+] as const) {
+  test(`touch flow fits a ${name} phone`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'touch only');
+    await page.setViewportSize({ width, height });
+    await page.goto('/?debug&seed=1');
+    const tap = async (id: string) => {
+      const el = page.getByTestId(id);
+      await expect(el).toBeInViewport({ ratio: 1 });
+      await el.tap();
+    };
+    await tap('begin');
+    await tap('char-zhao-yun');
+    await tap('start');
+    await expect.poll(async () => (await state(page))?.status).toBe('running');
+
+    await page.evaluate(() => (window as unknown as { __TKS__: { grantXp(n: number): void } }).__TKS__.grantXp(5));
+    for (const i of [0, 1, 2]) await expect(page.getByTestId(`choice-${i}`)).toBeInViewport({ ratio: 1 });
+    await tap('choice-0');
+    await expect.poll(async () => (await state(page))?.status).toBe('running');
+
+    await page.getByRole('button', { name: 'Pause' }).tap();
+    await tap('restart');
+    await expect.poll(async () => (await state(page))?.status).toBe('running');
+  });
+}

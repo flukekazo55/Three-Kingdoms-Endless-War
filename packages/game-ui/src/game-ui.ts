@@ -206,7 +206,7 @@ export class GameUI {
         { className: 'tks-panel' },
         h('h2', { className: 'tks-ribbon', textContent: 'Choose Your General' }),
         h('p', { textContent: `Battlefield: ${model.stageName}` }),
-        h('div', { className: 'tks-cards' }, ...cards),
+        h('div', { className: 'tks-cards tks-chars' }, ...cards),
         h('p', { textContent: model.stats }),
         h('div', { className: 'tks-actions' }, start),
       ),

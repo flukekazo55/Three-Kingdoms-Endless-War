@@ -182,7 +182,7 @@ export class EntityRenderer {
     this.time += dt;
     const sim = this.sim;
     const p = sim.player;
-    const bob = this.quality === 'high';
+    const bob = true; // animation is a few setters per visible sprite: cheap enough for phones (low quality) too
     const x0 = view.x - CULL_MARGIN;
     const y0 = view.y - CULL_MARGIN;
     const x1 = view.right + CULL_MARGIN;

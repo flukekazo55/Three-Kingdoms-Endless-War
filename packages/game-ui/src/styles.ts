@@ -51,10 +51,11 @@ const CSS = `
 .tks-inventory { display: grid; grid-template-columns: repeat(6, 48px); gap: 10px; justify-content: center; margin: 10px 0; }
 
 /* ---------- overlays and panels */
-.tks-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #120c08a8; pointer-events: auto; }
+.tks-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #120c08a8; pointer-events: auto;
+  box-sizing: border-box; overflow: hidden; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
 .tks-overlay.see-through { background: linear-gradient(#120c0800, #120c0870); }
-.tks-panel { position: relative; background: var(--lacquer); border: 3px solid var(--gold); border-radius: 16px; padding: 22px 20px 20px; max-width: min(96vw, 900px);
-  max-height: 92vh; overflow: auto; text-align: center; box-shadow: inset 0 0 0 1px #ffe9a080, 0 6px 0 #0006, 0 12px 40px #000a;
+.tks-panel { position: relative; background: var(--lacquer); border: 3px solid var(--gold); border-radius: 16px; --pad: 20px; padding: calc(var(--pad) + 2px) var(--pad) var(--pad); max-width: min(100%, 900px);
+  box-sizing: border-box; max-height: 100%; /* % of the visible overlay, not vh: mobile vh includes the hidden URL bar */ overflow: auto; text-align: center; box-shadow: inset 0 0 0 1px #ffe9a080, 0 6px 0 #0006, 0 12px 40px #000a;
   background-image: repeating-linear-gradient(45deg, #ffe9a00f 0 2px, transparent 2px 18px), repeating-linear-gradient(-45deg, #ffe9a00f 0 2px, transparent 2px 18px);
   animation: tks-pop .2s ease-out; }
 .tks-panel::before, .tks-panel::after { content: ''; position: absolute; top: 6px; width: 22px; height: 22px; border: 3px solid var(--gold); pointer-events: none;
@@ -64,7 +65,7 @@ const CSS = `
 .tks-ribbon { display: inline-block; margin: 0 0 12px; padding: 4px 28px; font-size: clamp(18px, 4vw, 24px); color: var(--ivory); text-shadow: 0 2px 0 #0b4a36;
   background: linear-gradient(var(--jade), var(--jade-dk)); border: 2px solid var(--gold); border-radius: 6px;
   clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%, 12px 50%); }
-.tks-wordmark { margin: 4px 0; line-height: 1; font-size: clamp(30px, 8vw, 60px); font-weight: 900; letter-spacing: 1px; color: var(--gold);
+.tks-wordmark { margin: 4px 0; line-height: 1; font-size: clamp(28px, min(8vw, 11vh), 60px); font-weight: 900; letter-spacing: 1px; color: var(--gold);
   font-family: "Kaiti SC", "STKaiti", "KaiTi", "Ma Shan Zheng", Georgia, serif; text-shadow: 0 3px 0 var(--cinnabar-dk), 0 6px 0 #0007, 0 0 24px #f2c23066; }
 .tks-wordmark small { display: block; font-size: .42em; color: var(--ivory); letter-spacing: 6px; text-shadow: 0 2px 0 #0008; margin-top: 6px; }
 .tks-panel p { margin: 6px 0; opacity: .9; }
@@ -92,7 +93,7 @@ const CSS = `
 .tks-stats > div { min-width: 72px; padding: 6px 10px; border-radius: 10px; background: #0005; border: 1px solid var(--gold-dk); }
 .tks-stats b { display: block; font-size: 20px; color: var(--gold); }
 .tks-stats small { font-size: 11px; opacity: .8; }
-.tks-panel > .tks-actions:last-child { position: sticky; bottom: -20px; margin: 12px -20px -20px; padding: 12px; background: linear-gradient(transparent, #22150e 35%); }
+.tks-panel > .tks-actions:last-child { position: sticky; bottom: calc(-1 * var(--pad)); margin: 12px calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 12px; background: linear-gradient(transparent, #22150e 35%); }
 .tks-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 
 /* ---------- title screen */
@@ -101,17 +102,36 @@ const CSS = `
 .tks-title button { font-size: 20px; padding: 12px 34px; animation: tks-beckon 1.4s ease-in-out infinite alternate; }
 
 @media (max-width: 600px), (max-height: 520px) {
-  .tks-desc { display: none; }
-  .tks-cards { gap: 8px; }
-  .tks-card { width: calc(33% - 8px); min-width: 96px; }
+  .tks-panel { --pad: 12px; border-radius: 12px; }
+  .tks-panel p { font-size: 12px; margin: 4px 0; }
+  .tks-ribbon { font-size: 17px; margin-bottom: 6px; padding: 3px 22px; }
+  .tks-desc, .tks-bars { display: none; }
+  .tks-cards { gap: 6px; margin: 8px 0; }
+  .tks-chars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tks-chars .tks-card { width: auto; padding: 5px 4px !important; gap: 2px; align-items: center; text-align: center; font-size: 12px; min-height: 0; }
+  .tks-chars .tks-card strong { line-height: 1.15; }
+  .tks-chars .tks-card small { font-size: 10px; line-height: 1.15; }
+  .tks-chars .tks-role { align-self: center; font-size: 8px; padding: 0 4px; }
+  .tks-portrait { width: 52px; height: 56px; }
   .tks-choice { width: 100%; flex-direction: row !important; text-align: left !important; }
-  .tks-portrait { width: 64px; height: 70px; }
-  .tks-bars { display: none; }
+  .tks-ui button { padding: 8px 16px; }
   .tks-hp { width: 120px; }
   .tks-skills { max-width: 150px; }
   .tks-timer, .tks-timer.urgent { font-size: 20px; top: 18px; left: auto; right: 62px; transform: none; --tx: 0; }
   .tks-inventory { grid-template-columns: repeat(6, 40px); gap: 6px; }
   .tks-inventory .tks-slot.big { width: 40px; height: 40px; }
+  .tks-stats > div { min-width: 56px; padding: 4px 8px; }
+  .tks-stats b { font-size: 16px; }
+}
+/* phone in landscape: everything in one row, no scrolling needed */
+@media (max-height: 520px) {
+  .tks-chars { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .tks-chars .tks-card small:not(.tks-desc) { display: none; }
+  .tks-portrait { width: 44px; height: 48px; }
+  .tks-choice { width: calc(33% - 6px); flex-direction: column !important; text-align: center !important; }
+  .tks-choice .tks-slot.big { width: 36px; height: 36px; font-size: 18px; }
+  .tks-inventory { grid-template-columns: repeat(12, 34px); }
+  .tks-inventory .tks-slot.big { width: 34px; height: 34px; }
 }
 
 .tks-debug { position: absolute; left: 8px; bottom: 8px; font: 12px/1.35 ui-monospace, monospace; background: #000a; padding: 6px 8px; border-radius: 6px; white-space: pre; }
