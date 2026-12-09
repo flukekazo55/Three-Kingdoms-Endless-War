@@ -73,7 +73,7 @@ export class DecorLayer {
           img
             .setTexture(d.key)
             .setPosition(d.x, d.y)
-            .setOrigin(0.5, d.tall ? 1 - PROP_FOOT / h : 0.5)
+            .setOrigin(0.5, d.tall ? 1 - PROP_FOOT / textureScale(d.key) / h : 0.5) // PROP_FOOT is 1x px
             .setScale(textureScale(d.key))
             .setFlipX(d.flip)
             .setAlpha(1)

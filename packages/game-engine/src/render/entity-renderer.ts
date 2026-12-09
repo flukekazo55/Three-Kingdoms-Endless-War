@@ -154,7 +154,10 @@ export class EntityRenderer {
   /** Weapon whose swing the attack animation already shows, so its separate weapon sprite is hidden. */
   private readonly ownWeaponSprite: string;
   /** Weapon sprite → its owner's effect.gif, so a weapon picked up from another general shows his effect. */
-  private readonly weaponFx: Record<string, { key: string; anim: ArtAnim; scale: number; evoKey: string; evo?: ArtAnim }> = {};
+  private readonly weaponFx: Record<
+    string,
+    { key: string; anim: ArtAnim; scale: number; evoKey: string; evo?: ArtAnim; evoId: string; evoRing: boolean }
+  > = {};
   private attackT = Infinity;
   private idleT = 0;
   private flip = false;
@@ -195,7 +198,17 @@ export class EntityRenderer {
       const key = `${ch.sprite}-effect`;
       const anim = ART_ANIM[key];
       const evoKey = `${ch.sprite}-effect-evolved`;
-      if (weapon && anim) this.weaponFx[weapon.sprite] = { key, anim, scale: weapon.effectScale ?? 1, evoKey, evo: ART_ANIM[evoKey] };
+      if (weapon && anim) {
+        this.weaponFx[weapon.sprite] = {
+          key,
+          anim,
+          scale: weapon.effectScale ?? 1,
+          evoKey,
+          evo: ART_ANIM[evoKey],
+          evoId: weapon.evolution?.into ?? '',
+          evoRing: weapon.evolvedFx === 'ring',
+        };
+      }
     }
     this.ownWeaponSprite = sim.content.weapons[sim.character.startingWeapon]?.sprite ?? '';
     this.player = scene.add.image(0, 0, sprite).setOrigin(0.5, 0.9);
@@ -313,10 +326,19 @@ export class EntityRenderer {
       .setBlendMode(Phaser.BlendModes.NORMAL);
   }
 
-  /** The general's own projectile weapon fired: play attack.gif facing the target. The effect rides the projectile. */
-  thrust(weaponId: string, texture: string, _x: number, _y: number, angle: number, _reach: number): void {
+  /**
+   * A projectile weapon fired. The effect rides the projectile (the evolved effect, once evolved); an evolved shot
+   * also lays the first effect along its path so both show. The owner plays attack.gif facing the target.
+   */
+  thrust(weaponId: string, texture: string, x: number, y: number, angle: number, reach: number): void {
+    const evolved = this.evolvedIds.has(weaponId);
+    const fx = this.weaponFx[texture];
+    if (evolved && fx?.evo) {
+      const len = reach * fx.scale;
+      this.playEffect(fx.key, fx.anim, x + (Math.cos(angle) * len) / 2, y - 30 + (Math.sin(angle) * len) / 2, len, angle);
+    }
     if (texture !== this.ownWeaponSprite) return;
-    this.startAttack(this.evolvedIds.has(weaponId));
+    this.startAttack(evolved);
     this.flip = Math.cos(angle) < 0; // face the target for the whole attack
   }
 
@@ -341,7 +363,8 @@ export class EntityRenderer {
     this.punch = 1;
     if (weaponId === 'ultimate' && this.ultimate) {
       // Big on purpose: the ring overshoots the hit area a little so the ultimate reads as the screen-filling move.
-      this.playEffect(this.ultimateKey, this.ultimate, x, y - 30, radius * 2 * 1.25);
+      // Rotated to the facing: a ring looks the same, a directional slash points where he looks.
+      this.playEffect(this.ultimateKey, this.ultimate, x, y - 30, radius * 2 * 1.25, angle);
       this.startAttack(this.evolvedIds.has(this.ownEvolvedId()));
       return;
     }
@@ -351,9 +374,11 @@ export class EntityRenderer {
       this.playEffect(fx.key, fx.anim, x, y - 30, radius * 2 * fx.scale);
       const evolved = this.evolvedIds.has(weaponId);
       if (evolved && fx.evo) {
-        // After evolving, the first effect still plays and effect-evolved.gif (drawn pointing right) rides out on top.
+        // After evolving, the first effect still plays and effect-evolved.gif plays on top: centred if it is a ring,
+        // otherwise (drawn pointing right) riding out the way he faces.
         const len = radius * 2 * fx.scale;
-        this.playEffect(fx.evoKey, fx.evo, x + (Math.cos(angle) * len) / 3, y - 30 + (Math.sin(angle) * len) / 3, len, angle);
+        if (fx.evoRing) this.playEffect(fx.evoKey, fx.evo, x, y - 30, len);
+        else this.playEffect(fx.evoKey, fx.evo, x + (Math.cos(angle) * len) / 3, y - 30 + (Math.sin(angle) * len) / 3, len, angle);
       }
       if (texture === this.ownWeaponSprite) this.startAttack(evolved);
       return; // the GIF is the whole swing: no light ring, no spinning weapon
@@ -560,10 +585,13 @@ export class EntityRenderer {
         // effect.gif (drawn pointing right) flies with the projectile, its frames spread over the whole flight
         const speed = Math.hypot(pr.vx, pr.vy);
         const size = speed * pr.maxLife * fx.scale;
-        const f = Math.min(fx.anim.frames - 1, Math.floor((1 - pr.life / pr.maxLife) * fx.anim.frames));
-        const img = this.projectiles.get(pr.slot, fx.key, frame).img;
+        const evo = fx.evo !== undefined && sim.weapons.has(fx.evoId); // shortcut: a weapon held both ways rides the evolved art
+        const anim = evo ? fx.evo! : fx.anim;
+        const key = evo ? fx.evoKey : fx.key;
+        const f = Math.min(anim.frames - 1, Math.floor((1 - pr.life / pr.maxLife) * anim.frames));
+        const img = this.projectiles.get(pr.slot, key, frame).img;
         img
-          .setTexture(fx.key, FRAME[f])
+          .setTexture(key, FRAME[f])
           .setVisible(true)
           .setPosition(pr.x - (pr.vx / speed) * size * 0.3, pr.y - 30 - (pr.vy / speed) * size * 0.3) // head leads
           .setRotation(angle)

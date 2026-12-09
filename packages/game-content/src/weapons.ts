@@ -29,7 +29,7 @@ export const weapons: Record<string, WeaponDef> = {
     description: 'Slow, heavy spinning sweep with huge knockback.',
     kind: 'arc',
     sprite: 'weapon-serpent-spear',
-    effectScale: 1.125, // same ring framing as Liu Bei's
+    evolvedFx: 'ring', // the ring art fills its frame, so the default effectScale (1) matches the hit area
     base: spin({ damage: 20, cooldown: 1.5, area: 105, knockback: 380 }),
     levels: [{ damage: 8 }, { area: 15 }, { damage: 10 }, { cooldown: -0.2 }, { damage: 12 }, { area: 20 }, { damage: 16 }],
   },
@@ -40,6 +40,7 @@ export const weapons: Record<string, WeaponDef> = {
     kind: 'arc',
     sprite: 'weapon-phoenix-twin-swords',
     effectScale: 1.125, // the ring is drawn small inside its frame; this lines it up with the hit area
+    evolvedFx: 'ring',
     base: spin({ damage: 8, cooldown: 0.6, area: 90, knockback: 120 }),
     levels: [{ damage: 3 }, { cooldown: -0.08 }, { area: 12 }, { damage: 4 }, { cooldown: -0.08 }, { damage: 5, area: 10 }, { damage: 6 }],
   },

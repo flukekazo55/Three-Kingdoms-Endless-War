@@ -1,4 +1,4 @@
-import { ART } from '@tks/game-assets';
+import { ART, textureScale } from '@tks/game-assets';
 import { applyRunResult, Simulation, type MoveInput } from '@tks/game-core';
 import { DEFAULT_STAGE_ID } from '@tks/game-content';
 import { watchLifecycle } from '@tks/platform-adapter';
@@ -49,7 +49,12 @@ export class BattleScene extends Phaser.Scene {
     }));
     s.currentSim = sim;
 
-    this.ground = this.add.tileSprite(0, 0, this.scale.width, this.scale.height, 'ground').setOrigin(0).setScrollFactor(0).setDepth(-1e9);
+    this.ground = this.add
+      .tileSprite(0, 0, this.scale.width, this.scale.height, 'ground')
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(-1e9)
+      .setTileScale(textureScale('ground')); // painted tile is 2x
     this.decor = new DecorLayer(this, seed);
     this.view = new EntityRenderer(this, sim, s.settings.quality);
     this.cameras.main.startFollow(this.view.player, true, 0.15, 0.15);
@@ -138,7 +143,8 @@ export class BattleScene extends Phaser.Scene {
 
     const cam = this.cameras.main;
     this.view.render(deltaMs / 1000, cam.worldView);
-    this.ground.setTilePosition(cam.scrollX, cam.scrollY);
+    // tilePosition is in texture pixels, so a 2x tile scrolls twice as many of them
+    this.ground.setTilePosition(cam.scrollX / this.ground.tileScaleX, cam.scrollY / this.ground.tileScaleY);
     this.decor.update(cam.worldView, sim.player.x, sim.player.y);
 
     s.ui.updateHud({

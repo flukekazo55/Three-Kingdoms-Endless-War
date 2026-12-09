@@ -1,231 +1,536 @@
+import { Rng } from '@tks/shared';
 import type * as Phaser from 'phaser';
+import { HIRES } from './art';
 
 /**
- * Placeholder village props (docs/ENVIRONMENT_CONCEPT.md), drawn at boot. Each texture's feet sit `FOOT` px
- * above its bottom edge; a PNG with the same key in assets/ replaces it.
+ * Placeholder village props and ground (docs/ENVIRONMENT_CONCEPT.md), painted at boot on 2x canvases with
+ * gradients so they read as soft 3D vinyl toys lit from the top-left, like the generals. A PNG with the same key
+ * in assets/ replaces any of them. Each prop's feet sit `PROP_FOOT` px (1x) above its bottom edge.
  */
 export const PROP_FOOT = 6;
 
-type G = Phaser.GameObjects.Graphics;
-interface Pt {
-  x: number;
-  y: number;
+type C = CanvasRenderingContext2D;
+const RES = 2;
+
+// Palette: warm, slightly saturated, never pure black outlines.
+const WOOD = '#d9a066';
+const WOOD_DK = '#8f5d34';
+const WALL = '#fff6e4';
+const WALL_SH = '#f0d9b5';
+const ROOF = '#d65a43';
+const ROOF_DK = '#8e3326';
+const JADE = '#3aa66b';
+const JADE_DK = '#1d6b43';
+const GOLD = '#f7cf4a';
+const GOLD_DK = '#b8862a';
+const STONE = '#d8d1c2';
+const STONE_DK = '#a39a88';
+
+function lin(c: C, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]): CanvasGradient {
+  const g = c.createLinearGradient(x0, y0, x1, y1);
+  for (const [o, col] of stops) g.addColorStop(o, col);
+  return g;
 }
 
-// Phaser's typings ask for Vector2, but fillPoints/strokePoints only read x and y.
-const v = (pts: Pt[]) => pts as unknown as Phaser.Math.Vector2[];
+/** Radial gradient whose bright centre sits up-left, as if lit from the top-left. */
+function rad(c: C, x: number, y: number, r: number, stops: [number, string][]): CanvasGradient {
+  const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.05, x, y, r);
+  for (const [o, col] of stops) g.addColorStop(o, col);
+  return g;
+}
 
-const WOOD = 0xd9a066;
-const WOOD_DK = 0x9c6b3e;
-const WALL = 0xfff3dc;
-const ROOF = 0xc8553d;
-const ROOF_DK = 0x9e3b2b;
-const GOLD = 0xf2c230;
-const JADE_TILE = 0x2f8f5b;
-const STONE = 0xc9c1b0;
-const STONE_DK = 0x9e9686;
+/** Soft contact shadow, darker in the middle. */
+function shadow(c: C, cx: number, y: number, w: number) {
+  c.save();
+  c.translate(cx, y);
+  c.scale(1, 0.3);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, w / 2);
+  g.addColorStop(0, 'rgba(20,50,15,0.38)');
+  g.addColorStop(1, 'rgba(20,50,15,0)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(0, 0, w / 2, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
 
-const shadow = (g: G, cx: number, y: number, w: number) => g.fillStyle(0x1e3a14, 0.22).fillEllipse(cx, y, w, w * 0.28);
+function rrect(c: C, x: number, y: number, w: number, h: number, r: number) {
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+}
 
-/** Curved-eave roof: the corners sweep up, the signature silhouette of the village. */
-function roof(g: G, cx: number, top: number, halfW: number, depth: number, color: number, dark: number, trim: number) {
-  const pts: Pt[] = [];
-  const steps = 12;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const x = cx - halfW + t * halfW * 2;
-    const curl = Math.pow(Math.abs(t - 0.5) * 2, 3) * depth * 0.45; // upturn at the ends
-    pts.push({ x, y: top + depth - curl });
+/** Glossy sphere: light top-left, shade bottom-right, optional specular dot. */
+function ball(c: C, x: number, y: number, r: number, light: string, base: string, dark: string, spec = true) {
+  c.fillStyle = rad(c, x, y, r * 1.15, [
+    [0, light],
+    [0.55, base],
+    [1, dark],
+  ]);
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+  if (spec) {
+    c.fillStyle = 'rgba(255,255,255,0.55)';
+    c.beginPath();
+    c.ellipse(x - r * 0.38, y - r * 0.45, r * 0.22, r * 0.14, -0.6, 0, Math.PI * 2);
+    c.fill();
   }
-  pts.push({ x: cx + halfW * 0.6, y: top }, { x: cx - halfW * 0.6, y: top });
-  g.fillStyle(color, 1).fillPoints(v(pts), true);
-  g.fillStyle(dark, 1).fillRect(cx - halfW * 0.6, top, halfW * 1.2, depth * 0.18);
-  g.lineStyle(3, trim, 1).strokePoints(v(pts.slice(0, steps + 1)), false);
-  // tile ridges
-  g.lineStyle(2, dark, 0.5);
-  for (let x = cx - halfW * 0.5; x <= cx + halfW * 0.5; x += 12)
-    g.lineBetween(x, top + depth * 0.2, x + (x - cx) * 0.25, top + depth * 0.85);
 }
 
-function house(g: G, w: number, h: number, variant: number) {
+/** Vertical cylinder (posts, trunks, pillars): lit on the left edge. */
+function cylinder(c: C, x: number, y: number, w: number, h: number, light: string, base: string, dark: string, r = w / 2) {
+  c.fillStyle = lin(c, x, 0, x + w, 0, [
+    [0, base],
+    [0.25, light],
+    [0.6, base],
+    [1, dark],
+  ]);
+  rrect(c, x, y, w, h, r);
+  c.fill();
+}
+
+/** Curved-eave roof with rounded tile ribs; the corners sweep up into gold tips. */
+function roof(c: C, cx: number, top: number, halfW: number, depth: number, color: string, dark: string) {
+  const edge = (t: number) => top + depth - Math.pow(Math.abs(t - 0.5) * 2, 3) * depth * 0.5;
+  const eave = () => {
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      const x = cx - halfW + t * halfW * 2;
+      if (i === 0) c.moveTo(x, edge(t));
+      else c.lineTo(x, edge(t));
+    }
+  };
+  c.beginPath();
+  c.moveTo(cx - halfW * 0.62, top);
+  c.lineTo(cx + halfW * 0.62, top);
+  for (let i = 20; i >= 0; i--) {
+    const t = i / 20;
+    c.lineTo(cx - halfW + t * halfW * 2, edge(t));
+  }
+  c.closePath();
+  c.fillStyle = lin(c, 0, top, 0, top + depth, [
+    [0, color],
+    [0.7, color],
+    [1, dark],
+  ]);
+  c.fill();
+  c.save();
+  c.clip();
+  for (let x = cx - halfW; x <= cx + halfW; x += 11) {
+    c.fillStyle = lin(c, x, 0, x + 9, 0, [
+      [0, 'rgba(255,255,255,0.28)'],
+      [0.5, 'rgba(255,255,255,0.05)'],
+      [1, 'rgba(0,0,0,0.18)'],
+    ]);
+    c.fillRect(x, top, 9, depth);
+  }
+  c.restore();
+  c.fillStyle = lin(c, 0, top - 6, 0, top + 4, [
+    [0, color],
+    [1, dark],
+  ]);
+  rrect(c, cx - halfW * 0.66, top - 6, halfW * 1.32, 10, 5);
+  c.fill();
+  c.strokeStyle = GOLD;
+  c.lineWidth = 3;
+  c.beginPath();
+  eave();
+  c.stroke();
+  ball(c, cx - halfW, edge(0) - 2, 4, '#fff3b0', GOLD, GOLD_DK, false);
+  ball(c, cx + halfW, edge(1) - 2, 4, '#fff3b0', GOLD, GOLD_DK, false);
+}
+
+function lantern(c: C, x: number, y: number, r: number) {
+  c.fillStyle = 'rgba(255,170,80,0.3)';
+  c.beginPath();
+  c.arc(x, y, r * 2, 0, Math.PI * 2);
+  c.fill();
+  c.save();
+  c.translate(x, y);
+  c.scale(0.85, 1);
+  ball(c, 0, 0, r, '#ff9a7a', '#e2412e', '#8e1f16');
+  c.restore();
+  c.fillStyle = GOLD;
+  c.fillRect(x - r * 0.5, y - r - 2, r, 3);
+  c.fillRect(x - r * 0.5, y + r - 1, r, 3);
+}
+
+function plinth(c: C, x: number, y: number, w: number, h: number) {
+  c.fillStyle = lin(c, 0, y, 0, y + h, [
+    [0, '#ece6d8'],
+    [1, STONE_DK],
+  ]);
+  rrect(c, x, y, w, h, Math.min(7, h / 2));
+  c.fill();
+}
+
+function house(c: C, w: number, h: number, variant: number) {
   const cx = w / 2;
   const base = h - PROP_FOOT;
-  shadow(g, cx, base, w * 0.9);
-  g.fillStyle(STONE, 1).fillRoundedRect(cx - 80, base - 18, 160, 18, 4);
-  g.fillStyle(WALL, 1).fillRect(cx - 72, base - 92, 144, 76);
-  g.fillStyle(WOOD, 1)
-    .fillRect(cx - 74, base - 94, 10, 78)
-    .fillRect(cx + 64, base - 94, 10, 78)
-    .fillRect(cx - 74, base - 60, 148, 6);
-  g.fillStyle(WOOD_DK, 1).fillRoundedRect(cx - 16, base - 56, 32, 40, { tl: 14, tr: 14, bl: 0, br: 0 });
-  // round lattice window
-  g.fillStyle(WOOD, 1).fillCircle(cx - 42, base - 76, 13);
-  g.fillStyle(0xffe3a0, 1).fillCircle(cx - 42, base - 76, 10);
-  g.lineStyle(2, WOOD_DK, 1)
-    .lineBetween(cx - 52, base - 76, cx - 32, base - 76)
-    .lineBetween(cx - 42, base - 86, cx - 42, base - 66);
-  // lantern
-  g.fillStyle(ROOF, 1).fillEllipse(cx + 40, base - 70, 16, 20);
-  g.fillStyle(GOLD, 1)
-    .fillRect(cx + 36, base - 81, 8, 3)
-    .fillRect(cx + 36, base - 61, 8, 3);
-  roof(g, cx, base - 150, 100, 64, variant ? JADE_TILE : ROOF, variant ? 0x1f6b44 : ROOF_DK, GOLD);
+  shadow(c, cx + 8, base, w * 0.95);
+  plinth(c, cx - 82, base - 20, 164, 20);
+  c.fillStyle = lin(c, cx - 72, 0, cx + 72, 0, [
+    [0, WALL],
+    [0.7, WALL],
+    [1, WALL_SH],
+  ]);
+  rrect(c, cx - 72, base - 96, 144, 80, 6);
+  c.fill();
+  cylinder(c, cx - 78, base - 100, 12, 84, '#f2c08a', WOOD, WOOD_DK, 4);
+  cylinder(c, cx + 66, base - 100, 12, 84, '#f2c08a', WOOD, WOOD_DK, 4);
+  c.fillStyle = lin(c, 0, base - 64, 0, base - 56, [
+    [0, '#f2c08a'],
+    [1, WOOD_DK],
+  ]);
+  rrect(c, cx - 78, base - 64, 156, 8, 4);
+  c.fill();
+  // arched door with a warm glow inside
+  c.fillStyle = lin(c, 0, base - 58, 0, base - 18, [
+    [0, '#6b3f22'],
+    [1, '#3d2112'],
+  ]);
+  c.beginPath();
+  c.moveTo(cx - 17, base - 18);
+  c.lineTo(cx - 17, base - 42);
+  c.arc(cx, base - 42, 17, Math.PI, 0);
+  c.lineTo(cx + 17, base - 18);
+  c.fill();
+  c.fillStyle = 'rgba(255,190,110,0.35)';
+  c.fillRect(cx - 12, base - 30, 24, 12);
+  for (const wx of [cx - 46, cx + 46]) {
+    c.fillStyle = rad(c, wx, base - 40, 16, [
+      [0, '#fff1c4'],
+      [1, '#e6a95a'],
+    ]);
+    c.beginPath();
+    c.arc(wx, base - 40, 13, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = WOOD_DK;
+    c.lineWidth = 3;
+    c.stroke();
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(wx - 13, base - 40);
+    c.lineTo(wx + 13, base - 40);
+    c.moveTo(wx, base - 53);
+    c.lineTo(wx, base - 27);
+    c.stroke();
+  }
+  roof(c, cx, base - 152, 104, 58, variant ? JADE : ROOF, variant ? JADE_DK : ROOF_DK);
+  lantern(c, cx - 58, base - 84, 8);
+  lantern(c, cx + 58, base - 84, 8);
 }
 
-function gate(g: G, w: number, h: number) {
+function gate(c: C, w: number, h: number) {
   const cx = w / 2;
   const base = h - PROP_FOOT;
-  shadow(g, cx - 70, base, 50);
-  shadow(g, cx + 70, base, 50);
-  for (const x of [cx - 70, cx + 70]) {
-    g.fillStyle(STONE_DK, 1).fillRoundedRect(x - 14, base - 14, 28, 14, 3);
-    g.fillStyle(ROOF, 1).fillRect(x - 9, base - 150, 18, 138);
-    g.fillStyle(0xe06b52, 1).fillRect(x - 9, base - 150, 5, 138);
+  shadow(c, cx + 8, base, w * 0.95);
+  for (const px of [cx - 92, cx + 76]) {
+    plinth(c, px - 6, base - 14, 28, 14);
+    cylinder(c, px, base - 160, 16, 148, '#ff8a70', '#d1402c', '#7c1d13');
+    ball(c, px + 8, base - 162, 9, '#fff3b0', GOLD, GOLD_DK);
   }
-  g.fillStyle(ROOF, 1).fillRect(cx - 92, base - 128, 184, 12);
-  g.fillStyle(GOLD, 1).fillRoundedRect(cx - 26, base - 148, 52, 22, 4);
-  g.fillStyle(ROOF_DK, 1).fillRoundedRect(cx - 21, base - 144, 42, 14, 3);
-  roof(g, cx, base - 196, 116, 46, JADE_TILE, 0x1f6b44, GOLD);
+  c.fillStyle = lin(c, 0, base - 140, 0, base - 126, [
+    [0, '#ff8a70'],
+    [1, '#7c1d13'],
+  ]);
+  rrect(c, cx - 104, base - 140, 208, 14, 7);
+  c.fill();
+  c.fillStyle = lin(c, 0, base - 124, 0, base - 96, [
+    [0, '#fff0a8'],
+    [0.5, GOLD],
+    [1, GOLD_DK],
+  ]);
+  rrect(c, cx - 32, base - 124, 64, 28, 6);
+  c.fill();
+  c.fillStyle = '#9e3b2b';
+  rrect(c, cx - 24, base - 118, 48, 16, 3);
+  c.fill();
+  roof(c, cx, base - 214, 126, 62, JADE, JADE_DK);
 }
 
-function banner(g: G, w: number, h: number) {
+function banner(c: C, w: number, h: number) {
   const base = h - PROP_FOOT;
-  shadow(g, 10, base, 22);
-  g.fillStyle(WOOD_DK, 1).fillRect(7, 8, 5, base - 8);
-  g.fillStyle(GOLD, 1).fillCircle(9.5, 8, 5);
-  const flag: Pt[] = [
-    { x: 12, y: 16 },
-    { x: w - 2, y: 18 },
-    { x: w - 4, y: 70 },
-    { x: (w + 12) / 2, y: 60 },
-    { x: 12, y: 74 },
+  shadow(c, 12, base, 30);
+  cylinder(c, 8, 12, 8, base - 12, '#f6d29b', WOOD, WOOD_DK);
+  ball(c, 12, 10, 6, '#fff3b0', GOLD, GOLD_DK);
+  const top = 20;
+  const bottom = 104;
+  c.beginPath();
+  c.moveTo(16, top);
+  c.bezierCurveTo(30, top - 4, 40, top + 6, w - 4, top + 2);
+  c.lineTo(w - 6, bottom - 10);
+  c.lineTo((w + 16) / 2 + 4, bottom);
+  c.lineTo(16, bottom - 8);
+  c.closePath();
+  c.fillStyle = lin(c, 16, 0, w, 0, [
+    [0, '#f05a45'],
+    [0.5, '#d33a2a'],
+    [1, '#8e2318'],
+  ]);
+  c.fill();
+  c.strokeStyle = GOLD;
+  c.lineWidth = 3;
+  c.stroke();
+  ball(c, (w + 16) / 2, 56, 10, '#fff3b0', GOLD, GOLD_DK);
+}
+
+function puffTree(c: C, w: number, h: number, light: string, base: string, dark: string, dots: string | null) {
+  const cx = w / 2;
+  const foot = h - PROP_FOOT;
+  shadow(c, cx + 8, foot, w * 0.85);
+  cylinder(c, cx - 9, foot - 64, 18, 64, '#d29a66', '#9c6b3e', '#5e3b1e', 7);
+  const puffs: [number, number, number][] = [
+    [cx - 30, 70, 30],
+    [cx + 30, 72, 30],
+    [cx, 82, 34],
+    [cx - 18, 46, 30],
+    [cx + 20, 44, 30],
+    [cx, 30, 28],
   ];
-  g.fillStyle(0xd93b30, 1).fillPoints(v(flag), true);
-  g.lineStyle(3, GOLD, 1).strokePoints(v(flag), true);
-  g.fillStyle(GOLD, 1).fillCircle((w + 12) / 2, 38, 8);
-  g.fillStyle(0xd93b30, 1).fillCircle((w + 12) / 2, 38, 4);
+  for (const [x, y, r] of puffs) ball(c, x, y, r, light, base, dark, false);
+  // one shared highlight so the crown reads as a single soft volume
+  c.fillStyle = 'rgba(255,255,255,0.35)';
+  c.beginPath();
+  c.ellipse(cx - 22, 30, 16, 9, -0.5, 0, Math.PI * 2);
+  c.fill();
+  if (dots) {
+    const rng = new Rng(7);
+    for (let i = 0; i < 16; i++) {
+      const a = rng.next() * Math.PI * 2;
+      const d = rng.range(6, 48);
+      ball(c, cx + Math.cos(a) * d, 58 + Math.sin(a) * d * 0.75, 3.2, '#ffffff', dots, '#d9789a', false);
+    }
+  }
 }
 
-function puffTree(g: G, w: number, h: number, crown: number, crownLight: number, dots: number) {
+function pine(c: C, w: number, h: number) {
   const cx = w / 2;
-  const base = h - PROP_FOOT;
-  shadow(g, cx, base, w * 0.75);
-  g.fillStyle(WOOD_DK, 1).fillRoundedRect(cx - 7, base - 50, 14, 50, 5);
-  const blobs: [number, number, number][] = [
-    [0, -78, 34],
-    [-28, -62, 26],
-    [28, -62, 26],
-    [-16, -100, 24],
-    [18, -98, 24],
+  const foot = h - PROP_FOOT;
+  shadow(c, cx + 6, foot, w * 0.8);
+  cylinder(c, cx - 7, foot - 30, 14, 30, '#d29a66', '#9c6b3e', '#5e3b1e', 5);
+  const tiers: [number, number, number][] = [
+    [foot - 26, 46, 44],
+    [foot - 60, 38, 40],
+    [foot - 92, 28, 36],
   ];
-  for (const [dx, dy, r] of blobs) g.fillStyle(crown, 1).fillCircle(cx + dx, base + dy, r);
-  for (const [dx, dy, r] of blobs) g.fillStyle(crownLight, 1).fillCircle(cx + dx - r * 0.25, base + dy - r * 0.3, r * 0.55);
-  if (dots) for (let i = 0; i < 14; i++) g.fillStyle(dots, 1).fillCircle(cx - 40 + ((i * 37) % 80), base - 120 + ((i * 53) % 80), 3);
+  for (const [y, half, tall] of tiers) {
+    c.beginPath();
+    c.moveTo(cx, y - tall);
+    c.quadraticCurveTo(cx + half * 0.5, y - tall * 0.5, cx + half, y);
+    c.quadraticCurveTo(cx, y + 10, cx - half, y);
+    c.quadraticCurveTo(cx - half * 0.5, y - tall * 0.5, cx, y - tall);
+    c.fillStyle = lin(c, cx - half, 0, cx + half, 0, [
+      [0, '#7fd08a'],
+      [0.45, '#3f9c55'],
+      [1, '#1f5c33'],
+    ]);
+    c.fill();
+  }
 }
 
-function pine(g: G, w: number, h: number) {
+function bamboo(c: C, w: number, h: number) {
+  const foot = h - PROP_FOOT;
+  shadow(c, w / 2 + 4, foot, w * 0.95);
+  const stalks: [number, number][] = [
+    [14, 132],
+    [30, 146],
+    [46, 124],
+  ];
+  for (const [x, tall] of stalks) {
+    cylinder(c, x - 5, foot - tall, 10, tall, '#c7f0a0', '#7cc25a', '#3e7a2c', 4);
+    for (let y = foot - tall + 20; y < foot - 6; y += 24) {
+      c.fillStyle = '#3e7a2c';
+      rrect(c, x - 6, y, 12, 3, 1.5);
+      c.fill();
+    }
+    for (let k = 0; k < 2; k++) {
+      const ly = foot - tall + 14 + k * 34;
+      const dir = k % 2 ? 1 : -1;
+      c.fillStyle = lin(c, x, ly, x + dir * 20, ly, [
+        [0, '#9be07a'],
+        [1, '#3e8a35'],
+      ]);
+      c.beginPath();
+      c.ellipse(x + dir * 12, ly, 13, 4.5, dir * 0.5, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+}
+
+function hay(c: C, w: number, h: number) {
+  const foot = h - PROP_FOOT;
+  shadow(c, w / 2 + 3, foot, w);
+  c.fillStyle = rad(c, w / 2, foot - 14, 30, [
+    [0, '#ffe9a0'],
+    [0.6, '#e8bc4e'],
+    [1, '#a8771f'],
+  ]);
+  c.beginPath();
+  c.ellipse(w / 2, foot - 16, 25, 18, 0, Math.PI, 0);
+  c.lineTo(w / 2 + 25, foot - 4);
+  c.ellipse(w / 2, foot - 4, 25, 6, 0, 0, Math.PI);
+  c.fill();
+  c.strokeStyle = 'rgba(140,90,20,0.45)';
+  c.lineWidth = 1.5;
+  for (let i = -3; i <= 3; i++) {
+    c.beginPath();
+    c.moveTo(w / 2 + i * 7, foot - 32 + Math.abs(i) * 3);
+    c.lineTo(w / 2 + i * 7.5, foot - 4);
+    c.stroke();
+  }
+  c.fillStyle = '#c0392b';
+  c.fillRect(w / 2 - 25, foot - 15, 50, 4);
+}
+
+function jar(c: C, w: number, h: number) {
+  const foot = h - PROP_FOOT;
   const cx = w / 2;
-  const base = h - PROP_FOOT;
-  shadow(g, cx, base, w * 0.7);
-  g.fillStyle(WOOD_DK, 1).fillRect(cx - 6, base - 34, 12, 34);
-  for (let i = 0; i < 3; i++) {
-    const y = base - 30 - i * 34;
-    const r = 42 - i * 10;
-    g.fillStyle(0x2f7a4a, 1).fillEllipse(cx, y, r * 2, 40);
-    g.fillStyle(0x4c9e62, 1).fillEllipse(cx - r * 0.25, y - 8, r * 1.1, 18);
+  shadow(c, cx + 2, foot, w * 0.9);
+  c.save();
+  c.translate(cx, foot - 15);
+  c.scale(1, 1.1);
+  ball(c, 0, 0, 14, '#bfe7ff', '#3d7fbf', '#1c3f66');
+  c.restore();
+  c.fillStyle = lin(c, cx - 7, 0, cx + 7, 0, [
+    [0, '#5b9ad6'],
+    [1, '#1c3f66'],
+  ]);
+  rrect(c, cx - 7, foot - 34, 14, 6, 2);
+  c.fill();
+  c.fillStyle = '#e2412e';
+  rrect(c, cx - 6, foot - 20, 12, 10, 2);
+  c.fill();
+}
+
+function fence(c: C, w: number, h: number) {
+  const foot = h - PROP_FOOT;
+  shadow(c, w / 2 + 4, foot, w);
+  c.fillStyle = lin(c, 0, foot - 30, 0, foot - 22, [
+    [0, '#f2c08a'],
+    [1, WOOD_DK],
+  ]);
+  rrect(c, 4, foot - 30, w - 8, 7, 3.5);
+  c.fill();
+  rrect(c, 4, foot - 16, w - 8, 7, 3.5);
+  c.fill();
+  for (let x = 6; x < w - 4; x += 22) cylinder(c, x, foot - 38, 10, 38, '#f6d29b', WOOD, WOOD_DK, 5);
+}
+
+function flower(c: C, x: number, y: number, r: number, petal: string) {
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+    ball(c, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, r * 0.75, '#ffffff', petal, petal, false);
+  }
+  ball(c, x, y, r * 0.55, '#fff7c0', '#f2c230', '#b8862a', false);
+}
+
+function flowers(c: C, w: number, h: number) {
+  const rng = new Rng(11);
+  for (let i = 0; i < 6; i++) {
+    const x = rng.range(8, w - 8);
+    const y = rng.range(10, h - 8);
+    c.fillStyle = 'rgba(40,110,40,0.5)';
+    c.beginPath();
+    c.ellipse(x + 2, y + 3, 5, 2, 0, 0, Math.PI * 2);
+    c.fill();
+    flower(c, x, y, 3.2, rng.next() < 0.5 ? '#ffd2e0' : '#ffffff');
   }
 }
 
-function bamboo(g: G, w: number, h: number) {
-  const base = h - PROP_FOOT;
-  shadow(g, w / 2, base, w * 0.8);
-  for (const [x, top] of [
-    [16, 10],
-    [32, 0],
-    [48, 18],
-    [24, 30],
-  ] as const) {
-    g.fillStyle(0x6fbf5a, 1).fillRect(x - 3, top, 6, base - top);
-    g.fillStyle(0x4e9a42, 1);
-    for (let y = top + 20; y < base; y += 24) g.fillRect(x - 4, y, 8, 3);
-    g.fillStyle(0x8fd66f, 1)
-      .fillEllipse(x + 9, top + 14, 18, 6)
-      .fillEllipse(x - 9, top + 34, 18, 6);
+function stones(c: C, _w: number, h: number) {
+  const rocks: [number, number, number][] = [
+    [18, h * 0.6, 13],
+    [40, h * 0.5, 10],
+    [52, h * 0.72, 7],
+  ];
+  for (const [x, y, r] of rocks) {
+    c.fillStyle = 'rgba(20,50,15,0.25)';
+    c.beginPath();
+    c.ellipse(x + 3, y + r * 0.55, r, r * 0.35, 0, 0, Math.PI * 2);
+    c.fill();
+    c.save();
+    c.translate(x, y);
+    c.scale(1, 0.72);
+    ball(c, 0, 0, r, '#ffffff', STONE, STONE_DK);
+    c.restore();
   }
 }
 
-function hay(g: G, w: number, h: number) {
-  const base = h - PROP_FOOT;
-  shadow(g, w / 2, base, w);
-  g.fillStyle(0xe8c56a, 1).fillEllipse(w / 2, base - 14, w - 4, 30);
-  g.fillStyle(0xf5dc8e, 1).fillEllipse(w / 2 - 6, base - 20, w * 0.5, 12);
-  g.fillStyle(WOOD_DK, 1).fillRect(w / 2 - 2, base - 28, 4, 28);
-}
-
-function jar(g: G, w: number, h: number) {
-  const base = h - PROP_FOOT;
-  shadow(g, w / 2, base, w);
-  g.fillStyle(0x8a4a2e, 1).fillEllipse(w / 2, base - 14, w - 4, 28);
-  g.fillStyle(0x6b3620, 1).fillRect(w / 2 - 7, base - 30, 14, 6);
-  g.fillStyle(0xb06a46, 1).fillEllipse(w / 2 - 5, base - 18, 8, 10);
-}
-
-function fence(g: G, w: number, h: number) {
-  const base = h - PROP_FOOT;
-  shadow(g, w / 2, base, w);
-  g.fillStyle(WOOD, 1)
-    .fillRect(2, base - 26, w - 4, 6)
-    .fillRect(2, base - 14, w - 4, 6);
-  g.fillStyle(WOOD_DK, 1);
-  for (let x = 6; x < w; x += 22) g.fillRoundedRect(x, base - 34, 8, 34, 3);
-}
-
-function flowers(g: G, w: number, h: number) {
-  const pts = [
-    [8, 10, 0xffffff],
-    [20, 22, 0xf7a8c4],
-    [34, 12, 0xffffff],
-    [40, 26, 0xf7a8c4],
-    [14, 28, 0xfff2a8],
-  ] as const;
-  g.fillStyle(0x5e9e4a, 0.8).fillEllipse(w / 2, h / 2 + 2, w - 4, h - 8);
-  for (const [x, y, c] of pts) {
-    g.fillStyle(c, 1);
-    for (let a = 0; a < 5; a++) g.fillCircle(x + Math.cos(a * 1.257) * 2.5, y + Math.sin(a * 1.257) * 2.5, 2);
-    g.fillStyle(0xf2c230, 1).fillCircle(x, y, 1.4);
+function path(c: C, w: number, h: number) {
+  const rng = new Rng(5);
+  for (let x = 10; x < w - 6; x += 22) {
+    const y = h / 2 + rng.range(-5, 5);
+    c.fillStyle = 'rgba(20,50,15,0.2)';
+    c.beginPath();
+    c.ellipse(x + 2, y + 4, 11, 5, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = rad(c, x, y, 13, [
+      [0, '#f6f1e6'],
+      [0.6, STONE],
+      [1, STONE_DK],
+    ]);
+    c.beginPath();
+    c.ellipse(x, y, 10, 7, rng.range(-0.3, 0.3), 0, Math.PI * 2);
+    c.fill();
   }
 }
 
-function stones(g: G) {
-  for (const [x, y, r] of [
-    [14, 22, 9],
-    [32, 16, 11],
-    [50, 24, 8],
-    [26, 32, 6],
-  ] as const) {
-    g.fillStyle(STONE_DK, 1).fillEllipse(x, y + 2, r * 2.2, r * 1.4);
-    g.fillStyle(STONE, 1).fillEllipse(x, y, r * 2, r * 1.2);
+/** Seamless grass: soft light and shade blobs, two-tone tufts and tiny flowers, each wrapped at the edges. */
+function ground(c: C, w: number, h: number) {
+  const rng = new Rng(1234);
+  c.fillStyle = '#86cb68';
+  c.fillRect(0, 0, w, h);
+  const wrap = (x: number, y: number, r: number, draw: (x: number, y: number) => void) => {
+    for (const dx of [-w, 0, w])
+      for (const dy of [-h, 0, h]) if (x + dx > -r && x + dx < w + r && y + dy > -r && y + dy < h + r) draw(x + dx, y + dy);
+  };
+  for (let i = 0; i < 40; i++) {
+    const x = rng.range(0, w);
+    const y = rng.range(0, h);
+    const r = rng.range(30, 70);
+    const bright = rng.next() < 0.5;
+    wrap(x, y, r, (px, py) => {
+      const g = c.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, bright ? 'rgba(215,250,160,0.16)' : 'rgba(70,140,55,0.07)'); // shade stays faint: the tile repeats
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.fillRect(px - r, py - r, r * 2, r * 2);
+    });
+  }
+  for (let i = 0; i < 120; i++) {
+    const x = rng.range(0, w);
+    const y = rng.range(0, h);
+    const s = rng.range(0.8, 1.3);
+    wrap(x, y, 12, (px, py) => {
+      c.fillStyle = lin(c, 0, py - 9 * s, 0, py, [
+        [0, '#c4f29a'],
+        [1, '#62ad4b'],
+      ]);
+      for (let k = -1; k <= 1; k++) {
+        c.beginPath();
+        c.moveTo(px + k * 3 - 2, py);
+        c.quadraticCurveTo(px + k * 4, py - 6 * s, px + k * 5, py - 9 * s);
+        c.quadraticCurveTo(px + k * 3, py - 4 * s, px + k * 3 + 2, py);
+        c.fill();
+      }
+    });
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = rng.range(0, w);
+    const y = rng.range(0, h);
+    const petal = rng.next() < 0.5 ? '#ffffff' : '#ffc9da';
+    wrap(x, y, 6, (px, py) => flower(c, px, py, 2, petal));
   }
 }
 
-function path(g: G, w: number, h: number) {
-  g.fillStyle(0xd9c79a, 0.55).fillRoundedRect(0, 8, w, h - 16, 18);
-  for (let i = 0; i < 5; i++) {
-    const x = 14 + i * 25;
-    const y = h / 2 + (i % 2 ? 7 : -6);
-    g.fillStyle(STONE_DK, 1).fillEllipse(x, y + 2, 26, 15);
-    g.fillStyle(0xe2dacb, 1).fillEllipse(x, y, 24, 13);
-  }
-}
-
-/** key → [width, height, painter]. */
-export const PROPS: Record<string, [number, number, (g: G, w: number, h: number) => void]> = {
-  'prop-house': [210, 200, (g, w, h) => house(g, w, h, 0)],
-  'prop-house-jade': [210, 200, (g, w, h) => house(g, w, h, 1)],
+export const PROPS: Record<string, [number, number, (c: C, w: number, h: number) => void]> = {
+  'prop-house': [210, 200, (c, w, h) => house(c, w, h, 0)],
+  'prop-house-jade': [210, 200, (c, w, h) => house(c, w, h, 1)],
   'prop-gate': [250, 230, gate],
   'prop-banner': [52, 150, banner],
-  'prop-tree-peach': [120, 160, (g, w, h) => puffTree(g, w, h, 0xf2a7bf, 0xfbd0dc, 0xffffff)],
-  'prop-tree-round': [120, 160, (g, w, h) => puffTree(g, w, h, 0x4c9e52, 0x74c464, 0)],
+  'prop-tree-peach': [120, 160, (c, w, h) => puffTree(c, w, h, '#ffe1ea', '#f2a7bf', '#c9708e', '#ffffff')],
+  'prop-tree-round': [120, 160, (c, w, h) => puffTree(c, w, h, '#b6ef8f', '#5fb85a', '#2c6e34', null)],
   'prop-pine': [100, 150, pine],
   'prop-bamboo': [64, 150, bamboo],
   'prop-hay': [56, 46, hay],
@@ -236,11 +541,20 @@ export const PROPS: Record<string, [number, number, (g: G, w: number, h: number)
   'decal-path': [128, 48, path],
 };
 
-export function generatePropTextures(scene: Phaser.Scene, g: G): void {
-  for (const [key, [w, h, paint]] of Object.entries(PROPS)) {
+/** Ground tile, painted like the props; kept apart from PROPS because it isn't placed as a decoration. */
+const GROUND: [number, number, (c: C, w: number, h: number) => void] = [512, 512, ground]; // large, so the repeat is hard to spot
+
+/** Paints every prop and the ground that real art hasn't supplied. Textures are 2x and marked in HIRES. */
+export function generatePropTextures(scene: Phaser.Scene): void {
+  for (const [key, [w, h, paint]] of [...Object.entries(PROPS), ['ground', GROUND] as const]) {
     if (scene.textures.exists(key)) continue;
-    g.clear();
-    paint(g, w, h);
-    g.generateTexture(key, w, h);
+    const tex = scene.textures.createCanvas(key, w * RES, h * RES);
+    if (!tex) continue;
+    const c = tex.getContext();
+    c.scale(RES, RES);
+    c.lineJoin = 'round';
+    paint(c, w, h);
+    tex.refresh();
+    HIRES.add(key);
   }
 }

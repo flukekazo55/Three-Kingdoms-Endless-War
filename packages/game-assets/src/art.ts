@@ -37,5 +37,8 @@ export const FRAME = Array.from({ length: 64 }, (_, i) => String(i));
 /** Art files are drawn at 2x game size for high-DPI screens. */
 export const ART_RESOLUTION = 2;
 
-/** Display scale for a texture key: real art is 2x, generated placeholders are 1x. */
-export const textureScale = (key: string): number => (key in ART ? 1 / ART_RESOLUTION : 1);
+/** Placeholders painted at 2x (props, ground); filled in at boot. */
+export const HIRES = new Set<string>();
+
+/** Display scale for a texture key: real art and HIRES placeholders are 2x, other placeholders 1x. */
+export const textureScale = (key: string): number => (key in ART || HIRES.has(key) ? 1 / ART_RESOLUTION : 1);

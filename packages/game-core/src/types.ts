@@ -49,6 +49,9 @@ export interface WeaponDef {
   sprite: string;
   /** Renderer hint: size multiplier for the owner's effect.gif (1 = spans the weapon's reach). Default 1. */
   effectScale?: number;
+  /** Renderer hint for the owner's effect-after-evolve.gif on an arc weapon: 'forward' (default) rides out the way
+   * he faces, 'ring' plays centred on him like the first effect. */
+  evolvedFx?: 'forward' | 'ring';
   /** false: never offered as a new weapon on level-up (still usable as a starting weapon). Default true. */
   offered?: boolean;
   /** Evolve immediately when max level and the required passive are owned. */

@@ -105,7 +105,7 @@ export class MenuScene extends Phaser.Scene {
       world.add(
         this.add
           .image(x, y, key)
-          .setOrigin(0.5, 1 - PROP_FOOT / this.textures.getFrame(key).height)
+          .setOrigin(0.5, 1 - PROP_FOOT / textureScale(key) / this.textures.getFrame(key).height)
           .setScale(scale * textureScale(key))
           .setFlipX(flip),
       );

@@ -1,4 +1,3 @@
-import { Rng } from '@tks/shared';
 import type * as Phaser from 'phaser';
 import { ART, ART_ANIM, FRAME } from './art';
 import { drawChibi, type ChibiSpec } from './chibi';
@@ -213,33 +212,6 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
 
   bake('shadow', 32, 10, () => g.fillStyle(0x000000, 0.25).fillEllipse(16, 5, 32, 10));
 
-  bake('ground', 256, 256, () => {
-    const rng = new Rng(1234);
-    g.fillStyle(0x86c86a, 1).fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 18; i++) {
-      g.fillStyle(rng.next() < 0.5 ? 0x78b95e : 0x93d277, 0.6).fillEllipse(
-        rng.range(0, 256),
-        rng.range(0, 256),
-        rng.range(30, 80),
-        rng.range(16, 40),
-      );
-    }
-    for (let i = 0; i < 70; i++) {
-      const x = rng.range(4, 252);
-      const y = rng.range(6, 252);
-      g.fillStyle(0x5e9e4a, 0.9).fillTriangle(x - 3, y, x + 3, y, x + rng.range(-2, 2), y - rng.range(5, 9));
-    }
-    for (let i = 0; i < 8; i++) {
-      // clover patches
-      const x = rng.range(10, 246);
-      const y = rng.range(10, 246);
-      for (let k = 0; k < 3; k++) g.fillStyle(0x6fb85a, 0.9).fillCircle(x + Math.cos(k * 2.09) * 3, y + Math.sin(k * 2.09) * 3, 3);
-    }
-    for (let i = 0; i < 14; i++) {
-      g.fillStyle(rng.next() < 0.5 ? 0xffffff : 0xf7a8c4, 1).fillCircle(rng.range(4, 252), rng.range(4, 252), 2);
-    }
-  });
-
-  generatePropTextures(scene, g);
+  generatePropTextures(scene);
   g.destroy();
 }

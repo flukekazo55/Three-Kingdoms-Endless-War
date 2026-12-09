@@ -69,10 +69,18 @@ Each 1024×1024 world chunk picks one template by seeded random, so a run is rep
 | Hay bale, cart, jar, fence, well        | 32–96       | 3        | Filler props for clusters.                                                           |
 | Menu backdrop (mountains, mist)         | 1920×1080   | 4        | Layered for slow parallax.                                                           |
 
-Deliver as PNG on plain white, front 3/4 view, lit from the top-left, and process with `pnpm art`. The ground tile
-is the exception: deliver it already seamless and opaque, without background removal.
+Put the files in `three_kingdoms_assets/map/` and run `pnpm art`. The file names are the keys: `ground.png`,
+`prop-house.png`, `prop-house-jade.png`, `prop-gate.png`, `prop-banner.png`, `prop-tree-peach.png`,
+`prop-tree-round.png`, `prop-pine.png`, `prop-bamboo.png`, `prop-hay.png`, `prop-jar.png`, `prop-fence.png`,
+`decal-flowers.png`, `decal-stones.png`, `decal-path.png`. Each one is optional: a missing file keeps the
+placeholder. Props are PNGs on plain white (or transparent), front 3/4 view, lit from the top-left; the script
+removes the white, trims, and scales each to its placeholder's width. `ground.png` is opaque: the script mirrors it
+2×2 into a 1024 px tile (512 px on screen) so it never shows a seam, even if the picture isn't seamless.
 
 ### Prompt templates
+
+For the slightly 3D look, keep every prop in the same camera (3/4 from about 35° above) and light (top-left, soft
+shadow toward bottom-right) as the characters, so the world and the generals read as one scene.
 
 > **Ground tile:** seamless tileable top-down texture of cute stylized grass field, two soft greens, tiny white
 > and pink wildflowers, clover patches, low contrast, soft even lighting, clean painted 3D style, no shadows,
@@ -84,6 +92,6 @@ is the exception: deliver it already seamless and opaque, without background rem
 
 ## Phasing
 
-1. **Done:** the chunk-based decoration layer (`game-engine/src/render/decor-plan.ts` is the pure, tested planner; `decor-layer.ts` holds the pooled images). Every prop is drawn as a placeholder in `game-assets/src/props.ts`. The 3×3 chunks around spawn are always open fields.
-2. **Next (art):** drop PNGs named after the prop keys (`prop-house`, `prop-gate`, `decal-flowers`, …) or `ground` into `game-assets/assets/`. They replace the placeholders with no code change.
+1. **Done:** the chunk-based decoration layer (`game-engine/src/render/decor-plan.ts` is the pure, tested planner; `decor-layer.ts` holds the pooled images). Every prop and the ground tile are painted as placeholders in `game-assets/src/props.ts`: Canvas 2D at 2x with gradients, rim light and soft contact shadows, so they read as cute 3D toys lit from the top-left like the generals. The 3×3 chunks around spawn are always open fields.
+2. **Next (art):** drop PNGs named after the prop keys (`prop-house`, `prop-gate`, `decal-flowers`, …) or `ground` into `three_kingdoms_assets/map/` and run `pnpm art`. They replace the placeholders with no code change.
 3. **Later, if design wants it:** solid obstacles (houses, gates) as circles in `game-core`, pushed out of in `Simulation.step` and validated as stage data. That needs its own ADR, because it changes horde pathing.

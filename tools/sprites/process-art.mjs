@@ -47,6 +47,26 @@ const weapons = {
 // `effect.gif` is the attack effect around the general: cropped square around the image centre (so it stays
 // centred on him), and the game scales it so the drawing spans the weapon's reach.
 // Character animations keep the feet of frame 0 at the (0.5, 0.9) pivot so idle and attack line up.
+// Map art in `map/`: `ground.png` is the top-down grass tile; each prop is `<key>.png` on white (or transparent),
+// scaled to the width (px at 1x) the procedural placeholder uses, so the layout keeps its spacing.
+const mapProps = {
+  'prop-house': 210,
+  'prop-house-jade': 210,
+  'prop-gate': 250,
+  'prop-banner': 52,
+  'prop-tree-peach': 120,
+  'prop-tree-round': 120,
+  'prop-pine': 100,
+  'prop-bamboo': 64,
+  'prop-hay': 56,
+  'prop-jar': 34,
+  'prop-fence': 100,
+  'decal-flowers': 48,
+  'decal-stones': 64,
+  'decal-path': 128,
+};
+const GROUND_TILE = 512; // px per mirrored quadrant at 2x, so the tile repeats every 512 px on screen
+
 const sheets = {
   'gem/gem.gif': { key: 'gem', height: 22 },
 };
@@ -300,6 +320,31 @@ async function processWeapon(file, key) {
   return `${out.width}x${out.height}`;
 }
 
+async function processProp(file, key, width) {
+  await mkdir(join(OUT, 'props'), { recursive: true });
+  const out = await sharp(await cutout(file))
+    .resize({ width: width * ART_RESOLUTION, kernel: 'lanczos3' })
+    .png({ compressionLevel: 9 })
+    .toFile(join(OUT, 'props', `${key}.png`));
+  return `${out.width}x${out.height}`;
+}
+
+// shortcut: mirrors the image 2x2 so any picture tiles without seams; the symmetry can show. Paint a seamless tile to drop this.
+async function processGround(file) {
+  await mkdir(join(OUT, 'env'), { recursive: true });
+  const q = await sharp(file).resize(GROUND_TILE, GROUND_TILE, { fit: 'cover' }).removeAlpha().png().toBuffer();
+  const out = await sharp({ create: { width: GROUND_TILE * 2, height: GROUND_TILE * 2, channels: 3, background: '#000' } })
+    .composite([
+      { input: q, left: 0, top: 0 },
+      { input: await sharp(q).flop().toBuffer(), left: GROUND_TILE, top: 0 },
+      { input: await sharp(q).flip().toBuffer(), left: 0, top: GROUND_TILE },
+      { input: await sharp(q).flip().flop().toBuffer(), left: GROUND_TILE, top: GROUND_TILE },
+    ])
+    .png({ palette: true, quality: 90, effort: 10 }) // palette PNG keeps the 1024 px tile small
+    .toFile(join(OUT, 'env', 'ground.png'));
+  return `${out.width}x${out.height}`;
+}
+
 const EFFECT_SIZE = 96; // px at 1x; 16 frames x 192 px stays under the 4096 px texture limit of weak GPUs
 
 async function processEffect(file, key) {
@@ -403,6 +448,14 @@ for (const [dir, entry] of Object.entries(characters)) {
   // A second effect (a boss's ranged skill), drawn pointing right like a projectile effect.
   const effect2 = join(SRC, dir, 'effect2.gif');
   if (existsSync(effect2)) log(`${key}-effect2`, await processEffect(effect2, `${key}-effect2`));
+}
+for (const [key, width] of Object.entries(mapProps)) {
+  const file = join(SRC, 'map', `${key}.png`);
+  log(key, existsSync(file) ? await processProp(file, key, width) : KEEP);
+}
+{
+  const file = join(SRC, 'map', 'ground.png');
+  log('ground', existsSync(file) ? await processGround(file) : KEEP);
 }
 for (const [path, key] of Object.entries(weapons)) {
   const file = join(SRC, path);
