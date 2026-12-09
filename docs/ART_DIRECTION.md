@@ -19,14 +19,14 @@ first and must still read on a phone.
 
 ## Characters
 
-| Trait       | Rule                                                                                                      |
-| ----------- | --------------------------------------------------------------------------------------------------------- |
-| Proportions | Extreme SD: head ≈ 45 % of height, compact body, short limbs, small hands and feet. Same across the cast. |
-| Face        | Large expressive eyes with two highlights, small nose, simple mouth. Confident and friendly, never scary. |
-| Shapes      | Rounded volumes, soft bevels, chunky readable armour plates. Detail is simplified, not removed.           |
-| Costume     | Elegant Chinese fantasy: layered robes, lamellar armour, cloud and dragon motifs, gold trim.              |
-| Materials   | Smooth painted plastic/vinyl look; metal as warm gold with soft speculars; cloth with gentle folds.       |
-| Pose        | Front 3/4 view, standing, feet apart, weight centred. Feet must sit on the sprite pivot.                  |
+| Trait       | Rule                                                                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Proportions | 2.5–3 heads tall: oversized head, compact body, short limbs. Same across the cast. (The current set is a little more extreme, at about 2 heads, and is due for a redesign.) |
+| Face        | Large expressive eyes with two highlights, small nose, simple mouth. Confident and friendly, never scary.                                                                   |
+| Shapes      | Rounded volumes, soft bevels, chunky readable armour plates. Detail is simplified, not removed.                                                                             |
+| Costume     | Elegant Chinese fantasy: layered robes, lamellar armour, cloud and dragon motifs, gold trim.                                                                                |
+| Materials   | Smooth painted plastic/vinyl look; metal as warm gold with soft speculars; cloth with gentle folds.                                                                         |
+| Pose        | Front 3/4 view, standing, feet apart, weight centred. Feet must sit on the sprite pivot.                                                                                    |
 
 **Signature colour per general**, which is also their faction read:
 
@@ -118,14 +118,42 @@ brush-style display face.
 
 ## Producing new art
 
-Deliver PNGs on a plain white background, front 3/4, full body, one character per image. Then run `pnpm art`
-(see [ASSET_PIPELINE.md](ASSET_PIPELINE.md)). Prompt template for generating concepts:
+Deliver PNGs on a plain white background, front view, full body, one character per image. Put each in
+`three_kingdoms_assets/NNN_name/character.png` and run `pnpm art` (see [ASSET_PIPELINE.md](ASSET_PIPELINE.md)).
+The pipeline removes the background, scales the body to game size and adds the shadow, so proportions can change freely.
 
-> Original cute 3D chibi character, extreme SD proportions (big head, small compact body), ancient Chinese
-> fantasy {role} named {name}, {main colour} and gold armour with {motif} motifs, holding {weapon} with soft
-> rounded shapes, big expressive friendly eyes, soft top-left lighting with gentle rim light, clean polished
-> vinyl-toy render, bright cheerful palette, full body front 3/4 view, plain white background, game sprite.
-> Original design, not based on any existing game character.
+### Character prompt template
+
+Fill in the brackets.
+
+> Design an original playable character for a cute fantasy Three Kingdoms game. Stylized 3D chibi fantasy
+> MMORPG, cute and colorful, large expressive eyes, oversized head, compact body around 2.5 to 3 heads tall,
+> polished game-ready concept art, bright colors, soft lighting, rounded forms, appealing and friendly.
+> Based on a Three Kingdoms general: ancient Chinese fantasy armor, elegant robe and armor combination, iconic
+> silhouette readable from a top-down action game view, heroic but adorable.
+> Name: [NAME]. Role: [warrior / lancer / strategist / assassin / tank / support]. Primary weapon: [WEAPON].
+> Personality: [brave / calm / clever / fierce / noble]. Dominant colors: [COLORS]. Fantasy motifs:
+> [dragon / phoenix / thunder / jade / flame / wind].
+> Full body, single character only, front view, clean plain white background, high detail, suitable for 3D
+> model creation later. Original design, not a copy of any existing commercial game character.
+
+### Guan Yu
+
+> Design an original cute fantasy Three Kingdoms hero based on Guan Yu. Stylized 3D chibi fantasy MMORPG,
+> colorful and charming, polished game concept art, large head, compact body, soft lighting, rounded shapes,
+> cute but heroic. Guan Yu inspired warrior, long black beard, confident and noble expression, green and jade
+> armor, gold dragon decorations, flowing green robe, fantasy Chinese warrior outfit, carries a large guandao,
+> readable silhouette for an action game, powerful but adorable. Full body, single character, front-facing,
+> clean plain white background, highly readable, original design for game production.
+
+### Main cast group concept
+
+> Group concept art for a cute fantasy Three Kingdoms game. Stylized 3D chibi fantasy MMORPG, bright,
+> colorful, polished, cute and adventurous, soft lighting, cheerful fantasy atmosphere. Four original playable
+> heroes standing together as the main cast in a centered composition: a green warrior with a guandao, a
+> silver lancer with a spear, a clever strategist with a feather fan, and a fierce red-armored warrior with a
+> halberd. Clean fantasy background with an ancient Chinese village and mountains in the distance. Fun and
+> friendly online RPG mood. Original designs only, not a copy of any existing game.
 
 Environment and UI prompts are in [ENVIRONMENT_CONCEPT.md](ENVIRONMENT_CONCEPT.md) and [UI_DESIGN.md](UI_DESIGN.md).
 
@@ -142,9 +170,14 @@ Use this with every generation prompt:
 
 The game's identity image, built from our own character designs.
 
-- **Heroes:** Liu Bei (centre, slightly forward, twin swords raised), Guan Yu (left, glaive planted), Zhang Fei
-  (right, spear over his shoulder, grinning), Zhao Yun (front right, mid-stride, spear forward). They stand in
-  a shallow V, with heads at slightly different heights.
+- **Heroes** (the main cast, as in the group concept above):
+  - centre: Guan Yu, the green warrior with the guandao;
+  - left: Zhao Yun, the silver lancer;
+  - right: the fierce red-armoured halberd warrior, played in game by Zhang Fei for now;
+  - front: Zhuge Liang, the strategist with the feather fan.
+
+  They stand in a shallow V, with heads at slightly different heights.
+
 - **Setting:** a village on green hills behind them, with a red paifang gate, red and gold banners, a temple
   roof on the hill, soft blue mountains, a blue sky with puffy clouds, and peach petals in the air.
 - **Light:** late-morning sun from the top left, a warm rim light on the heroes and a soft bloom.
@@ -152,11 +185,10 @@ The game's identity image, built from our own character designs.
   edges clear so it crops from 16:9 (web) to 9:16 (mobile login).
 - **Logo:** an original wordmark, to be designed separately. Never use existing game or brand logos.
 
-> Key visual, original cute 3D chibi heroes, extreme SD proportions: four ancient Chinese fantasy generals
-> standing together in a V formation (centre: gentle leader in yellow-green and gold robes with twin swords;
-> left: red-faced long-bearded general in jade-green armour with a crescent glaive; right: cheerful bearded
-> general in charcoal and bronze armour with a serpent spear; front: young hero in silver-white armour with
-> a spear), in front of a colourful Chinese fantasy village on green hills, red paifang gate, red and gold
+> Key visual, original cute 3D chibi heroes, 2.5 to 3 heads tall: four ancient Chinese fantasy generals
+> standing together in a V formation (centre: long-bearded noble warrior in green and jade armour with a
+> guandao; left: young lancer in silver-white armour with a spear; right: fierce warrior in red armour with a
+> halberd; front: clever strategist in white and navy robes with a feather fan), in front of a colourful Chinese fantasy village on green hills, red paifang gate, red and gold
 > banners, temple on a hill, soft blue mountains, blue sky, soft clouds, drifting peach petals, bright
 > late-morning light, warm rim light, polished vinyl-toy render, vibrant cheerful adventurous mood, empty sky
 > at the top for a logo, game cover art. Original characters, no logos, no text.

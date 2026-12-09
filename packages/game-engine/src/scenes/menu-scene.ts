@@ -19,12 +19,12 @@ function unlockHint(def: CharacterDef, content: ContentDB): string | undefined {
 // Key visual (docs/ART_DIRECTION.md#key-visual): designed at 1280×720 around the bottom centre.
 const W = 1280;
 const H = 720;
-/** Liu Bei centre, Guan Yu left, Zhang Fei right, Zhao Yun front right. [sprite, x, y, scale] */
+/** Main cast: Guan Yu centre, Zhao Yun left, Zhang Fei right, Zhuge Liang front. [sprite, x, y, scale] */
 const HEROES: [string, number, number, number][] = [
-  ['char-guan-yu', -150, -40, 2.3],
-  ['char-zhang-fei', 150, -40, 2.3],
-  ['char-liu-bei', 0, -60, 2.4],
-  ['char-zhao-yun', 85, 0, 2.5],
+  ['char-zhao-yun', -205, -40, 2.3],
+  ['char-zhang-fei', 165, -40, 2.3],
+  ['char-guan-yu', 0, -60, 2.45],
+  ['char-zhuge-liang', -105, 0, 2.4],
 ];
 
 export class MenuScene extends Phaser.Scene {
@@ -172,7 +172,7 @@ export class MenuScene extends Phaser.Scene {
   private layout(w: number, h: number): void {
     this.world.setPosition(w / 2, h).setScale(Math.max(w / W, h / H));
     // the bottom strip stays clear for the begin button
-    this.heroes.setPosition(w / 2, h - Math.min(96, h * 0.14)).setScale(Math.min(w / 560, h / H, 1.6));
+    this.heroes.setPosition(w / 2, h - Math.min(96, h * 0.14)).setScale(Math.min(w / 620, h / H, 1.6));
   }
 
   override update(_time: number, deltaMs: number): void {

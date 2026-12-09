@@ -85,6 +85,7 @@ export const TEXTURE_KEYS = [
   'fx-spear',
   'fx-bolt',
   'fx-wind',
+  'fx-poof',
   'ground',
   'shadow',
 ];
@@ -157,6 +158,20 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
     g.beginPath();
     g.arc(24, 24, 14, 0, 4.5, false);
     g.strokePath();
+  });
+
+  bake('fx-poof', 64, 48, () => {
+    // soft cloud puff for enemy deaths
+    for (const [x, y, r] of [
+      [32, 28, 16],
+      [18, 30, 11],
+      [46, 30, 11],
+      [24, 18, 10],
+      [40, 18, 10],
+    ] as const) {
+      g.fillStyle(0xffffff, 0.85).fillCircle(x, y, r);
+    }
+    g.fillStyle(0xfff2c8, 0.9).fillCircle(28, 24, 6);
   });
 
   bake('shadow', 32, 10, () => g.fillStyle(0x000000, 0.25).fillEllipse(16, 5, 32, 10));

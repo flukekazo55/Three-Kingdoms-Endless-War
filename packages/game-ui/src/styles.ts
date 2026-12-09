@@ -132,9 +132,11 @@ const CSS = `
 `;
 
 export function injectStyles(doc: Document = document): void {
-  if (doc.getElementById('tks-styles')) return;
-  const style = doc.createElement('style');
-  style.id = 'tks-styles';
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  let style = doc.getElementById('tks-styles');
+  if (!style) {
+    style = doc.createElement('style');
+    style.id = 'tks-styles';
+    doc.head.appendChild(style);
+  }
+  style.textContent = CSS; // overwrite, so hot reload in dev picks up CSS edits
 }
