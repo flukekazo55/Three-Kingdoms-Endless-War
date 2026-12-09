@@ -64,6 +64,20 @@ describe('gameplay loop (headless)', () => {
     expect(sim.kills).toBeGreaterThan(0);
   });
 
+  it('reports every hit, including killing blows, for damage numbers', () => {
+    const sim = newSim();
+    let hits = 0;
+    let total = 0;
+    sim.events.on('enemyHit', (e) => {
+      hits++;
+      total += e.damage;
+    });
+    run(sim, 20);
+    expect(hits).toBeGreaterThanOrEqual(sim.kills);
+    expect(sim.kills).toBeGreaterThan(0);
+    expect(total).toBeGreaterThan(0);
+  });
+
   it('melee arcs hit enemies behind the player (360°)', () => {
     const sim = newSim({ stressEnemies: 1 });
     sim.step(DT, idle);

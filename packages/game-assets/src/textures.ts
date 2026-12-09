@@ -86,6 +86,8 @@ export const TEXTURE_KEYS = [
   'fx-bolt',
   'fx-wind',
   'fx-poof',
+  'fx-px',
+  'fx-digits',
   'ground',
   'shadow',
 ];
@@ -183,6 +185,31 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
     }
     g.fillStyle(0xfff2c8, 0.9).fillCircle(28, 24, 6);
   });
+
+  bake('fx-px', 2, 2, () => g.fillStyle(0xffffff, 1).fillRect(0, 0, 2, 2));
+
+  // Damage numbers are built from these digit frames ('0'..'9'), so a hit never re-renders text. Drawn at 2x.
+  if (!scene.textures.exists('fx-digits')) {
+    const W = 30;
+    const H = 38;
+    const tex = scene.textures.createCanvas('fx-digits', W * 10, H);
+    if (tex) {
+      const ctx = tex.getContext();
+      ctx.font = '900 30px "Arial Black", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#3a1608';
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 10; i++) {
+        ctx.strokeText(String(i), i * W + W / 2, H / 2 + 1);
+        ctx.fillText(String(i), i * W + W / 2, H / 2 + 1);
+      }
+      tex.refresh();
+      for (let i = 0; i < 10; i++) tex.add(FRAME[i]!, 0, i * W, 0, W, H);
+    }
+  }
 
   bake('shadow', 32, 10, () => g.fillStyle(0x000000, 0.25).fillEllipse(16, 5, 32, 10));
 

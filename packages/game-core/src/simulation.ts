@@ -69,6 +69,8 @@ export interface WeaponInstance {
 export interface SimEvents {
   weaponFired: { weaponId: string; sprite: string; x: number; y: number; angle: number; radius: number; arcDeg: number };
   playerHurt: { hp: number; damage: number };
+  /** One object reused for every hit (no allocation in the step loop): read it in the handler, don't keep it. */
+  enemyHit: { x: number; y: number; radius: number; damage: number };
   levelUp: { level: number; choices: UpgradeChoice[] };
   bossSpawned: { enemyId: string };
   runEnded: RunResult;
@@ -107,6 +109,7 @@ function alreadyHit(pr: Projectile, slot: number): boolean {
  */
 export class Simulation {
   readonly events = new Emitter<SimEvents>();
+  private readonly hitEvent: SimEvents['enemyHit'] = { x: 0, y: 0, radius: 0, damage: 0 };
   readonly content: ContentDB;
   readonly character: CharacterDef;
   readonly stage: StageDef;
@@ -499,6 +502,12 @@ export class Simulation {
   private hitEnemy(e: Enemy, damage: number, nx: number, ny: number, knockback: number): void {
     e.hp -= damage;
     e.hitFlash = 0.1;
+    const ev = this.hitEvent;
+    ev.x = e.x;
+    ev.y = e.y;
+    ev.radius = e.def.radius;
+    ev.damage = damage;
+    this.events.emit('enemyHit', ev);
     const k = knockback * (1 - e.def.weight);
     e.kx += nx * k;
     e.ky += ny * k;

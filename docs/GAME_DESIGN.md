@@ -14,23 +14,24 @@ Select general → Enter battlefield → Survive waves (auto attack) → Collect
 Unlock content ← Rewards ← Defeat boss ← Level up → Choose 1 of 3 upgrades ←──┘
 ```
 
-| Step             | Phase 1 status | Notes                                                             |
-| ---------------- | -------------- | ----------------------------------------------------------------- |
-| Character select | ✅             | 7 generals with portraits; unlock rules supported, unused for now |
-| Movement, camera | ✅             | WASD/arrows, floating joystick; camera follows with smoothing     |
-| Waves            | ✅             | Wave windows are fractions of stage duration; HP ramps per minute |
-| Auto attack      | ✅             | `arc` (melee sweep) and `projectile` (piercing) weapon kinds      |
-| EXP and level up | ✅             | Gems are magnetised inside pickup radius; level-up pauses the run |
-| Upgrades         | ✅             | New weapon / weapon level / passive / heal fallback               |
-| Boss             | ✅             | Zhang Jiao spawns when the timer ends; killing him wins           |
-| Victory/defeat   | ✅             | End screen with time, level, kills, unlocks                       |
-| Pause/restart    | ✅             | Esc/P/button; auto-pause on tab hide or blur                      |
-| Local save       | ✅             | IndexedDB: runs, kills, best time, bosses defeated, unlocks       |
-| Weapon evolution | ⏳             | `WeaponDef.evolution` type defined; logic and data not built      |
+| Step             | Phase 1 status | Notes                                                                  |
+| ---------------- | -------------- | ---------------------------------------------------------------------- |
+| Character select | ✅             | 7 generals with portraits; unlock rules supported, unused for now      |
+| Movement, camera | ✅             | WASD/arrows, floating joystick; camera follows with smoothing          |
+| Waves            | ✅             | Wave windows are fractions of stage duration; HP ramps per minute      |
+| Auto attack      | ✅             | `arc` (melee sweep) and `projectile` (piercing) weapon kinds           |
+| EXP and level up | ✅             | Gems are magnetised inside pickup radius; level-up pauses the run      |
+| Upgrades         | ✅             | New weapon / weapon level / passive / heal fallback                    |
+| Hit feedback     | ✅             | Rising damage numbers (sim `enemyHit` event); HP bar over hurt enemies |
+| Boss             | ✅             | Zhang Jiao spawns when the timer ends; killing him wins                |
+| Victory/defeat   | ✅             | End screen with time, level, kills, unlocks                            |
+| Pause/restart    | ✅             | Esc/P/button; auto-pause on tab hide or blur                           |
+| Local save       | ✅             | IndexedDB: runs, kills, best time, bosses defeated, unlocks            |
+| Weapon evolution | ⏳             | `WeaponDef.evolution` type defined; logic and data not built           |
 
 ## Generals
 
-Only **Guan Yu** is offered right now: he is the first with the new hand-animated art (idle and attack GIFs). The other six stay fully defined and tested, but hidden (`READY` in `game-content/src/characters.ts`) until their art is redone. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
+Only **Guan Yu** and **Zhao Yun** are offered right now. Guan Yu has the hand-animated GIF art (idle, attack, effect); Zhao Yun still uses his still image with the procedural hop until his GIFs land. The other five stay fully defined and tested, but hidden (`READY` in `game-content/src/characters.ts`) until their art is redone. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
 
 | General     | Role       | Weapon                       | Attack                                                        |
 | ----------- | ---------- | ---------------------------- | ------------------------------------------------------------- |

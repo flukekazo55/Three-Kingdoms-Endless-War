@@ -22,9 +22,9 @@ async function startRun(page: Page) {
 test('menu offers the ready generals', async ({ page }) => {
   await page.goto('/?debug');
   await page.getByTestId('begin').click();
-  // Only generals with finished animations are offered.
   await expect(page.getByTestId('char-guan-yu')).toBeEnabled();
-  await expect(page.locator('[data-testid^="char-"]')).toHaveCount(1);
+  await expect(page.getByTestId('char-zhao-yun')).toBeEnabled();
+  await expect(page.locator('[data-testid^="char-"]')).toHaveCount(2);
   await expect(page.locator('canvas')).toBeVisible();
 });
 

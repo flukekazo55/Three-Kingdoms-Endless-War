@@ -19,7 +19,22 @@ interface SlotSprite {
   key: string;
   /** Seconds since this enemy's attack started (Infinity: not attacking). */
   atkT: number;
+  /** HP bar, made the first time this slot's enemy is hurt. */
+  barBg?: Phaser.GameObjects.Image;
+  bar?: Phaser.GameObjects.Image;
 }
+
+/** Floating damage number: up to 4 digit images rising and fading. */
+interface DamageNum {
+  digits: Phaser.GameObjects.Image[];
+  len: number;
+  x: number;
+  y: number;
+  t: number;
+}
+const DMG_DUR = 0.65;
+const DIGIT_STEP = 11; // px between digit centres; the outlines overlap a little
+const BAR_H = 4;
 
 /** GIF-animated enemy: `idle` is its walk loop, `attack` plays on contact with `effect` around it. */
 interface EnemyAnim {
@@ -82,6 +97,8 @@ class SlotSprites {
       if (s.seen !== frame) {
         if (onGone && s.seen === frame - 1 && view!.contains(s.x, s.y)) onGone(s);
         s.img.setVisible(false);
+        s.barBg?.setVisible(false);
+        s.bar?.setVisible(false);
       } else if (s.img.visible) visible++;
     }
     return visible;
@@ -133,6 +150,8 @@ export class EntityRenderer {
   /** 1 right after a swing, decays to 0: a small lunge. */
   private punch = 0;
   private readonly enemyAnims: Record<string, EnemyAnim> = {};
+  private readonly damageNums: DamageNum[] = [];
+  private nextDamageNum = 0;
   private readonly onEnemyGone = (s: SlotSprite) => this.spawnGhost(s);
   visibleSprites = 0;
 
@@ -180,6 +199,13 @@ export class EntityRenderer {
         spin: false,
       });
     }
+    const maxNums = quality === 'low' ? 16 : 48;
+    for (let i = 0; i < maxNums; i++) {
+      const digits: Phaser.GameObjects.Image[] = [];
+      for (let d = 0; d < 4; d++)
+        digits.push(scene.add.image(0, 0, 'fx-digits', FRAME[0]).setVisible(false).setDepth(1e7).setTint(0xffd75a));
+      this.damageNums.push({ digits, len: 0, x: 0, y: 0, t: DMG_DUR });
+    }
     const maxGhosts = quality === 'low' ? 6 : 24;
     for (let i = 0; i < maxGhosts; i++) {
       this.ghosts.push({
@@ -209,6 +235,22 @@ export class EntityRenderer {
       .setPosition(s.x, s.y - 14)
       .setDepth(s.y + 1)
       .setVisible(true);
+  }
+
+  /** Shows `damage` rising from (x, y). Reuses the oldest number when all are in flight. */
+  damageNumber(x: number, y: number, damage: number): void {
+    const d = this.damageNums[this.nextDamageNum]!;
+    this.nextDamageNum = (this.nextDamageNum + 1) % this.damageNums.length;
+    let n = Math.min(9999, Math.max(1, Math.round(damage)));
+    d.len = n >= 1000 ? 4 : n >= 100 ? 3 : n >= 10 ? 2 : 1;
+    d.x = x + ((this.nextDamageNum % 5) - 2) * 7; // stagger so numbers from one swing don't stack exactly
+    d.y = y;
+    d.t = 0;
+    for (let i = d.len - 1; i >= 0; i--) {
+      d.digits[i]!.setFrame(FRAME[n % 10]!).setVisible(true);
+      n = Math.floor(n / 10);
+    }
+    for (let i = d.len; i < 4; i++) d.digits[i]!.setVisible(false);
   }
 
   /** Plays a GIF effect strip once, centred at (x, y) and `size` px wide. Skipped when every effect is busy. */
@@ -408,6 +450,26 @@ export class EntityRenderer {
         if (flash) img.setTint(0x5a5a5a).setTintMode(Phaser.TintModes.ADD);
         else img.setTint(0xffffff).setTintMode(Phaser.TintModes.MULTIPLY);
       }
+      if (e.hp < e.maxHp) {
+        if (!s.bar) {
+          s.barBg = this.scene.add.image(0, 0, 'fx-px').setTint(0x2a1a10).setAlpha(0.85);
+          s.bar = this.scene.add.image(0, 0, 'fx-px').setTint(0xe0443a).setOrigin(0, 0.5);
+        }
+        const w = Math.max(28, Math.min(90, e.def.radius * 2.4));
+        const by = e.y - e.def.radius * 1.5 - 48; // just above the head
+        s.barBg!.setVisible(true)
+          .setPosition(e.x, by)
+          .setDisplaySize(w + 2, BAR_H + 2)
+          .setDepth(5e4 + e.y);
+        s.bar
+          .setVisible(true)
+          .setPosition(e.x - w / 2, by)
+          .setDisplaySize(Math.max(1, (w * e.hp) / e.maxHp), BAR_H)
+          .setDepth(5e4 + e.y + 0.5);
+      } else if (s.bar?.visible) {
+        s.bar.setVisible(false);
+        s.barBg!.setVisible(false);
+      }
     }
 
     for (const pr of sim.projectiles.list) {
@@ -445,6 +507,21 @@ export class EntityRenderer {
       if (k >= 1) {
         g.img.setVisible(false);
         g.puff.setVisible(false);
+      }
+    }
+
+    for (const d of this.damageNums) {
+      if (d.t >= DMG_DUR) continue;
+      d.t += dt;
+      const k = Math.min(1, d.t / DMG_DUR);
+      const rise = 28 * (1 - (1 - k) * (1 - k));
+      const scale = 0.65 * (k < 0.12 ? 1.5 - (k / 0.12) * 0.5 : 1); // pop in, then settle
+      const alpha = k < 0.6 ? 1 : (1 - k) / 0.4;
+      for (let i = 0; i < d.len; i++) {
+        d.digits[i]!.setPosition(d.x + (i - (d.len - 1) / 2) * DIGIT_STEP * scale * 2, d.y - rise)
+          .setScale(scale)
+          .setAlpha(alpha)
+          .setVisible(k < 1);
       }
     }
 
