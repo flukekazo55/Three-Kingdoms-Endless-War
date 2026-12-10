@@ -53,6 +53,7 @@ const mapProps = {
   'prop-house': 210,
   'prop-house-jade': 210,
   'prop-gate': 250,
+  'prop-inn': 260,
   'prop-banner': 52,
   'prop-tree-peach': 120,
   'prop-tree-round': 120,

@@ -5,6 +5,7 @@ import { watchLifecycle } from '@tks/platform-adapter';
 import * as Phaser from 'phaser';
 import { DecorLayer } from '../render/decor-layer';
 import { EntityRenderer } from '../render/entity-renderer';
+import { TavernView } from '../render/tavern-view';
 import { persistSave, type GameServices } from '../services';
 import { choiceIcon, loadoutOf } from '../ui-model';
 
@@ -19,6 +20,7 @@ export class BattleScene extends Phaser.Scene {
   private sim!: Simulation;
   private view!: EntityRenderer;
   private decor!: DecorLayer;
+  private tavern?: TavernView;
   private ground!: Phaser.GameObjects.TileSprite;
   private characterId = '';
   private acc = 0;
@@ -56,35 +58,8 @@ export class BattleScene extends Phaser.Scene {
       .setDepth(-1e9)
       .setTileScale(textureScale('ground')); // painted tile is 2x
     this.decor = new DecorLayer(this, seed);
-    const tavern = sim.stage.tavern;
-    if (tavern) {
-      const { x, y, radius, healPerSec } = tavern;
-      const roofY = y - radius;
-      this.add
-        .graphics()
-        .setDepth(-1e7)
-        .fillStyle(0x65c987, 0.35)
-        .fillCircle(x, y, radius)
-        .lineStyle(2, 0xc2f3a1)
-        .strokeCircle(x, y, radius)
-        .fillStyle(0xc39056)
-        .fillRect(x - 42, roofY - 30, 84, 32)
-        .fillStyle(0x503026)
-        .fillRect(x - 12, roofY - 23, 24, 25)
-        .fillStyle(0x973a2a)
-        .fillTriangle(x - 52, roofY - 30, x, roofY - 57, x + 52, roofY - 30);
-      this.add
-        .text(x, roofY - 31, `Tavern  +${healPerSec} HP/s`, {
-          fontFamily: 'sans-serif',
-          fontSize: '14px',
-          color: '#fff5d8',
-          stroke: '#38221b',
-          strokeThickness: 4,
-        })
-        .setOrigin(0.5, 1)
-        .setDepth(1e7);
-    }
     this.view = new EntityRenderer(this, sim, s.settings.quality);
+    this.tavern = sim.stage.tavern && new TavernView(this, sim.stage.tavern, this.view.player);
     this.cameras.main.startFollow(this.view.player, true, 0.15, 0.15);
     this.onResize(this.scale.gameSize);
     this.scale.on('resize', this.onResize, this);
@@ -181,6 +156,7 @@ export class BattleScene extends Phaser.Scene {
     // tilePosition is in texture pixels, so a 2x tile scrolls twice as many of them
     this.ground.setTilePosition(cam.scrollX / this.ground.tileScaleX, cam.scrollY / this.ground.tileScaleY);
     this.decor.update(cam.worldView, sim.player.x, sim.player.y);
+    this.tavern?.update(sim.player.x, sim.player.y, sim.status === 'running' && sim.player.hp < sim.player.stats.maxHp);
 
     s.ui.updateHud({
       hp: sim.player.hp,

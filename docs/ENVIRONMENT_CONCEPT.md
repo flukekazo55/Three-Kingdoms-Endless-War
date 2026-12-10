@@ -70,7 +70,7 @@ Each 1024×1024 world chunk picks one template by seeded random, so a run is rep
 | Menu backdrop (mountains, mist)         | 1920×1080   | 4        | Layered for slow parallax.                                                           |
 
 Put the files in `three_kingdoms_assets/map/` and run `pnpm art`. The file names are the keys: `ground.png`,
-`prop-house.png`, `prop-house-jade.png`, `prop-gate.png`, `prop-banner.png`, `prop-tree-peach.png`,
+`prop-house.png`, `prop-house-jade.png`, `prop-gate.png`, `prop-inn.png` (the healing inn), `prop-banner.png`, `prop-tree-peach.png`,
 `prop-tree-round.png`, `prop-pine.png`, `prop-bamboo.png`, `prop-hay.png`, `prop-jar.png`, `prop-fence.png`,
 `decal-flowers.png`, `decal-stones.png`, `decal-path.png`. Each one is optional: a missing file keeps the
 placeholder. Props are PNGs on plain white (or transparent), front 3/4 view, lit from the top-left; the script
