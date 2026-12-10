@@ -25,6 +25,31 @@ describe('gameplay loop (headless)', () => {
     expect(sim.player.x).toBeCloseTo(content.characters['guan-yu']!.stats.moveSpeed, 0);
   });
 
+  it('heals only while inside the tavern during active combat and caps health', () => {
+    const sim = newSim();
+    const tavern = sim.stage.tavern!;
+    const maxHp = sim.player.stats.maxHp;
+    sim.player.hp = maxHp - 10;
+    sim.step(DT, idle);
+    expect(sim.player.hp).toBe(maxHp - 10);
+
+    sim.player.x = tavern.x;
+    sim.player.y = tavern.y;
+    sim.pause();
+    sim.step(DT, idle);
+    expect(sim.player.hp).toBe(maxHp - 10);
+    sim.resume();
+    sim.step(DT, idle);
+    expect(sim.player.hp).toBeCloseTo(maxHp - 10 + tavern.healPerSec * DT);
+    run(sim, 0.5);
+    expect(sim.player.hp).toBe(maxHp);
+
+    sim.player.y = tavern.y + tavern.radius + 1;
+    sim.player.hp = maxHp - 10;
+    sim.step(DT, idle);
+    expect(sim.player.hp).toBe(maxHp - 10);
+  });
+
   it('spawns enemies that close in on the player', () => {
     const sim = newSim();
     run(sim, 2);

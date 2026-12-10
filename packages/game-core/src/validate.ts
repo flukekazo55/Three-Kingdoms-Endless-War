@@ -44,6 +44,10 @@ export function validateContent(c: ContentDB): string[] {
   for (const [key, s] of Object.entries(c.stages)) {
     check(key === s.id, `stage key ${key} != id ${s.id}`);
     check(s.bossId in c.enemies, `stage ${s.id}: unknown boss ${s.bossId}`);
+    if (s.tavern) {
+      const { x, y, radius, healPerSec } = s.tavern;
+      check([x, y, radius, healPerSec].every(Number.isFinite) && radius > 0 && healPerSec > 0, `stage ${s.id}: invalid tavern`);
+    }
     for (const w of s.waves) {
       check(w.enemyId in c.enemies, `stage ${s.id}: unknown wave enemy ${w.enemyId}`);
       check(w.from >= 0 && w.to <= 1 && w.from < w.to, `stage ${s.id}: wave ${w.enemyId} has invalid from/to`);

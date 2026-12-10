@@ -164,6 +164,7 @@ export interface StageDef {
   durationSec: number;
   waves: WaveDef[];
   bossId: string;
+  tavern?: { x: number; y: number; radius: number; healPerSec: number };
   /** Stage-wide enemy HP multiplier growth per minute (difficulty ramp). */
   hpGrowthPerMin: number;
 }

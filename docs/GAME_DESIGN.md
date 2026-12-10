@@ -59,6 +59,7 @@ speed instead of extra swings. Ranged weapons aim at the nearest enemy in any di
 ## Stage 1: Yellow Turban Rebellion
 
 - Zhang Jiao spawns at 10 minutes (`?duration=` overrides this for testing). Wave starts scale with the timer. Grassland and village.
+- Walk into the marked green area at the tavern north of spawn to restore 20 HP per second, on top of passive regeneration. Healing stops when you leave. Enemies can still attack inside, and the stage timer continues.
 - Enemies: Yellow Turban Soldier (basic), Zealot (fast, fragile), Armored Rebel (tanky elite,
   resists knockback). Boss: Zhang Jiao, Lord of Heaven (4000 HP). Two skills, data in `EnemyDef.skills`: a **slam** shockwave
   around him (35 damage, 150 px, every 3 s) and a **talisman volley**, a fan of 7 bolts aimed at you from up to

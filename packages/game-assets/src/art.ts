@@ -14,9 +14,9 @@ const parse = (path: string) => {
 
 export const ART: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(files).map(([path, url]) => [parse(path).key, url]));
 
-/** Background music (`assets/music/<key>.mp3`): `battle` loops during a run, `boss` takes over when the boss arrives. */
+/** Background music (`assets/music/<key>.mp3` or `.m4a`): `battle` loops during a run, `boss` takes over when the boss arrives. */
 export const MUSIC: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>('../assets/music/*.mp3', { eager: true, import: 'default', query: '?url' })).map(
+  Object.entries(import.meta.glob<string>('../assets/music/*.{mp3,m4a}', { eager: true, import: 'default', query: '?url' })).map(
     ([path, url]) => [path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.')), url],
   ),
 );

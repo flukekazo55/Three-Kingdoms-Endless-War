@@ -328,7 +328,14 @@ export class Simulation {
       p.facingY = input.y / len;
     }
     if (p.invuln > 0) p.invuln -= dt;
-    if (s.regen > 0) p.hp = Math.min(s.maxHp, p.hp + s.regen * dt);
+    let regen = s.regen;
+    const tavern = this.stage.tavern;
+    if (tavern && p.hp < s.maxHp) {
+      const dx = p.x - tavern.x;
+      const dy = p.y - tavern.y;
+      if (dx * dx + dy * dy <= tavern.radius * tavern.radius) regen += tavern.healPerSec;
+    }
+    if (regen > 0) p.hp = Math.min(s.maxHp, p.hp + regen * dt);
   }
 
   private spawn(dt: number): void {
