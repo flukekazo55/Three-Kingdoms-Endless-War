@@ -46,11 +46,11 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'white-lion-spear': {
     id: 'white-lion-spear',
-    offered: false, // no GIF effect yet: offer once its art lands
     name: 'White Lion Spear',
     description: 'Long-reaching spinning spear sweep.',
     kind: 'arc',
     sprite: 'weapon-white-lion-spear',
+    evolvedFx: 'ring',
     base: spin({ damage: 12, cooldown: 0.95, area: 115, knockback: 200 }),
     levels: [{ damage: 5 }, { area: 15 }, { cooldown: -0.12 }, { damage: 6 }, { area: 15 }, { damage: 8 }, { cooldown: -0.12 }],
   },
