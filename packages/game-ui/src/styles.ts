@@ -106,7 +106,14 @@ const CSS = `
 
 /* ---------- title screen */
 .tks-title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6vh 16px max(3vh, 16px);
-  pointer-events: auto; text-align: center; }
+  pointer-events: auto; text-align: center; isolation: isolate; }
+.tks-title.covered { justify-content: flex-end; }
+.tks-cover { position: absolute; inset: 0; margin: 0; z-index: -1; background: #22150e; }
+.tks-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.tks-cover img.fill { filter: blur(18px) brightness(.55); transform: scale(1.1); }
+@media (orientation: portrait) { .tks-cover img:not(.fill) { object-fit: contain; } } /* keep the logo and all heroes in frame */
+.tks-loadbar { margin-top: auto; width: min(60vw, 360px); height: 10px; border-radius: 6px; background: #0008; border: 2px solid var(--gold-dk); overflow: hidden; }
+.tks-loadbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold-dk), var(--gold)); transition: width .15s; }
 .tks-title button { font-size: 20px; padding: 12px 34px; animation: tks-beckon 1.4s ease-in-out infinite alternate; }
 
 @media (max-width: 600px), (max-height: 520px) {

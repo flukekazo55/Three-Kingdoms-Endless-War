@@ -22,8 +22,8 @@ const characters = {
   '004_zhang_fei': 'char-zhang-fei',
   '003_lui_bei': 'char-liu-bei',
   '005_zhuge_liang': 'char-zhuge-liang',
-  '006_ma_chao': 'char-ma-chao',
-  '007_huang_zhong': 'char-huang-zhong',
+  '006_huang_zhong': 'char-huang-zhong',
+  '007_ma_chao': 'char-ma-chao',
   // Enemies are smaller than generals; `hold` composites a weapon into the right fist.
   // For an enemy, idle.gif is its walk loop (enemies never stand still) and attack.gif plays on contact.
   '000_monster_soldier': { key: 'enemy-yt-soldier', height: 72 },

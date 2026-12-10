@@ -83,6 +83,7 @@ export const TEXTURE_KEYS = [
   'fx-whirl',
   'fx-spear',
   'fx-bolt',
+  'fx-arrow',
   'fx-wind',
   'fx-poof',
   'fx-px',
@@ -91,9 +92,12 @@ export const TEXTURE_KEYS = [
   'shadow',
 ];
 
+/** Shown as DOM <img> (title, loading screen), never drawn by Phaser. */
+const DOM_ONLY = new Set(['logo', 'cover']);
+
 /** Queue real art for loading; call from a scene's preload(). */
 export function loadArt(scene: Phaser.Scene): void {
-  for (const [key, url] of Object.entries(ART)) if (key !== 'logo') scene.load.image(key, url); // the logo is a DOM <img>, not a texture
+  for (const [key, url] of Object.entries(ART)) if (!DOM_ONLY.has(key)) scene.load.image(key, url);
 }
 
 /**
@@ -161,6 +165,11 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
   bake('fx-bolt', 24, 6, () => {
     g.fillStyle(0x7a4a2a, 1).fillRect(0, 2, 18, 2);
     g.fillStyle(0xc9ced6, 1).fillTriangle(16, 0, 24, 3, 16, 6);
+  });
+
+  bake('fx-arrow', 32, 6, () => {
+    g.fillStyle(0x7a4a2a, 1).fillRect(0, 2, 26, 2);
+    g.fillStyle(0xe8c070, 1).fillTriangle(24, 0, 32, 3, 24, 6);
   });
 
   bake('fx-wind', 48, 48, () => {

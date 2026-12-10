@@ -43,7 +43,7 @@ as they are, at the GIF's own timing: no added bob, lean or cross-fade. The spri
 `effect.gif` in the same folder is the swing effect. It is cropped square around the GIF's centre so it stays
 centred on the general, and stored as `fx/<key>-effect@<frames>x<ms>.png`. It replaces the procedural light
 ring for his own weapon, scaled so the frame spans the weapon's reach (2 × area radius), and plays once per swing.
-For a projectile weapon (Zhao Yun's spear, Zhuge Liang's fan), draw `effect.gif` pointing right: it replaces the
+For a projectile weapon (Zhao Yun's spear, Zhuge Liang's fan, Huang Zhong's bow), draw `effect.gif` pointing right: it replaces the
 projectile sprite and flies with it, rotated to its heading, its frames spread over the whole flight. The owner's
 own shots also play `attack.gif`. If an effect reads too big or too small, set `effectScale` on the weapon in `game-content/src/weapons.ts` (visual only; the hit area is unchanged). Frames are 192 px (96 at 1x) so the strip stays under 4096 px wide: wider textures break on weak GPUs.
 

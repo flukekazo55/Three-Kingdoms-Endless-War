@@ -216,6 +216,6 @@ The game's identity image, built from our own character designs.
 - **Still placeholders** (drawn in code at boot): Zealot, Armored Rebel, Zhang Jiao, effects, gems, the ground
   and the village props.
   Next priorities: Zhang Jiao, then the Zealot and Armored Rebel in the soldier's style, then the ground tile and props.
-- **Key visual:** the title screen (`menu-scene.ts`) builds it live from the real hero art and the placeholder props.
-  A painted cover image can replace it later.
-- Huang Zhong's Heavenly Falcon Bow is not made yet.
+- **Key visual:** the painted cover (`assets/ui/cover.jpg`) is the loading and title screen. The live scene in
+  `menu-scene.ts` (real hero art and placeholder props) remains behind character select and as the fallback.
+- Huang Zhong's bow is part of his GIFs (`006_huang_zhong/`); there is no separate weapon sprite.

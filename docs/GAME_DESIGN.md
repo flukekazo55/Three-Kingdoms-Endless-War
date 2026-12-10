@@ -3,7 +3,7 @@
 ## Pitch
 
 Vampire Survivors-style horde survival in a bright, chibi, Chinese-fantasy Three Kingdoms world.
-You only move; weapons fire on their own. Each run lasts 15 minutes and ends with a boss.
+You only move; weapons fire on their own. The first stage spawns its boss at 10 minutes. The run ends when you defeat the boss or die.
 Runs unlock new generals.
 
 ## Core loop
@@ -16,7 +16,7 @@ Unlock content ← Rewards ← Defeat boss ← Level up → Choose 1 of 3 upgrad
 
 | Step             | Phase 1 status | Notes                                                                                              |
 | ---------------- | -------------- | -------------------------------------------------------------------------------------------------- |
-| Character select | ✅             | 5 selectable generals; 2 are hidden pending animation sets                                         |
+| Character select | ✅             | 6 selectable generals; 1 is hidden pending its animation set                                       |
 | Movement, camera | ✅             | WASD/arrows, floating joystick; camera follows with smoothing                                      |
 | Waves            | ✅             | Wave windows are fractions of stage duration; HP ramps per minute                                  |
 | Auto attack      | ✅             | `arc` (melee sweep) and `projectile` (piercing) weapon kinds                                       |
@@ -32,7 +32,7 @@ Unlock content ← Rewards ← Defeat boss ← Level up → Choose 1 of 3 upgrad
 
 ## Generals
 
-Only **Guan Yu**, **Zhao Yun**, **Liu Bei**, **Zhang Fei** and **Zhuge Liang** are offered right now: they have the hand-animated GIF art (idle, attack, effect). The other two stay fully defined and tested, but hidden (`READY` in `game-content/src/characters.ts`) until their art is redone. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
+Only **Guan Yu**, **Zhao Yun**, **Liu Bei**, **Zhang Fei**, **Zhuge Liang** and **Huang Zhong** are offered right now: they have the hand-animated GIF art (idle, attack, effect). Ma Chao stays fully defined and tested, but hidden (`READY` in `game-content/src/characters.ts`) until his art is redone. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
 
 | General     | Role       | Weapon                       | Attack                                                        |
 | ----------- | ---------- | ---------------------------- | ------------------------------------------------------------- |
@@ -50,7 +50,7 @@ speed instead of extra swings. Ranged weapons aim at the nearest enemy in any di
 ## Upgrades
 
 - **Weapons** (max 4 owned): only weapons not marked `offered: false` can be picked up. For now that is
-  the signature weapons of Guan Yu, Zhao Yun, Liu Bei, Zhang Fei and Zhuge Liang; the rest return once their GIF effects exist. A weapon
+  the signature weapons of Guan Yu, Zhao Yun, Liu Bei, Zhang Fei, Zhuge Liang and Huang Zhong; the rest return once their GIF effects exist. A weapon
   shows its owner's `effect.gif` whoever wields it, so Zhao Yun's spear picked up by Guan Yu still shows the spear thrust.
 - **Passives** (max level 5): War Drum (might), Swift Horse (speed), Iron Armor, Jade Seal (max HP),
   Art of War (cooldown), Battle Banner (area), Ginseng (regen), Lodestone (pickup range).
@@ -58,7 +58,7 @@ speed instead of extra swings. Ranged weapons aim at the nearest enemy in any di
 
 ## Stage 1: Yellow Turban Rebellion
 
-- 15 minutes (`?duration=` overrides it for testing). Grassland and village.
+- Zhang Jiao spawns at 10 minutes (`?duration=` overrides this for testing). Wave starts scale with the timer. Grassland and village.
 - Enemies: Yellow Turban Soldier (basic), Zealot (fast, fragile), Armored Rebel (tanky elite,
   resists knockback). Boss: Zhang Jiao, Lord of Heaven (4000 HP). Two skills, data in `EnemyDef.skills`: a **slam** shockwave
   around him (35 damage, 150 px, every 3 s) and a **talisman volley**, a fan of 7 bolts aimed at you from up to
@@ -78,7 +78,6 @@ weapon base stats and per-level deltas, passive amounts, and max weapons.
 ## Open questions
 
 - Business model (premium, ads, or cosmetics) affects meta progression depth. Decide before Phase 2.
-- Run length on mobile: 15 minutes may be long. Consider a 10-minute "skirmish" mode.
 
 ## Weapon evolutions and combat abilities
 
@@ -96,4 +95,4 @@ weapon base stats and per-level deltas, passive amounts, and max weapons.
 | Ma Chao     | More weapon damage while moving          | White Lion Stampede sweeps forward and grants immunity    | Swift Horse       |
 | Huang Zhong | More weapon damage while still           | Heavenly Falcon Volley hits a long forward fan            | War Drum          |
 
-Ma Chao and Huang Zhong are defined in content and remain hidden in character selection while their animation sets are pending.
+Ma Chao is defined in content and remains hidden in character selection while his animation set is pending.

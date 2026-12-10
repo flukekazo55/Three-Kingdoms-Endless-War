@@ -168,19 +168,38 @@ export class GameUI {
     this.keyHandler = undefined;
   }
 
-  /** Login-style title over the key visual. */
-  /** `logo`: URL of the game logo image; without it a text wordmark is shown. */
-  showTitle(onBegin: () => void, logo?: string): void {
+  /** Cover art with a progress bar while assets load; returns the progress setter (0..1). */
+  showLoading(cover?: string): (progress: number) => void {
+    this.closeOverlay();
+    const fill = h('i');
+    const el = h('div', { className: 'tks-title' }, ...this.coverArt(cover), h('div', { className: 'tks-loadbar' }, fill));
+    el.dataset.overlay = '1';
+    el.dataset.testid = 'loading';
+    this.layer.appendChild(el);
+    return (p) => {
+      fill.style.width = `${Math.round(p * 100)}%`;
+    };
+  }
+
+  /**
+   * Login-style title over the key visual. `cover`: full-screen art that already carries the logo;
+   * otherwise `logo` (image URL), otherwise a text wordmark.
+   */
+  showTitle(onBegin: () => void, logo?: string, cover?: string): void {
     this.hideHud();
     const begin = h('button', { className: 'jade', textContent: 'Tap to Begin', onclick: onBegin });
     begin.dataset.testid = 'begin';
     this.closeOverlay();
     const el = h(
       'div',
-      { className: 'tks-title' },
-      logo
-        ? h('h1', { className: 'tks-logo' }, h('img', { src: logo, alt: 'Three Kingdoms: Endless War' }))
-        : h('h1', { className: 'tks-wordmark' }, 'Three Kingdoms', h('small', { textContent: 'ENDLESS WAR' })),
+      { className: 'tks-title' + (cover ? ' covered' : '') },
+      ...(cover
+        ? this.coverArt(cover)
+        : [
+            logo
+              ? h('h1', { className: 'tks-logo' }, h('img', { src: logo, alt: 'Three Kingdoms: Endless War' }))
+              : h('h1', { className: 'tks-wordmark' }, 'Three Kingdoms', h('small', { textContent: 'ENDLESS WAR' })),
+          ]),
       begin,
     );
     el.dataset.overlay = '1';
@@ -193,6 +212,19 @@ export class GameUI {
     };
     window.addEventListener('keydown', this.keyHandler);
     begin.focus();
+  }
+
+  private coverArt(cover?: string): HTMLElement[] {
+    return cover
+      ? [
+          h(
+            'h1',
+            { className: 'tks-cover' },
+            h('img', { className: 'fill', src: cover, alt: '' }),
+            h('img', { src: cover, alt: 'Three Kingdoms: Endless War' }),
+          ),
+        ]
+      : [];
   }
 
   showMenu(model: MenuModel, onStart: (characterId: string) => void): void {

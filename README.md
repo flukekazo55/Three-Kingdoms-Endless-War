@@ -39,7 +39,7 @@ First e2e run: `pnpm exec playwright install chromium`.
 | Flag           | Effect                                           |
 | -------------- | ------------------------------------------------ |
 | `?debug`       | Performance overlay + `window.__TKS__` test hook |
-| `?duration=60` | Stage lasts 60 s instead of 15 min (waves scale) |
+| `?duration=60` | Stage lasts 60 s instead of 10 min (waves scale) |
 | `?stress=500`  | Keep 500 enemies alive (performance stress test) |
 | `?seed=1`      | Deterministic run                                |
 | `?quality=low` | Low graphics quality (default on mobile)         |

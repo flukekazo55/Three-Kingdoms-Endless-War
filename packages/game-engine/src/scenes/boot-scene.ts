@@ -1,5 +1,5 @@
 import { normalizeSave } from '@tks/game-core';
-import { TEXTURE_KEYS, generatePlaceholderTextures, loadArt } from '@tks/game-assets';
+import { ART, TEXTURE_KEYS, generatePlaceholderTextures, loadArt } from '@tks/game-assets';
 import * as Phaser from 'phaser';
 import { SAVE_KEY, type GameServices } from '../services';
 
@@ -10,6 +10,8 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
+    const progress = this.s.ui.showLoading(ART['cover']);
+    this.load.on('progress', progress);
     loadArt(this);
     this.load.on('loaderror', (file: { key: string }) => console.error(`[assets] failed to load ${file.key}`));
   }

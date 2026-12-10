@@ -3,11 +3,11 @@
  * Processed art (`pnpm art`), keyed by file name: `assets/characters/char-guan-yu.png` → `char-guan-yu`.
  * Dropping a new PNG into assets/ makes it available under that key; it replaces any placeholder.
  */
-const files = import.meta.glob<string>('../assets/**/*.png', { eager: true, import: 'default', query: '?url' });
+const files = import.meta.glob<string>('../assets/**/*.{png,jpg}', { eager: true, import: 'default', query: '?url' });
 
 /** `assets/fx/gem@9x120.png` is a horizontal strip of 9 frames, 120 ms each, under the key `gem`. */
 const parse = (path: string) => {
-  const [key = '', anim = ''] = path.slice(path.lastIndexOf('/') + 1, -'.png'.length).split('@');
+  const [key = '', anim = ''] = path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.')).split('@');
   const [frames = 1, ms = 100] = anim.split('x').map(Number);
   return { key, frames, ms };
 };

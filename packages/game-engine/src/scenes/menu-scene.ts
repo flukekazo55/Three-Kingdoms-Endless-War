@@ -44,7 +44,7 @@ export class MenuScene extends Phaser.Scene {
     this.scale.on('resize', onResize);
     this.events.once('shutdown', () => this.scale.off('resize', onResize));
 
-    if (data.title) this.s.ui.showTitle(() => this.showSelect(), ART['logo']);
+    if (data.title) this.s.ui.showTitle(() => this.showSelect(), ART['logo'], ART['cover']);
     else this.showSelect();
   }
 

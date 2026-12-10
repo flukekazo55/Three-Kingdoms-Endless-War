@@ -66,11 +66,11 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'falcon-bow': {
     id: 'falcon-bow',
-    offered: false, // no GIF effect yet: offer once its art lands
     name: 'Heavenly Falcon Bow',
     description: 'Powerful arrows at the nearest enemy, piercing through ranks.',
     kind: 'projectile',
-    sprite: 'fx-bolt', // shortcut: placeholder arrow until the bow/arrow art exists
+    sprite: 'fx-arrow', // own key: weapon effects are looked up by sprite, and the crossbow uses fx-bolt
+    effectScale: 0.18, // the arrow GIF stretched over its ~900 px flight was a spear-sized streak
     base: { ...zero, damage: 18, cooldown: 1, area: 9, speed: 750, pierce: 2, knockback: 90, lifetime: 1.2 },
     levels: [{ damage: 6 }, { count: 1 }, { pierce: 1 }, { cooldown: -0.15 }, { damage: 8 }, { count: 1 }, { pierce: 2 }],
   },
