@@ -157,6 +157,20 @@ export interface WaveDef {
   rate: number;
 }
 
+/**
+ * Healing inns placed on the map. Inside an intact inn's circle the player heals and there is a truce (no damage
+ * either way). Enemies on the circle attack the inn itself; at 0 HP it breaks and rebuilds after `rebuildSec`.
+ */
+export interface TavernsDef {
+  spots: { x: number; y: number }[];
+  radius: number;
+  healPerSec: number;
+  maxHp: number;
+  /** Enemies hit an inn this many times harder than they hit the player. */
+  damageTakenMultiplier: number;
+  rebuildSec: number;
+}
+
 export interface StageDef {
   id: string;
   name: string;
@@ -164,7 +178,7 @@ export interface StageDef {
   durationSec: number;
   waves: WaveDef[];
   bossId: string;
-  tavern?: { x: number; y: number; radius: number; healPerSec: number };
+  taverns?: TavernsDef;
   /** Stage-wide enemy HP multiplier growth per minute (difficulty ramp). */
   hpGrowthPerMin: number;
 }

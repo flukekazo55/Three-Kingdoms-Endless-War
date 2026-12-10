@@ -59,7 +59,8 @@ speed instead of extra swings. Ranged weapons aim at the nearest enemy in any di
 ## Stage 1: Yellow Turban Rebellion
 
 - Zhang Jiao spawns at 10 minutes (`?duration=` overrides this for testing). Wave starts scale with the timer. Grassland and village.
-- Walk into the glowing jade circle in front of the inn (a two-storey building with a gold gourd on its roof) north of spawn to restore 20 HP per second, on top of passive regeneration. Green sparks rise from the hero while healing. Healing stops when you leave. Enemies can still attack inside, and the stage timer continues.
+- Five inns (two-storey buildings with a gold gourd on the roof) stand across the field: one just north of spawn, the others far out in each direction. Scenery never grows over them. Walk into the glowing jade circle in front of one to restore 20 HP per second, on top of passive regeneration. Green sparks rise from the hero while healing. Healing stops when you leave. The circle is a truce: nothing can hurt the hero inside (enemy hits, slams and bolts), and the hero can't attack either (weapons, ultimate and the auto item are held; weapon cooldowns keep running, so they fire on the way out). Enemies crowd the edge waiting, and the stage timer continues.
+- Enemies batter the inn while they crowd it: each inn has 800 HP (bar above the roof) and takes 3× the contact damage of every enemy within its circle. Holding one against a dense crowd lasts roughly 20 seconds. A broken inn collapses in dust, darkens and offers no truce and no healing until it rebuilds itself 30 seconds later at full HP.
 - Enemies: Yellow Turban Soldier (basic), Zealot (fast, fragile), Armored Rebel (tanky elite,
   resists knockback). Boss: Zhang Jiao, Lord of Heaven (4000 HP). Two skills, data in `EnemyDef.skills`: a **slam** shockwave
   around him (35 damage, 150 px, every 3 s) and a **talisman volley**, a fan of 7 bolts aimed at you from up to
@@ -83,7 +84,7 @@ weapon base stats and per-level deltas, passive amounts, and max weapons.
 ## Weapon evolutions and combat abilities
 
 - An owned weapon evolves as soon as it reaches level 8 and its matching passive is owned at any level. Either upgrade order works. The evolved weapon replaces the original in its slot and keeps its remaining attack cooldown. Upgrade cards and weapon tooltips show the recipe.
-- Every general has a signature passive and an ultimate that starts ready. Press Space or tap the ability button. Forward ultimates aim in the last movement direction. Timers advance only during active combat.
+- Every general has a signature passive and an ultimate that starts ready. Press Space or tap the ability button. Forward ultimates aim in the last movement direction. Timers advance only during active combat. The ultimate's ultimate.gif is drawn exactly the size of what it hits (its edge is the hit edge), and the hero is always drawn on top of every effect so he stays visible.
 - The Smoke Bomb automatically pushes enemies back and grants two seconds of contact-damage immunity when at least eight enemies are within 145 px. It recharges in 45 seconds and its status appears in the HUD.
 
 | General     | Signature                                | Ultimate                                                  | Evolution passive |

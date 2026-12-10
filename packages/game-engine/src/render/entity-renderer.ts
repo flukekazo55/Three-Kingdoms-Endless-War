@@ -3,6 +3,8 @@ import type { Simulation } from '@tks/game-core';
 import * as Phaser from 'phaser';
 import type { Quality } from '../settings';
 
+/** The player draws above every effect (depth y + 1e5) so his own swings never hide him. Numbers stay on top at 1e7. */
+const PLAYER_DEPTH = 2e5;
 const CULL_MARGIN = 96;
 /** A slot whose sprite jumps further than this in one frame was reused by a new enemy. */
 const RESPAWN_JUMP = 48;
@@ -362,9 +364,9 @@ export class EntityRenderer {
   slash(weaponId: string, texture: string, x: number, y: number, angle: number, radius: number, arcDeg: number): void {
     this.punch = 1;
     if (weaponId === 'ultimate' && this.ultimate) {
-      // Big on purpose: the ring overshoots the hit area a little so the ultimate reads as the screen-filling move.
+      // The drawing fills its frame, so a frame of 2 × radius puts its edge on the hit edge.
       // Rotated to the facing: a ring looks the same, a directional slash points where he looks.
-      this.playEffect(this.ultimateKey, this.ultimate, x, y - 30, radius * 2 * 1.25, angle);
+      this.playEffect(this.ultimateKey, this.ultimate, x, y - 30, radius * 2, angle);
       this.startAttack(this.evolvedIds.has(this.ownEvolvedId()));
       return;
     }
@@ -434,7 +436,7 @@ export class EntityRenderer {
       .setFlipX(this.flip)
       .setTint(tint)
       .setScale(this.playerScale)
-      .setDepth(p.y);
+      .setDepth(PLAYER_DEPTH + p.y);
   }
 
   /** Single still image: procedural hop and waddle, breathing, spin to turn, lunge on each swing. */
@@ -463,7 +465,7 @@ export class EntityRenderer {
     sy *= 1 - this.punch * 0.08;
     this.player
       .setPosition(p.x, p.y - lift)
-      .setDepth(p.y)
+      .setDepth(PLAYER_DEPTH + p.y)
       .setRotation(tilt)
       .setTint(tint)
       .setScale(this.playerScale * sx * (Math.abs(this.turn) < 0.2 ? 0.2 * Math.sign(this.turn || 1) : this.turn), this.playerScale * sy);

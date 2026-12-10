@@ -3,6 +3,7 @@ import type * as Phaser from 'phaser';
 import { CHUNK, planChunk } from './decor-plan';
 
 const DECAL_DEPTH = -1e8; // above the ground tile (-1e9), below every unit (depth = y)
+const CLEAR_R = 220;
 const KEY_OFFSET = 1 << 20;
 const chunkKey = (cx: number, cy: number) => (cx + KEY_OFFSET) * KEY_OFFSET * 2 + (cy + KEY_OFFSET);
 
@@ -23,7 +24,14 @@ export class DecorLayer {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly seed: number,
+    /** Spots kept free of scenery (inns), so random props never cover them. */
+    private readonly clear: readonly { x: number; y: number }[] = [],
   ) {}
+
+  private blocked(x: number, y: number): boolean {
+    for (const c of this.clear) if ((x - c.x) ** 2 + (y - c.y) ** 2 < CLEAR_R * CLEAR_R) return true;
+    return false;
+  }
 
   update(view: Phaser.Geom.Rectangle, px: number, py: number): void {
     const x0 = Math.floor((view.x - CHUNK / 2) / CHUNK);
@@ -68,6 +76,7 @@ export class DecorLayer {
         if (this.chunks.has(key)) continue;
         const imgs: Phaser.GameObjects.Image[] = [];
         for (const d of planChunk(cx, cy, this.seed)) {
+          if (this.blocked(d.x, d.y)) continue;
           const img = this.free.pop() ?? this.scene.add.image(0, 0, d.key);
           const h = this.scene.textures.getFrame(d.key).height;
           img

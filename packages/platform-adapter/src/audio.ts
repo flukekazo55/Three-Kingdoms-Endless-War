@@ -24,6 +24,9 @@ const TONES: Record<SfxId, [freq: number, dur: number]> = {
   defeat: [98, 0.6],
 };
 
+/** Element volume at the slider's 100 %: music sits under the effects instead of over them. */
+const MUSIC_LEVEL = 0.25;
+
 export class WebAudioManager implements AudioManager {
   muted = false;
   private ctx?: AudioContext;
@@ -44,7 +47,7 @@ export class WebAudioManager implements AudioManager {
     // A streamed <audio> element: a multi-minute track would be tens of MB decoded into an AudioBuffer.
     this.track = new Audio(url);
     this.track.loop = true;
-    this.track.volume = 0.45 * this.musicVolume;
+    this.track.volume = MUSIC_LEVEL * this.musicVolume;
     this.setMusicPaused(false);
   }
 
@@ -55,7 +58,7 @@ export class WebAudioManager implements AudioManager {
 
   setMusicVolume(volume: number): void {
     this.musicVolume = volume;
-    if (this.track) this.track.volume = 0.45 * volume;
+    if (this.track) this.track.volume = MUSIC_LEVEL * volume;
   }
 
   setSfxVolume(volume: number): void {

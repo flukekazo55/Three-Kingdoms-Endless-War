@@ -96,6 +96,9 @@ export interface SimEvents {
   enemySkill: { slot: number; sprite: string; skill: 'slam' | 'volley'; x: number; y: number; radius: number };
   levelUp: { level: number; choices: UpgradeChoice[] };
   bossSpawned: { enemyId: string };
+  /** `index` into `Simulation.taverns`; the payload object is reused. */
+  tavernBroken: { index: number };
+  tavernRebuilt: { index: number };
   runEnded: RunResult;
 }
 
@@ -156,6 +159,11 @@ export class Simulation {
   xpNext: number;
   pendingChoices: UpgradeChoice[] = [];
   bossSpawned = false;
+  /** Inside an intact inn's circle: a truce, nothing hits the player and the player attacks nothing. */
+  inSafeZone = false;
+  /** Live state of each inn in `stage.taverns.spots` order. `rebuild` > 0: broken, seconds until it stands again. */
+  readonly taverns: { x: number; y: number; hp: number; rebuild: number }[];
+  private readonly tavernEvent = { index: 0 };
   ultimateCooldown = 0;
   itemCooldown = 0;
   spawnRadius = DEFAULT_SPAWN_RADIUS;
@@ -236,6 +244,9 @@ export class Simulation {
     this.gems = new Pool(opts.maxGems ?? 400, (slot) => ({ slot, alive: false, x: 0, y: 0, value: 0, magnet: false }));
     this.hash = new SpatialHash(64, maxEnemies);
 
+    const inns = this.stage.taverns;
+    this.taverns = inns ? inns.spots.map((p) => ({ x: p.x, y: p.y, hp: inns.maxHp, rebuild: 0 })) : [];
+
     const stats = { ...character.stats };
     this.player = { x: 0, y: 0, facingX: 1, facingY: 0, moving: false, hp: stats.maxHp, radius: 14, invuln: 0, stats };
     this.addWeapon(character.startingWeapon);
@@ -252,6 +263,7 @@ export class Simulation {
     this.hash.build(this.enemies.list.length, this.enemyX, this.enemyY);
     this.updateAbilities(dt, input.ultimate === true);
     this.updateEnemies(dt);
+    this.updateTaverns(dt);
     this.updateWeapons(dt);
     this.updateProjectiles(dt);
     this.updateBolts(dt);
@@ -329,11 +341,13 @@ export class Simulation {
     }
     if (p.invuln > 0) p.invuln -= dt;
     let regen = s.regen;
-    const tavern = this.stage.tavern;
-    if (tavern && p.hp < s.maxHp) {
-      const dx = p.x - tavern.x;
-      const dy = p.y - tavern.y;
-      if (dx * dx + dy * dy <= tavern.radius * tavern.radius) regen += tavern.healPerSec;
+    this.inSafeZone = false;
+    const inns = this.stage.taverns;
+    if (inns) {
+      for (const t of this.taverns) {
+        if (t.rebuild <= 0 && (p.x - t.x) ** 2 + (p.y - t.y) ** 2 <= inns.radius ** 2) this.inSafeZone = true;
+      }
+      if (this.inSafeZone) regen += inns.healPerSec;
     }
     if (regen > 0) p.hp = Math.min(s.maxHp, p.hp + regen * dt);
   }
@@ -475,10 +489,42 @@ export class Simulation {
     this.events.emit('enemySkill', ev);
   }
 
-  /** Any damage to the player: armour (and a low-health armour signature) applies; invulnerability frames block it. */
+  /** Any damage to the player: armour (and a low-health armour signature) applies; invulnerability frames and the tavern block it. */
+  /** Enemies on an inn's circle batter the inn; a broken inn counts down and stands again at full HP. */
+  private updateTaverns(dt: number): void {
+    const inns = this.stage.taverns;
+    if (!inns) return;
+    const reach = inns.radius + 20;
+    for (let i = 0; i < this.taverns.length; i++) {
+      const t = this.taverns[i]!;
+      if (t.rebuild > 0) {
+        t.rebuild -= dt;
+        if (t.rebuild <= 0) {
+          t.hp = inns.maxHp;
+          this.tavernEvent.index = i;
+          this.events.emit('tavernRebuilt', this.tavernEvent);
+        }
+        continue;
+      }
+      let dps = 0;
+      for (const k of this.hash.query(t.x, t.y, reach, this.near)) {
+        const e = this.enemies.list[k]!;
+        if (e.alive && (e.x - t.x) ** 2 + (e.y - t.y) ** 2 <= reach * reach) dps += e.def.damage;
+      }
+      if (dps === 0) continue;
+      t.hp -= dps * inns.damageTakenMultiplier * dt;
+      if (t.hp <= 0) {
+        t.hp = 0;
+        t.rebuild = inns.rebuildSec;
+        this.tavernEvent.index = i;
+        this.events.emit('tavernBroken', this.tavernEvent);
+      }
+    }
+  }
+
   private hurtPlayer(base: number): void {
     const p = this.player;
-    if (p.invuln > 0) return;
+    if (p.invuln > 0 || this.inSafeZone) return;
     const signature = this.character.signature;
     const bonus = signature?.kind === 'lowHealthArmor' && p.hp <= p.stats.maxHp / 2 ? signature.armor : 0;
     const damage = computeDamage(base, 1, p.stats.armor + bonus);
@@ -509,14 +555,14 @@ export class Simulation {
     this.ultimateCooldown = Math.max(0, this.ultimateCooldown - dt);
     const p = this.player;
     const item = this.content.emergencyItem;
-    if (item && this.itemCooldown === 0 && this.countNearby(item.radius, item.nearbyEnemies) >= item.nearbyEnemies) {
+    if (item && !this.inSafeZone && this.itemCooldown === 0 && this.countNearby(item.radius, item.nearbyEnemies) >= item.nearbyEnemies) {
       this.itemCooldown = item.cooldown;
       p.invuln = Math.max(p.invuln, item.guard);
       this.sweep('emergency-item', 'fx-slash', item.radius, 360, 0, item.knockback, Math.atan2(p.facingY, p.facingX));
     }
 
     const ult = this.character.ultimate;
-    if (!ult || !useUltimate || this.ultimateCooldown > 0) return;
+    if (!ult || !useUltimate || this.ultimateCooldown > 0 || this.inSafeZone) return;
     this.ultimateCooldown = ult.cooldown;
     if (ult.heal) p.hp = Math.min(p.stats.maxHp, p.hp + ult.heal);
     if (ult.guard) p.invuln = Math.max(p.invuln, ult.guard);
@@ -548,7 +594,7 @@ export class Simulation {
     for (const w of this.weapons.values()) {
       const signature = this.character.signature;
       w.timer -= signature?.kind === 'movingCooldown' && p.moving ? dt / signature.multiplier : dt;
-      if (w.timer > 0) continue;
+      if (w.timer > 0 || this.inSafeZone) continue; // in the tavern the cooldown still runs, so it fires on the way out
       const fired = w.def.kind === 'arc' ? this.fireArc(w) : this.fireProjectiles(w);
       // No target: retry next tick instead of wasting the cooldown.
       w.timer = fired ? Math.max(0.1, w.stats.cooldown * p.stats.cooldown) : 0;

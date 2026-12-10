@@ -27,7 +27,8 @@ describe('gameplay loop (headless)', () => {
 
   it('heals only while inside the tavern during active combat and caps health', () => {
     const sim = newSim();
-    const tavern = sim.stage.tavern!;
+    const tavern = sim.taverns[0]!;
+    const { radius, healPerSec } = sim.stage.taverns!;
     const maxHp = sim.player.stats.maxHp;
     sim.player.hp = maxHp - 10;
     sim.step(DT, idle);
@@ -40,14 +41,82 @@ describe('gameplay loop (headless)', () => {
     expect(sim.player.hp).toBe(maxHp - 10);
     sim.resume();
     sim.step(DT, idle);
-    expect(sim.player.hp).toBeCloseTo(maxHp - 10 + tavern.healPerSec * DT);
+    expect(sim.player.hp).toBeCloseTo(maxHp - 10 + healPerSec * DT);
     run(sim, 0.5);
     expect(sim.player.hp).toBe(maxHp);
 
-    sim.player.y = tavern.y + tavern.radius + 1;
+    sim.player.y = tavern.y + radius + 1;
     sim.player.hp = maxHp - 10;
     sim.step(DT, idle);
     expect(sim.player.hp).toBe(maxHp - 10);
+  });
+
+  it('is a truce inside the tavern: no damage taken, no attacks made', () => {
+    const sim = newSim();
+    const tavern = sim.taverns[0]!;
+    tavern.hp = 1e9; // this test is about the truce, not about the inn breaking
+    let fired = 0;
+    let hurt = 0;
+    sim.events.on('weaponFired', () => fired++);
+    sim.events.on('playerHurt', () => hurt++);
+    sim.player.x = tavern.x;
+    sim.player.y = tavern.y;
+    run(sim, 20); // enemies arrive and crowd the circle
+    expect(sim.inSafeZone).toBe(true);
+    expect(hurt).toBe(0);
+    expect(fired).toBe(0);
+    expect(sim.player.hp).toBe(sim.player.stats.maxHp);
+    sim.step(DT, { x: 0, y: 0, ultimate: true });
+    expect(sim.ultimateCooldown).toBe(0); // the ultimate is held too
+
+    sim.player.y = tavern.y + sim.stage.taverns!.radius + 40; // step out into the crowd
+    run(sim, 3);
+    expect(sim.inSafeZone).toBe(false);
+    expect(fired).toBeGreaterThan(0);
+    const e = sim.enemies.list.find((en) => en.alive)!;
+    e.x = sim.player.x;
+    e.y = sim.player.y;
+    sim.player.invuln = 0;
+    sim.step(DT, idle);
+    expect(hurt).toBeGreaterThan(0); // and the player can be hit again
+  });
+
+  it('places a few inns, each with its own HP', () => {
+    const sim = newSim();
+    expect(sim.taverns.length).toBeGreaterThan(1);
+    expect(sim.taverns.length).toBeLessThanOrEqual(6); // several, but not a crowd of them
+    for (const t of sim.taverns) expect(t.hp).toBe(sim.stage.taverns!.maxHp);
+  });
+
+  it('enemies on the circle batter the inn; broken, it gives no shelter until rebuilt', () => {
+    const sim = newSim();
+    const inns = sim.stage.taverns!;
+    const t = sim.taverns[0]!;
+    const broken: number[] = [];
+    const rebuilt: number[] = [];
+    sim.events.on('tavernBroken', (e) => broken.push(e.index));
+    sim.events.on('tavernRebuilt', (e) => rebuilt.push(e.index, sim.taverns[e.index]!.hp));
+    sim.player.x = t.x;
+    sim.player.y = t.y;
+    for (let i = 0; i < 90 / DT && broken.length === 0; i++) sim.step(DT, idle);
+    expect(broken).toEqual([0]);
+    expect(t.hp).toBe(0);
+    expect(sim.taverns[1]!.hp).toBe(inns.maxHp); // the others are untouched
+
+    sim.step(DT, idle);
+    expect(sim.inSafeZone).toBe(false); // standing on the rubble: no truce, no healing
+    const hp = sim.player.hp;
+    sim.player.hp = Math.min(hp, sim.player.stats.maxHp - 20);
+    const before = sim.player.hp;
+    sim.step(DT, idle);
+    expect(sim.player.hp).toBeLessThanOrEqual(before + sim.player.stats.regen * DT + 1e-9);
+
+    sim.player.invuln = 1e9; // outlive the wait: a broken inn shelters nobody
+    for (let i = 0; i < (inns.rebuildSec + 1) / DT; i++) {
+      if (sim.status === 'levelup') sim.chooseUpgrade(0); // fighting resumed on the rubble, so levels come
+      sim.step(DT, idle);
+    }
+    expect(rebuilt).toEqual([0, inns.maxHp]); // stands again at full HP (the crowd may start on it again)
   });
 
   it('spawns enemies that close in on the player', () => {
