@@ -102,6 +102,10 @@ const CSS = `
 .tks-stats b { display: block; font-size: 20px; color: var(--gold); }
 .tks-stats small { font-size: 11px; opacity: .8; }
 .tks-panel > .tks-actions:last-child { position: sticky; bottom: calc(-1 * var(--pad)); margin: 12px calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 12px; background: linear-gradient(transparent, #22150e 35%); }
+.tks-volume { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 0; font-weight: 700; pointer-events: auto; }
+.tks-volume input { width: min(220px, 50vw); accent-color: var(--gold); cursor: pointer; }
+.tks-volume output { min-width: 3.2em; text-align: left; color: var(--gold); }
+.tks-volume span { white-space: nowrap; min-width: 6.5em; text-align: left; } /* lines the sliders up */
 .tks-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 
 /* ---------- title screen */

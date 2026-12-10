@@ -8,6 +8,10 @@ export interface SaveData {
   bestTimeSec: number;
   bossesDefeated: string[]; // stage ids
   unlockedCharacters: string[];
+  /** Player setting, 0..1 (1 = the mix's normal level). Optional field: older saves load with the default. */
+  musicVolume: number;
+  /** Sound-effect volume, same scale and default as `musicVolume`. */
+  sfxVolume: number;
 }
 
 export const SAVE_VERSION = 1;
@@ -20,7 +24,16 @@ export interface RunResult {
 }
 
 export function createSave(): SaveData {
-  return { version: SAVE_VERSION, totalKills: 0, runs: 0, bestTimeSec: 0, bossesDefeated: [], unlockedCharacters: [] };
+  return {
+    version: SAVE_VERSION,
+    totalKills: 0,
+    runs: 0,
+    bestTimeSec: 0,
+    bossesDefeated: [],
+    unlockedCharacters: [],
+    musicVolume: 1,
+    sfxVolume: 1,
+  };
 }
 
 /** Accepts unknown stored data (trust boundary) and returns a valid save. */
@@ -37,6 +50,8 @@ export function normalizeSave(raw: unknown): SaveData {
     bestTimeSec: num(r.bestTimeSec, 0),
     bossesDefeated: strs(r.bossesDefeated),
     unlockedCharacters: strs(r.unlockedCharacters),
+    musicVolume: Math.min(1, num(r.musicVolume, 1)),
+    sfxVolume: Math.min(1, num(r.sfxVolume, 1)),
   };
 }
 

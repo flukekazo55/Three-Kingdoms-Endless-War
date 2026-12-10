@@ -32,6 +32,8 @@ export class BootScene extends Phaser.Scene {
       })
       .then((raw) => {
         this.s.save = normalizeSave(raw);
+        this.s.audio.setMusicVolume(this.s.save.musicVolume);
+        this.s.audio.setSfxVolume(this.s.save.sfxVolume);
         this.scene.start('menu', { title: true });
       });
   }

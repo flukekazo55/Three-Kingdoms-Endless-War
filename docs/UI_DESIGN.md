@@ -85,6 +85,9 @@ a sticky action row at the bottom.
 - Two rows of slots, with weapons (6 slots) above passives (6 slots). Each slot is 48 px with level pips; tap
   a slot to show its description in the panel footer.
 - Run stats are shown alongside: level, kills, time.
+- Music and Effects volume sliders (0–100 %, steps of 5): they apply live while dragging (Effects plays a sample
+  blip so the level can be heard while paused) and are saved in the save data (`musicVolume`, `sfxVolume`) when
+  released, so they carry over to the next session.
 - Buttons: Resume (jade), Restart, Main Menu.
 
 ## Motion

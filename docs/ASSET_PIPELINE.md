@@ -90,6 +90,15 @@ Blender (original chibi model, rig, animations)
 **Formats:** PNG source. Consider WebP/AVIF or KTX2 compression in Phase 2 after measuring.
 **Audio:** OGG + M4A (iOS), short SFX < 50 KB, music streamed.
 
+**Music:** two original songs are written as data in `platform-adapter/src/music.ts` (`SONGS`) and synthesized
+live with Web Audio (`MusicPlayer`): `battle` (D gong pentatonic, 112 BPM) loops during a run and `boss` (A yu
+pentatonic, 144 BPM, heavier drums) takes over when the boss arrives. Melodies are strings, one char per eighth note
+(a digit indexes the song's scale, `-` holds, `.` rests), so a tune can be rewritten without touching code.
+Each song is a set of 4–8 bar sections (intro, themes, a calm part, a breakdown, a climax) played in an `order`
+string, so a loop lasts about two minutes (battle 2:26, boss 1:53) without repeating one phrase.
+Music pauses with the pause menu and stops when the run ends. To use recorded tracks instead, drop
+`battle.mp3` / `boss.mp3` into `packages/game-assets/assets/music/`: a file there replaces that song and is streamed.
+
 ## Rules
 
 - Only original or properly licensed assets. Record the source and licence in `packages/game-assets/CREDITS.md` when the first real asset lands.

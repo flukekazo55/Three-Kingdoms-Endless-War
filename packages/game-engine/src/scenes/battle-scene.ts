@@ -1,4 +1,4 @@
-import { ART, textureScale } from '@tks/game-assets';
+import { ART, MUSIC, textureScale } from '@tks/game-assets';
 import { applyRunResult, Simulation, type MoveInput } from '@tks/game-core';
 import { DEFAULT_STAGE_ID } from '@tks/game-content';
 import { watchLifecycle } from '@tks/platform-adapter';
@@ -89,7 +89,9 @@ export class BattleScene extends Phaser.Scene {
         choiceIcon(s.content),
       );
     });
+    sim.events.on('bossSpawned', () => s.audio.music('boss', MUSIC['boss']));
     sim.events.on('runEnded', (r) => {
+      s.audio.music(undefined);
       s.audio.play(r.victory ? 'victory' : 'defeat');
       const { save, newlyUnlocked } = applyRunResult(s.save, r, s.content);
       s.save = save;
@@ -114,11 +116,13 @@ export class BattleScene extends Phaser.Scene {
     s.ui.setLoadout(loadoutOf(sim));
     window.addEventListener('keydown', this.onKey);
     const stopLifecycle = watchLifecycle({ onPause: () => this.pauseRun() });
+    s.audio.music('battle', MUSIC['battle']);
 
     this.events.once('shutdown', () => {
       window.removeEventListener('keydown', this.onKey);
       this.scale.off('resize', this.onResize, this);
       stopLifecycle();
+      s.audio.music(undefined);
       sim.events.clear();
       s.ui.setDebug(null);
       s.currentSim = undefined;
@@ -195,10 +199,12 @@ export class BattleScene extends Phaser.Scene {
     if (this.sim.status !== 'running') return;
     this.move.ultimate = false;
     this.sim.pause();
+    this.s.audio.setMusicPaused(true);
     this.s.ui.showPause(
       {
         onResume: () => {
           this.s.ui.closeOverlay();
+          this.s.audio.setMusicPaused(false);
           this.sim.resume();
         },
         onRestart: () => this.restartRun(),
@@ -208,6 +214,31 @@ export class BattleScene extends Phaser.Scene {
         { label: 'Level', value: String(this.sim.level) },
         { label: 'Defeated', value: String(this.sim.kills) },
         { label: 'Time', value: `${Math.floor(this.sim.elapsed / 60)}:${String(Math.floor(this.sim.elapsed % 60)).padStart(2, '0')}` },
+      ],
+      [
+        {
+          id: 'music',
+          icon: '🎵',
+          label: 'Music',
+          volume: this.s.save.musicVolume,
+          onChange: (v) => {
+            this.s.save.musicVolume = v;
+            this.s.audio.setMusicVolume(v);
+          },
+          onCommit: () => persistSave(this.s),
+        },
+        {
+          id: 'sfx',
+          icon: '🔊',
+          label: 'Effects',
+          volume: this.s.save.sfxVolume,
+          onChange: (v) => {
+            this.s.save.sfxVolume = v;
+            this.s.audio.setSfxVolume(v);
+            this.s.audio.play('pickup'); // a sample blip so the new level can be heard while paused
+          },
+          onCommit: () => persistSave(this.s),
+        },
       ],
     );
   }

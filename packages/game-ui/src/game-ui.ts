@@ -311,6 +311,7 @@ export class GameUI {
   showPause(
     actions: { onResume: () => void; onRestart: () => void; onMenu: () => void },
     stats?: { label: string; value: string }[],
+    volumes: VolumeControl[] = [],
   ): void {
     const resume = h('button', { className: 'jade', textContent: 'Resume', onclick: actions.onResume });
     const restart = h('button', { className: 'plain', textContent: 'Restart', onclick: actions.onRestart });
@@ -325,6 +326,7 @@ export class GameUI {
         h('h2', { className: 'tks-ribbon', textContent: 'Paused' }),
         h('div', { className: 'tks-inventory' }, ...row(weapons), ...row(passives)),
         stats ? this.statBlock(stats) : null,
+        ...volumes.map(volumeSlider),
         h(
           'div',
           { className: 'tks-actions' },
@@ -508,4 +510,34 @@ export class GameUI {
     if (!this.debugEl) this.root.appendChild((this.debugEl = h('div', { className: 'tks-debug' })));
     this.debugEl.textContent = text;
   }
+}
+
+/** A 0–100 % slider in the pause menu. `onChange` fires live while dragging, `onCommit` on release (to persist once). */
+export interface VolumeControl {
+  /** Test id prefix: `<id>-volume`. */
+  id: string;
+  icon: string;
+  label: string;
+  volume: number;
+  onChange: (volume: number) => void;
+  onCommit: () => void;
+}
+
+function volumeSlider(control: VolumeControl): HTMLElement {
+  const value = h('output', { textContent: `${Math.round(control.volume * 100)}%` });
+  const input = h('input', {
+    type: 'range',
+    min: '0',
+    max: '100',
+    step: '5',
+    value: String(Math.round(control.volume * 100)),
+    oninput: () => {
+      value.textContent = `${input.value}%`;
+      control.onChange(Number(input.value) / 100);
+    },
+    onchange: () => control.onCommit(),
+  });
+  input.setAttribute('aria-label', `${control.label} volume`);
+  input.dataset.testid = `${control.id}-volume`;
+  return h('label', { className: 'tks-volume' }, h('span', { textContent: `${control.icon} ${control.label}` }), input, value);
 }

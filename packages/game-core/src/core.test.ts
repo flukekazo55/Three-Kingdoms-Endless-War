@@ -132,5 +132,10 @@ describe('meta progression', () => {
   it('normalizes corrupt stored data', () => {
     expect(normalizeSave('garbage')).toEqual(createSave());
     expect(normalizeSave({ totalKills: -5, unlockedCharacters: ['a', 3] })).toMatchObject({ totalKills: 0, unlockedCharacters: ['a'] });
+    expect(normalizeSave({}).musicVolume).toBe(1); // saves from before the setting
+    expect(normalizeSave({ musicVolume: 4 }).musicVolume).toBe(1);
+    expect(normalizeSave({ musicVolume: 0 }).musicVolume).toBe(0);
+    expect(normalizeSave({}).sfxVolume).toBe(1);
+    expect(normalizeSave({ sfxVolume: 0.25 }).sfxVolume).toBe(0.25);
   });
 });

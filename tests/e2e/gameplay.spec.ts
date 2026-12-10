@@ -78,6 +78,15 @@ test('pause and restart', async ({ page, isMobile }) => {
   else await page.keyboard.press('Escape');
   await expect(page.getByTestId('pause-menu')).toBeVisible();
   expect((await state(page))!.status).toBe('paused');
+  await page.getByTestId('music-volume').fill('30');
+  await expect(page.getByTestId('pause-menu')).toContainText('30%');
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __TKS__: { save(): { musicVolume: number } } }).__TKS__.save().musicVolume))
+    .toBeCloseTo(0.3);
+  await page.getByTestId('sfx-volume').fill('60');
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __TKS__: { save(): { sfxVolume: number } } }).__TKS__.save().sfxVolume))
+    .toBeCloseTo(0.6);
   await page.getByTestId('restart').click();
   await expect.poll(async () => (await state(page))?.status).toBe('running');
   expect((await state(page))!.kills).toBe(0);
