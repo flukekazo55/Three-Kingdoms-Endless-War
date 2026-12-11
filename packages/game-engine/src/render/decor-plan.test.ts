@@ -20,13 +20,21 @@ describe('decor plan', () => {
     }
   });
 
-  it('leaves the spawn area free of tall props except a lone tree, and uses every template somewhere', () => {
-    const tallAt = (cx: number, cy: number) => planChunk(cx, cy, 1).filter((d) => d.tall);
-    expect(tallAt(0, 0).length).toBeLessThanOrEqual(1);
+  it('keeps the spawn courtyard open and places stable landmarks along its roads', () => {
+    const town = [-1, 0].flatMap((cx) => [-1, 0].flatMap((cy) => planChunk(cx, cy, 1))).filter((d) => d.tall);
+    expect(town.some((d) => d.key === 'prop-gate' && d.x > 0)).toBe(true);
+    expect(town.some((d) => d.key === 'prop-market-cart' && d.x < 0)).toBe(true);
+    expect(town.some((d) => d.key === 'prop-stone-guardian')).toBe(true);
+    expect(town.every((d) => Math.hypot(d.x, d.y) >= 150)).toBe(true);
+    expect(planChunk(0, 0, 1).filter((d) => d.tall)).toEqual(planChunk(0, 0, 42).filter((d) => d.tall));
+  });
+
+  it('uses village, gate and orchard dressing in the outskirts', () => {
     const keys = new Set<string>();
     for (let cx = 2; cx < 30; cx++) for (const d of planChunk(cx, 5, 1)) keys.add(d.key);
     expect(keys.has('prop-gate')).toBe(true);
     expect(keys.has('prop-banner')).toBe(true);
+    expect(keys.has('prop-well')).toBe(true);
     expect([...keys].some((k) => k.startsWith('prop-house'))).toBe(true);
   });
 });

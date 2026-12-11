@@ -55,6 +55,7 @@ export interface MenuModel {
 
 export interface EndModel {
   victory: boolean;
+  icon?: string;
   timeSec: number;
   kills: number;
   level: number;
@@ -67,6 +68,10 @@ const fmtTime = (sec: number) => {
 };
 
 const MAX_SLOTS = 6;
+
+function statusIcon(src?: string): HTMLImageElement | null {
+  return src ? h('img', { className: 'tks-status-icon', src, alt: '' }) : null;
+}
 
 function slot(
   item: (IconRef & { name?: string; level?: number; kind?: string; description?: string }) | undefined,
@@ -122,7 +127,8 @@ export class GameUI {
     timer: HTMLElement;
     kills: HTMLElement;
     ultimate?: HTMLButtonElement;
-    item?: HTMLElement;
+    ultimateLabel: HTMLElement;
+    itemLabel: HTMLElement;
     ultimateName?: string;
     itemName?: string;
     last: string;
@@ -348,7 +354,7 @@ export class GameUI {
         'div',
         { className: 'tks-panel' },
         h('h2', { className: 'tks-ribbon', textContent: model.victory ? 'Victory!' : 'Defeated' }),
-        h('div', { className: 'tks-reward-icon', textContent: model.victory ? '🏆' : '🏮' }),
+        model.icon ? h('div', { className: 'tks-reward-icon' }, statusIcon(model.icon)) : null,
         this.statBlock([
           { label: 'Survived', value: fmtTime(model.timeSec) },
           { label: 'Level', value: String(model.level) },
@@ -383,6 +389,7 @@ export class GameUI {
     abilities: {
       ultimate?: UltimateDef;
       item?: ContentDB['emergencyItem'];
+      icons: { ultimate?: string; item?: string; pause?: string; kills?: string };
       onUltimate: () => void;
     },
   ): void {
@@ -395,25 +402,34 @@ export class GameUI {
     const face = h('div', { className: 'tks-face' }, portrait ? h('img', { src: portrait, alt: '' }) : null);
     const skills = h('div', { className: 'tks-skills' });
     const timer = h('div', { className: 'tks-timer' });
-    const kills = h('div', { className: 'tks-kills' });
-    const pauseBtn = h('button', { className: 'tks-pause-btn', textContent: 'II', ariaLabel: 'Pause', onclick: onPause });
+    const kills = h('span');
+    const pauseBtn = h(
+      'button',
+      { className: 'tks-pause-btn', ariaLabel: 'Pause', onclick: onPause },
+      statusIcon(abilities.icons.pause) ?? 'II',
+    );
+    const ultimateLabel = h('span');
     const ultimate =
       abilities.ultimate &&
-      h('button', {
-        className: 'jade tks-ultimate',
-        title: abilities.ultimate.description,
-        onclick: abilities.onUltimate,
-      });
+      h(
+        'button',
+        { className: 'jade tks-ultimate', title: abilities.ultimate.description, onclick: abilities.onUltimate },
+        statusIcon(abilities.icons.ultimate),
+        ultimateLabel,
+      );
     if (ultimate) {
       ultimate.dataset.testid = 'ultimate';
       ultimate.dataset.ready = touch ? 'Ready' : 'Space';
     }
+    const itemLabel = h('span');
     const item =
       abilities.item &&
-      h('span', {
-        className: 'tks-emergency-item',
-        title: `Auto-triggers when ${abilities.item.nearbyEnemies} enemies are nearby.`,
-      });
+      h(
+        'span',
+        { className: 'tks-emergency-item', title: `Auto-triggers when ${abilities.item.nearbyEnemies} enemies are nearby.` },
+        statusIcon(abilities.icons.item),
+        itemLabel,
+      );
     const el = h(
       'div',
       { className: 'tks-hud' },
@@ -422,7 +438,13 @@ export class GameUI {
         'div',
         { className: 'tks-hud-left' },
         h('div', { className: 'tks-face-wrap' }, face, lv),
-        h('div', {}, h('div', { className: 'tks-hp' }, hpGhost, hp, hpText), skills, kills),
+        h(
+          'div',
+          {},
+          h('div', { className: 'tks-hp' }, hpGhost, hp, hpText),
+          skills,
+          h('div', { className: 'tks-kills', title: 'Defeated enemies' }, statusIcon(abilities.icons.kills), kills),
+        ),
       ),
       timer,
       pauseBtn,
@@ -441,7 +463,8 @@ export class GameUI {
       timer,
       kills,
       ultimate,
-      item,
+      ultimateLabel,
+      itemLabel,
       ultimateName: abilities.ultimate?.name,
       itemName: abilities.item?.name,
       last: '',
@@ -473,9 +496,9 @@ export class GameUI {
     hud.last = key;
     if (hud.ultimate) {
       hud.ultimate.disabled = ultimateSec > 0;
-      hud.ultimate.textContent = `${hud.ultimateName} · ${ultimateSec > 0 ? `${ultimateSec}s` : hud.ultimate.dataset.ready}`;
+      hud.ultimateLabel.textContent = `${hud.ultimateName} · ${ultimateSec > 0 ? `${ultimateSec}s` : hud.ultimate.dataset.ready}`;
     }
-    if (hud.item) hud.item.textContent = `${hud.itemName} · ${itemSec > 0 ? `${itemSec}s` : 'Auto ready'}`;
+    if (hud.itemName) hud.itemLabel.textContent = `${hud.itemName} · ${itemSec > 0 ? `${itemSec}s` : 'Auto ready'}`;
     const hpPct = `${Math.max(0, (s.hp / s.maxHp) * 100)}%`;
     hud.xp.style.width = `${Math.min(100, (s.xp / s.xpNext) * 100)}%`;
     hud.hp.style.width = hpPct;
@@ -490,7 +513,7 @@ export class GameUI {
     hud.lv.textContent = `Lv ${s.level}`;
     hud.timer.textContent = s.bossActive ? 'BOSS' : fmtTime(s.timeLeft);
     hud.timer.classList.toggle('urgent', s.bossActive || s.timeLeft <= 60);
-    hud.kills.textContent = `☠ ${s.kills}`;
+    hud.kills.textContent = String(s.kills);
   }
 
   hideHud(): void {
@@ -516,7 +539,7 @@ export class GameUI {
 export interface VolumeControl {
   /** Test id prefix: `<id>-volume`. */
   id: string;
-  icon: string;
+  icon?: string;
   label: string;
   volume: number;
   onChange: (volume: number) => void;
@@ -539,5 +562,5 @@ function volumeSlider(control: VolumeControl): HTMLElement {
   });
   input.setAttribute('aria-label', `${control.label} volume`);
   input.dataset.testid = `${control.id}-volume`;
-  return h('label', { className: 'tks-volume' }, h('span', { textContent: `${control.icon} ${control.label}` }), input, value);
+  return h('label', { className: 'tks-volume' }, h('span', {}, statusIcon(control.icon), control.label), input, value);
 }

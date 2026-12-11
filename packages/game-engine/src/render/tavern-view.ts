@@ -46,7 +46,8 @@ export class TavernView {
           .setDepth(PAD_DEPTH);
       const glow = pad('decal-heal');
       const runes = pad('decal-heal-runes');
-      scene.tweens.add({ targets: glow, alpha: { from: 0.65, to: 1 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      // a gentle pulse: the pad is a solid jade dais, so it should never fade to see-through
+      scene.tweens.add({ targets: glow, alpha: { from: 0.85, to: 1 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
       scene.tweens.add({ targets: runes, angle: 360, duration: 18000, repeat: -1 });
       const label = scene.add
         .text(t.x, t.y + radius + 12, this.healText(), {

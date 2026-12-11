@@ -64,7 +64,7 @@ test('player moves, enemies chase, auto attack kills', async ({ page, isMobile }
 test('level up shows choices and resumes after picking', async ({ page }) => {
   await startRun(page);
   await page.evaluate(() => (window as unknown as { __TKS__: { grantXp(n: number): void } }).__TKS__.grantXp(5));
-  await expect(page.getByTestId('choice-0')).toBeVisible();
+  await expect(page.getByTestId('choice-0').locator('img')).toHaveJSProperty('naturalWidth', 160);
   expect((await state(page))!.status).toBe('levelup');
   await page.getByTestId('choice-0').click();
   await expect.poll(async () => (await state(page))!.status).toBe('running');
@@ -131,4 +131,6 @@ test('ultimate starts ready and enters cooldown via keyboard or touch', async ({
   else await page.keyboard.press('Space');
   await expect(ultimate).toBeDisabled();
   await expect(ultimate).toHaveText(/Azure Dragon Judgment · \d+s/);
+  await expect(ultimate.locator('img')).toHaveJSProperty('naturalWidth', 160);
+  await expect(page.locator('.tks-emergency-item img')).toHaveJSProperty('naturalWidth', 160);
 });

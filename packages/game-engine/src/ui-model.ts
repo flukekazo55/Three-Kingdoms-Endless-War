@@ -2,7 +2,7 @@ import { ART } from '@tks/game-assets';
 import type { CharacterDef, ContentDB, PlayerStats, Simulation, UpgradeChoice } from '@tks/game-core';
 import type { IconRef, LoadoutItem, MenuCharacter } from '@tks/game-ui';
 
-// Passives have no art yet: one Chinese character per stat reads well in a 32 px slot.
+// Fallback when a passive has no 3D icon: one Chinese character per stat reads well in a 32 px slot.
 const STAT_GLYPH: Record<keyof PlayerStats, string> = {
   might: '力',
   moveSpeed: '速',
@@ -16,10 +16,15 @@ const STAT_GLYPH: Record<keyof PlayerStats, string> = {
 
 export function iconFor(content: ContentDB, id: string): IconRef {
   const w = content.weapons[id];
-  if (w) return { icon: ART[`weapon-${id}`] ?? (w.sprite.startsWith('weapon-') ? ART[w.sprite] : undefined), glyph: w.name.charAt(0) };
+  // 3D icon (`pnpm icons`) first; a weapon without one falls back to its flat sprite
+  if (w)
+    return {
+      icon: ART[`icon-${id}`] ?? ART[`weapon-${id}`] ?? (w.sprite.startsWith('weapon-') ? ART[w.sprite] : undefined),
+      glyph: w.name.charAt(0),
+    };
   const p = content.passives[id];
-  if (p) return { glyph: STAT_GLYPH[p.stat] };
-  return { glyph: '桃' }; // heal: peach of longevity
+  if (p) return { icon: ART[`icon-${id}`], glyph: STAT_GLYPH[p.stat] };
+  return { icon: ART['icon-heal'], glyph: '桃' }; // heal: peach of longevity
 }
 
 export const choiceIcon = (content: ContentDB) => (c: UpgradeChoice) => iconFor(content, c.id);

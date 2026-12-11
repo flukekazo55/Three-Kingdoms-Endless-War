@@ -14,7 +14,6 @@ const OUT = resolve('packages/game-assets/assets');
 /** Game display size at 1x; files are written at ART_RESOLUTION (2x) for high-DPI screens. */
 const ART_RESOLUTION = 2;
 const CHARACTER_HEIGHT = 100; // px, body height without shadow
-const WEAPON_LENGTH = 110; // px, weapons are rotated to point right (+x)
 
 const characters = {
   '001_zhao_yun': 'char-zhao-yun',
@@ -30,15 +29,6 @@ const characters = {
   '000_monster_zealot': { key: 'enemy-yt-zealot', height: 64 },
   '000_monster_armored_rebel': { key: 'enemy-yt-armored', height: 80 },
   '000_monster_zhang_jiao': { key: 'boss-zhang-jiao', height: 130 },
-};
-
-const weapons = {
-  '001_zhao_yun/weapon_silver_dragon_spear.png': 'weapon-silver-dragon-spear',
-  '002_guan_yu/weapon_green_dragon_crescent_blade.png': 'weapon-green-dragon-blade',
-  '004_zhang_fei/weapon_serpent_spear.png': 'weapon-serpent-spear',
-  '004_liu_bei/weapon_imperial_phoenix_twin_swords.png': 'weapon-phoenix-twin-swords',
-  '005_zhuge_liang/weapon_celestial_white_feather_fan.png': 'weapon-feather-fan',
-  '006_ma_chao/weapon_white_lion_spear.png': 'weapon-white-lion-spear',
 };
 
 // Animated sprites: GIF frames laid side by side as `<key>@<frames>x<msPerFrame>.png`; the game splits
@@ -309,18 +299,6 @@ async function processCharacter(file, key, height = CHARACTER_HEIGHT, hold) {
   return `${w}x${h}`;
 }
 
-async function processWeapon(file, key) {
-  const img = sharp(await cutout(file));
-  const { width, height } = await img.metadata();
-  // Source weapons stand upright (tip up); rotate so the tip points right.
-  const rotated = height > width ? await img.rotate(90).png().toBuffer() : await img.png().toBuffer();
-  const out = await sharp(rotated)
-    .resize({ width: WEAPON_LENGTH * ART_RESOLUTION, kernel: 'lanczos3' })
-    .png({ compressionLevel: 9 })
-    .toFile(join(OUT, 'weapons', `${key}.png`));
-  return `${out.width}x${out.height}`;
-}
-
 async function processProp(file, key, width) {
   await mkdir(join(OUT, 'props'), { recursive: true });
   const out = await sharp(await cutout(file))
@@ -420,7 +398,6 @@ async function processSheet(file, key, height) {
 
 await mkdir(join(OUT, 'characters'), { recursive: true });
 await mkdir(join(OUT, 'fx'), { recursive: true });
-await mkdir(join(OUT, 'weapons'), { recursive: true });
 // Sources are optional: a missing file keeps the sprite already committed in packages/game-assets/assets.
 const KEEP = '(no source file, keeping the current sprite)';
 const log = (key, result) => console.log(`${key.padEnd(30)} ${result}`);
@@ -457,10 +434,6 @@ for (const [key, width] of Object.entries(mapProps)) {
 {
   const file = join(SRC, 'map', 'ground.png');
   log('ground', existsSync(file) ? await processGround(file) : KEEP);
-}
-for (const [path, key] of Object.entries(weapons)) {
-  const file = join(SRC, path);
-  log(key, existsSync(file) ? await processWeapon(file, key) : KEEP);
 }
 for (const [path, { key, height }] of Object.entries(sheets)) {
   const file = join(SRC, path);

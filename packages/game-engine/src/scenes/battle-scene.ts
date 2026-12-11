@@ -107,6 +107,7 @@ export class BattleScene extends Phaser.Scene {
       s.ui.showEnd(
         {
           victory: r.victory,
+          icon: ART[r.victory ? 'icon-victory' : 'icon-defeat'],
           timeSec: r.timeSec,
           kills: r.kills,
           level: sim.level,
@@ -119,6 +120,12 @@ export class BattleScene extends Phaser.Scene {
     s.ui.showHud(() => this.pauseRun(), s.platform.isTouch, ART[sim.character.sprite], {
       ultimate: sim.character.ultimate,
       item: sim.content.emergencyItem,
+      icons: {
+        ultimate: ART[`icon-ultimate-${sim.character.id}`],
+        item: ART['icon-smoke-bomb'],
+        pause: ART['icon-pause'],
+        kills: ART['icon-kills'],
+      },
       onUltimate: this.requestUltimate,
     });
     s.ui.setLoadout(loadoutOf(sim));
@@ -227,7 +234,7 @@ export class BattleScene extends Phaser.Scene {
       [
         {
           id: 'music',
-          icon: '🎵',
+          icon: ART['icon-music'],
           label: 'Music',
           volume: this.s.save.musicVolume,
           onChange: (v) => {
@@ -238,7 +245,7 @@ export class BattleScene extends Phaser.Scene {
         },
         {
           id: 'sfx',
-          icon: '🔊',
+          icon: ART['icon-effects'],
           label: 'Effects',
           volume: this.s.save.sfxVolume,
           onChange: (v) => {

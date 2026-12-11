@@ -3,6 +3,7 @@ import type * as Phaser from 'phaser';
 import { CHUNK, planChunk } from './decor-plan';
 
 const DECAL_DEPTH = -1e8; // above the ground tile (-1e9), below every unit (depth = y)
+const TERRAIN_DEPTH = DECAL_DEPTH - 1;
 const CLEAR_R = 220;
 const KEY_OFFSET = 1 << 20;
 const chunkKey = (cx: number, cy: number) => (cx + KEY_OFFSET) * KEY_OFFSET * 2 + (cy + KEY_OFFSET);
@@ -46,6 +47,11 @@ export class DecorLayer {
     const bottom = view.bottom + 60;
     for (let i = 0; i < this.active.length; i++) {
       const img = this.active[i]!;
+      if (img.depth === TERRAIN_DEPTH) {
+        const half = CHUNK / 2;
+        img.setVisible(img.x + half > view.x && img.x - half < view.right && img.y + half > view.y && img.y - half < view.bottom);
+        continue;
+      }
       const visible = img.x > left && img.x < right && img.y > top && img.y < bottom;
       img.setVisible(visible);
       if (!visible || img.depth === DECAL_DEPTH) continue;
@@ -75,14 +81,28 @@ export class DecorLayer {
         const key = chunkKey(cx, cy);
         if (this.chunks.has(key)) continue;
         const imgs: Phaser.GameObjects.Image[] = [];
+        const terrain = `terrain-taoyuan-${cx}-${cy}`;
+        if (this.scene.textures.exists(terrain)) {
+          const tile = this.free.pop() ?? this.scene.add.image(0, 0, terrain);
+          tile
+            .setTexture(terrain)
+            .setPosition((cx + 0.5) * CHUNK, (cy + 0.5) * CHUNK)
+            .setOrigin(0.5)
+            .setDisplaySize(CHUNK, CHUNK)
+            .setFlipX(false)
+            .setAlpha(1)
+            .setDepth(TERRAIN_DEPTH);
+          imgs.push(tile);
+        }
         for (const d of planChunk(cx, cy, this.seed)) {
-          if (this.blocked(d.x, d.y)) continue;
+          if (d.tall && this.blocked(d.x, d.y)) continue;
+          const frame = this.scene.textures.getFrame(d.key);
+          if (!frame) continue;
           const img = this.free.pop() ?? this.scene.add.image(0, 0, d.key);
-          const h = this.scene.textures.getFrame(d.key).height;
           img
             .setTexture(d.key)
             .setPosition(d.x, d.y)
-            .setOrigin(0.5, d.tall ? 1 - PROP_FOOT / textureScale(d.key) / h : 0.5) // PROP_FOOT is 1x px
+            .setOrigin(0.5, d.tall ? 1 - PROP_FOOT / textureScale(d.key) / frame.height : 0.5) // PROP_FOOT is 1x px
             .setScale(textureScale(d.key))
             .setFlipX(d.flip)
             .setAlpha(1)

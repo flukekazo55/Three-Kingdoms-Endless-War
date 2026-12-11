@@ -17,7 +17,10 @@
     "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "art": "node tools/sprites/process-art.mjs"
+    "terrain": "node tools/maps/taoyuan.mjs",
+    "art": "node tools/sprites/process-art.mjs",
+    "icons": "blender -b --factory-startup -P tools/icons/icons.py --",
+    "props": "blender -b --factory-startup -P tools/icons/props.py --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

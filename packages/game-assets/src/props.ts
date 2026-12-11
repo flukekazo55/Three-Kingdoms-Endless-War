@@ -720,33 +720,43 @@ function path(c: C, w: number, h: number) {
 /** Seamless grass: soft light and shade blobs, two-tone tufts and tiny flowers, each wrapped at the edges. */
 function ground(c: C, w: number, h: number) {
   const rng = new Rng(1234);
-  c.fillStyle = '#86cb68';
+  c.fillStyle = '#8bae66';
   c.fillRect(0, 0, w, h);
   const wrap = (x: number, y: number, r: number, draw: (x: number, y: number) => void) => {
     for (const dx of [-w, 0, w])
       for (const dy of [-h, 0, h]) if (x + dx > -r && x + dx < w + r && y + dy > -r && y + dy < h + r) draw(x + dx, y + dy);
   };
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 68; i++) {
     const x = rng.range(0, w);
     const y = rng.range(0, h);
-    const r = rng.range(30, 70);
+    const r = rng.range(22, 92);
     const bright = rng.next() < 0.5;
     wrap(x, y, r, (px, py) => {
       const g = c.createRadialGradient(px, py, 0, px, py, r);
-      g.addColorStop(0, bright ? 'rgba(215,250,160,0.16)' : 'rgba(70,140,55,0.07)'); // shade stays faint: the tile repeats
+      g.addColorStop(0, bright ? 'rgba(198,216,136,0.29)' : 'rgba(58,107,44,0.24)'); // shade stays faint: the tile repeats
       g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g;
       c.fillRect(px - r, py - r, r * 2, r * 2);
     });
   }
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 1550; i++) {
+    const x = rng.range(0, w);
+    const y = rng.range(0, h);
+    const r = rng.range(0.45, 1.4);
+    const light = rng.next() < 0.5;
+    wrap(x, y, r + 1, (px, py) => {
+      c.fillStyle = light ? 'rgba(219,226,155,0.16)' : 'rgba(47,79,39,0.16)';
+      c.fillRect(px, py, r, r * 0.7);
+    });
+  }
+  for (let i = 0; i < 205; i++) {
     const x = rng.range(0, w);
     const y = rng.range(0, h);
     const s = rng.range(0.8, 1.3);
     wrap(x, y, 12, (px, py) => {
       c.fillStyle = lin(c, 0, py - 9 * s, 0, py, [
-        [0, '#c4f29a'],
-        [1, '#62ad4b'],
+        [0, '#b0bf78'],
+        [1, '#6b924d'],
       ]);
       for (let k = -1; k <= 1; k++) {
         c.beginPath();
@@ -760,7 +770,8 @@ function ground(c: C, w: number, h: number) {
   for (let i = 0; i < 26; i++) {
     const x = rng.range(0, w);
     const y = rng.range(0, h);
-    const petal = rng.next() < 0.5 ? '#ffffff' : '#ffc9da';
+    const r = rng.next();
+    const petal = r < 0.4 ? '#dbd9aa' : r < 0.75 ? '#dba1a6' : '#dcc480';
     wrap(x, y, 6, (px, py) => flower(c, px, py, 2, petal));
   }
 }

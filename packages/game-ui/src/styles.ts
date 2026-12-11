@@ -1,4 +1,3 @@
-// Tokens and component rules: docs/UI_DESIGN.md.
 const CSS = `
 .tks-ui { --lacquer: #22150ee0; --lacquer-2: #3a2418; --gold: #f2c230; --gold-dk: #b8862a; --gold-hi: #ffe9a0;
   --jade: #3cc99a; --jade-dk: #1f8a66; --cinnabar: #e04a3a; --cinnabar-dk: #b8322a; --ivory: #fff6e0;
@@ -39,6 +38,9 @@ const CSS = `
 .tks-hp > b { position: absolute; inset: 0 auto 0 0; background: #fff9; transition: width .6s ease-in .15s; }
 .tks-hp > span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 12px; }
 .tks-skills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; max-width: 220px; }
+.tks-status-icon { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; vertical-align: middle; }
+.tks-kills, .tks-emergency-item, .tks-ui .tks-ultimate, .tks-volume span { display: inline-flex; align-items: center; gap: 4px; }
+.tks-pause-btn .tks-status-icon { width: 26px; height: 26px; }
 .tks-kills { font-size: 13px; margin-top: 4px; }
 .tks-timer { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); font-size: 24px; letter-spacing: 1px; padding: 2px 16px;
   border-radius: 999px; background: linear-gradient(#ffffff26, #fff0 55%), var(--lacquer); border: 3px solid var(--gold-hi);
@@ -56,7 +58,7 @@ const CSS = `
   box-shadow: inset 0 -3px 0 #0006, 0 3px 0 #0008;
   display: grid; place-items: center; font-size: 16px; color: var(--gold-hi); text-shadow: none; flex: none; }
 .tks-slot.weapon { border-color: var(--jade); }
-.tks-slot img { width: 90%; height: 90%; object-fit: contain; transform: rotate(-45deg); }
+.tks-slot img { width: 108%; height: 108%; object-fit: contain; filter: drop-shadow(0 2px 1px #0008); } /* 3D icons are drawn diagonal already */
 .tks-slot > small { position: absolute; right: -3px; bottom: -5px; font-size: 10px; line-height: 13px; min-width: 13px; padding: 0 2px; border-radius: 6px;
   background: linear-gradient(var(--gold-hi), var(--gold)); color: #3a2418; font-weight: 900; box-shadow: 0 2px 0 var(--gold-dk); }
 .tks-slot.big { width: 48px; height: 48px; font-size: 22px; border-radius: 14px; }
@@ -108,8 +110,9 @@ const CSS = `
 .tks-tag { font-size: 11px; font-weight: 900; padding: 1px 8px; border-radius: 999px; background: linear-gradient(var(--gold-hi), var(--gold)); color: #3a2418; text-shadow: none; box-shadow: 0 2px 0 var(--gold-dk); }
 .tks-tag.new { background: linear-gradient(#ff8a70, var(--cinnabar)); color: var(--ivory); box-shadow: 0 2px 0 #7a1e16; }
 .tks-choice small b { color: var(--gold); }
-.tks-reward-icon { width: 96px; height: 96px; margin: 4px auto 8px; border-radius: 50%; display: grid; place-items: center; font-size: 48px;
+.tks-reward-icon { width: 96px; height: 96px; margin: 4px auto 8px; border-radius: 50%; display: grid; place-items: center;
   background: radial-gradient(#fff6c0, var(--gold) 45%, #f2c23000 72%); animation: tks-glow 1.6s ease-in-out infinite alternate; }
+.tks-reward-icon .tks-status-icon { width: 78px; height: 78px; }
 .tks-stats { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
 .tks-stats > div { min-width: 72px; padding: 6px 10px; border-radius: 14px; background: linear-gradient(#ffffff14, #fff0 50%), #0005; border: 2px solid var(--gold-dk);
   box-shadow: inset 0 -3px 0 #0005, 0 3px 0 #0007; }

@@ -169,7 +169,7 @@ highlight. It must not be yellow (enemy colour). It ships as `assets/fx/gem.png`
 Tier variants, if XP tiers are added later: swap the colour to "jade green" (medium) or "rose red with
 gold" (large), keeping the shape.
 
-Environment and UI prompts are in [ENVIRONMENT_CONCEPT.md](ENVIRONMENT_CONCEPT.md) and [UI_DESIGN.md](UI_DESIGN.md).
+The stage layout and environment asset pipeline are in [ENVIRONMENT_CONCEPT.md](ENVIRONMENT_CONCEPT.md).
 
 ### Negative prompt
 

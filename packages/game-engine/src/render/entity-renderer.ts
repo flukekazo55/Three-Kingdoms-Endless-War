@@ -404,9 +404,11 @@ export class EntityRenderer {
       .setBlendMode(Phaser.BlendModes.ADD);
     e.weapon.setVisible(false);
     if (texture === 'fx-slash') return;
-    const w = this.scene.textures.get(texture).getSourceImage().width;
+    const evolvedTexture = this.evolvedIds.has(weaponId) ? `weapon-${weaponId}` : undefined;
+    const weaponTexture = evolvedTexture && this.scene.textures.exists(evolvedTexture) ? evolvedTexture : texture;
+    const w = this.scene.textures.get(weaponTexture).getSourceImage().width;
     e.weapon
-      .setTexture(texture)
+      .setTexture(weaponTexture)
       .setPosition(x, y - 18)
       .setRotation(e.from)
       .setScale((radius * 0.95) / w)

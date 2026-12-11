@@ -12,24 +12,49 @@ contract between content and art. Two sources fill them:
 
 `BootScene` warns in the console when content references a key that has neither.
 
-### Character and weapon art (`pnpm art`)
+### 3D weapons and UI icons (`pnpm icons`)
 
-Source art is opaque PNGs on a white background in `three_kingdoms_assets/<NNN_name>/` (gitignored, about 40 MB).
-`tools/sprites/process-art.mjs` (sharp) does the following:
+`tools/icons/icons.py` builds original meshes and materials in Blender. All eight base weapons and eight
+evolutions have editable source scenes in `assets/models/<id>.blend` and transparent, tip-right weapon textures
+in `assets/weapons/weapon-<id>.png`. Zhao Yun's base texture keeps the existing `weapon-silver-dragon-spear` key.
+Evolutions change the model geometry and materials so they remain recognizable as upgrades to the base weapons.
 
-- Removes the white background by **flood fill from the image border**, so white or silver armour inside the
-  silhouette is kept. Then it defringes the anti-aliased edge (alpha estimated from whiteness, colour un-blended).
-- Trims and scales to **2× game size** (characters: body 200 px tall; weapons: 220 px long).
-  `textureScale(key)` draws them at 0.5.
-- **Characters:** bakes a soft radial ground shadow and pads the bottom so the feet sit at the (0.5, 0.9) pivot.
-- **Weapons:** rotated so the tip points **right (+x)**, the renderer's angle 0. Arc weapons are drawn swinging
-  through their arc; projectile weapons fly tip-first.
+The 160 px transparent icons in `assets/icons/icon-<id>.png` cover weapons, passives, Field Rations, Smoke Bomb,
+each general's ultimate, and HUD, audio and result symbols. The DOM loads these icons on demand through
+`ART`. Editable scenes for these icons are also in `assets/models`.
 
-Enemies use the same flow with a smaller `height` (soldier: 72 px). An optional `hold` file composites an
-upright weapon into the right fist (`999_soldier` → `enemy-yt-soldier`).
+- `pnpm icons` renders every icon. Append IDs (for example, `pnpm icons serpent-spear thunder-serpent`) to render a subset.
+- `pnpm icons export` saves the editable scenes and renders the standalone weapon textures. Append IDs to export a subset.
+- Both commands require Blender on `PATH`.
 
-To add a general: put `NNN_name/character.png` (and `weapon_*.png`) in the source folder, map it in the
-script's `characters` / `weapons` tables, run `pnpm art`, and use the key as `sprite` in content.
+### Taoyuan terrain (`pnpm terrain`)
+
+`tools/maps/taoyuan.mjs` bakes the moss-set fieldstone courtyard, roads and crop rows into transparent,
+world-aligned PNGs in `assets/terrain/`. The pooled decoration layer streams these beneath other
+decals and props. The seamless meadow remains visible wherever the tiles are transparent and in
+the procedural outskirts.
+
+### Village props (`pnpm props`)
+
+`tools/icons/props.py` (Blender, reusing the primitives in `icons.py`) builds the village props and renders them to
+`assets/props/<key>.png`. One camera and one scale for all, so the layout spacing in `decor-plan.ts` still fits,
+and the prop's front base edge lands `PROP_FOOT` above the bottom of the image, centred. A model must not stand in
+front of y = 0 (the script warns when something would be cut off). Decals (`decal-flowers`, `decal-stones`, `decal-path`) are framed around their own bounds instead, because they use the (0.5, 0.5) origin. The healing circle (`decal-heal`, `decal-heal-runes`) is rendered from straight above at 256 px with its edge 120 px from the centre, the `PAD_EDGE` that `TavernView` scales to the heal radius. `pnpm props prop-inn` re-renders one key.
+Precedence per key: `pnpm art` from `three_kingdoms_assets/map/` overwrites the same file, and any file beats the
+canvas placeholder in `props.ts`.
+
+### Character art (`pnpm art`)
+
+Source art is opaque PNGs on a white background in `three_kingdoms_assets/<NNN_name>/` (gitignored).
+`tools/sprites/process-art.mjs` clears the background by flood fill from the image border, defringes the edges,
+and scales characters to a 200 px body. It bakes a soft ground shadow and pads the bottom so the feet sit at
+the (0.5, 0.9) pivot. `textureScale(key)` draws the assets at 0.5.
+Enemies use the same flow with a smaller `height` (soldier: 72 px). An optional `hold` file composites a weapon
+into an enemy's fist.
+
+To add a general, put `NNN_name/character.png` in the source folder, map it in the script's `characters` table,
+run `pnpm art`, and use the key as `sprite` in content. Equipment drawn into a general's animation frames comes
+from those source animations. The new Blender weapon artwork supplies the standalone weapon sprites and UI icons.
 
 **Animated characters:** drop `idle.gif` and/or `attack.gif` into a character's source folder, for example
 `002_guan_yu/`. `pnpm art` picks them up with no table edit. A GIF may be transparent or on white. The first

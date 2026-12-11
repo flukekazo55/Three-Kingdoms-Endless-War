@@ -97,7 +97,9 @@ const DOM_ONLY = new Set(['logo', 'cover']);
 
 /** Queue real art for loading; call from a scene's preload(). */
 export function loadArt(scene: Phaser.Scene): void {
-  for (const [key, url] of Object.entries(ART)) if (!DOM_ONLY.has(key)) scene.load.image(key, url);
+  for (const [key, url] of Object.entries(ART)) {
+    if (!DOM_ONLY.has(key) && !key.startsWith('icon-')) scene.load.image(key, url);
+  }
 }
 
 /**
