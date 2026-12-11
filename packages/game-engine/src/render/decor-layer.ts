@@ -2,8 +2,7 @@ import { PROP_FOOT, textureScale } from '@tks/game-assets';
 import type * as Phaser from 'phaser';
 import { CHUNK, planChunk } from './decor-plan';
 
-const DECAL_DEPTH = -1e8; // above the ground tile (-1e9), below every unit (depth = y)
-const TERRAIN_DEPTH = DECAL_DEPTH - 1;
+const TERRAIN_DEPTH = -1e8 - 1; // below the healing circles and every depth-sorted unit
 const CLEAR_R = 220;
 const KEY_OFFSET = 1 << 20;
 const chunkKey = (cx: number, cy: number) => (cx + KEY_OFFSET) * KEY_OFFSET * 2 + (cy + KEY_OFFSET);
@@ -54,7 +53,7 @@ export class DecorLayer {
       }
       const visible = img.x > left && img.x < right && img.y > top && img.y < bottom;
       img.setVisible(visible);
-      if (!visible || img.depth === DECAL_DEPTH) continue;
+      if (!visible) continue;
       // tall prop in front of the player: fade it so the player is never hidden
       const behind = py < img.y - 4 && py > img.y - img.displayHeight && Math.abs(px - img.x) < img.displayWidth * 0.4;
       img.setAlpha(behind ? 0.45 : 1);
@@ -95,18 +94,18 @@ export class DecorLayer {
           imgs.push(tile);
         }
         for (const d of planChunk(cx, cy, this.seed)) {
-          if (d.tall && this.blocked(d.x, d.y)) continue;
+          if (this.blocked(d.x, d.y)) continue;
           const frame = this.scene.textures.getFrame(d.key);
           if (!frame) continue;
           const img = this.free.pop() ?? this.scene.add.image(0, 0, d.key);
           img
             .setTexture(d.key)
             .setPosition(d.x, d.y)
-            .setOrigin(0.5, d.tall ? 1 - PROP_FOOT / textureScale(d.key) / frame.height : 0.5) // PROP_FOOT is 1x px
+            .setOrigin(0.5, 1 - PROP_FOOT / textureScale(d.key) / frame.height) // PROP_FOOT is 1x px
             .setScale(textureScale(d.key))
             .setFlipX(d.flip)
             .setAlpha(1)
-            .setDepth(d.tall ? d.y : DECAL_DEPTH);
+            .setDepth(d.y);
           imgs.push(img);
         }
         this.chunks.set(key, imgs);

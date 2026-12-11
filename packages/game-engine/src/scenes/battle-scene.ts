@@ -4,6 +4,7 @@ import { DEFAULT_STAGE_ID } from '@tks/game-content';
 import { watchLifecycle } from '@tks/platform-adapter';
 import * as Phaser from 'phaser';
 import { DecorLayer } from '../render/decor-layer';
+import { CHUNK } from '../render/decor-plan';
 import { EntityRenderer } from '../render/entity-renderer';
 import { TavernView } from '../render/tavern-view';
 import { persistSave, type GameServices } from '../services';
@@ -51,12 +52,13 @@ export class BattleScene extends Phaser.Scene {
     }));
     s.currentSim = sim;
 
+    const groundKey = this.textures.exists('valley-meadow') ? 'valley-meadow' : 'ground';
     this.ground = this.add
-      .tileSprite(0, 0, this.scale.width, this.scale.height, 'ground')
+      .tileSprite(0, 0, this.scale.width, this.scale.height, groundKey)
       .setOrigin(0)
       .setScrollFactor(0)
       .setDepth(-1e9)
-      .setTileScale(textureScale('ground')); // painted tile is 2x
+      .setTileScale(groundKey === 'valley-meadow' ? CHUNK / this.textures.getFrame(groundKey).width : textureScale(groundKey));
     this.decor = new DecorLayer(this, seed, sim.stage.taverns?.spots);
     this.view = new EntityRenderer(this, sim, s.settings.quality);
     this.tavern = sim.stage.taverns && new TavernView(this, sim, sim.stage.taverns, this.view.player);

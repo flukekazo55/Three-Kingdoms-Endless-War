@@ -37,7 +37,8 @@ export class TavernView {
     player: Phaser.GameObjects.Image,
   ) {
     const { radius } = def;
-    const frameH = scene.textures.getFrame('prop-inn').height;
+    const buildingKey = scene.textures.exists('prop-valley-inn') ? 'prop-valley-inn' : 'prop-inn';
+    const frameH = scene.textures.getFrame(buildingKey).height;
     for (const t of sim.taverns) {
       const pad = (key: string) =>
         scene.add
@@ -64,9 +65,9 @@ export class TavernView {
       // the doorstep touches the back of the circle, so walking out of the door lands in it
       const foot = t.y - radius + 10;
       const building = scene.add
-        .image(t.x, foot, 'prop-inn')
-        .setOrigin(0.5, 1 - PROP_FOOT / textureScale('prop-inn') / frameH)
-        .setScale(textureScale('prop-inn'))
+        .image(t.x, foot, buildingKey)
+        .setOrigin(0.5, 1 - PROP_FOOT / textureScale(buildingKey) / frameH)
+        .setScale(textureScale(buildingKey))
         .setDepth(foot);
       const barY = foot - building.displayHeight - 8;
       const barBg = scene.add

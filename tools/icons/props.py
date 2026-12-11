@@ -760,4 +760,5 @@ def main():
             render_pad(key, build)
 
 
-main()
+if __name__ == "__main__":
+    main()

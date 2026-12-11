@@ -27,14 +27,14 @@ each general's ultimate, and HUD, audio and result symbols. The DOM loads these 
 - `pnpm icons export` saves the editable scenes and renders the standalone weapon textures. Append IDs to export a subset.
 - Both commands require Blender on `PATH`.
 
-### Taoyuan terrain (`pnpm terrain`)
+### Taoyuan Valley map (`pnpm terrain`)
 
-`tools/maps/taoyuan.mjs` bakes the moss-set fieldstone courtyard, roads and crop rows into transparent,
-world-aligned PNGs in `assets/terrain/`. The pooled decoration layer streams these beneath other
-decals and props. The seamless meadow remains visible wherever the tiles are transparent and in
-the procedural outskirts.
+`tools/maps/taoyuan.py` builds the stage as a 3D Blender scene and saves an editable
+`assets/models/taoyuan-valley.blend`. The same script produces the world-aligned WebP terrain tiles,
+the seamless meadow, and the transparent landmark sprites. `taoyuan-layout.json` provides the authored
+coordinates to both Blender and the Phaser decoration planner. See [the environment layout](ENVIRONMENT_CONCEPT.md).
 
-### Village props (`pnpm props`)
+### Shared menu props and healing effects (`pnpm props`)
 
 `tools/icons/props.py` (Blender, reusing the primitives in `icons.py`) builds the village props and renders them to
 `assets/props/<key>.png`. One camera and one scale for all, so the layout spacing in `decor-plan.ts` still fits,

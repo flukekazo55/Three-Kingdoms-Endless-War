@@ -17,7 +17,7 @@
     "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "terrain": "node tools/maps/taoyuan.mjs",
+    "terrain": "blender -b --factory-startup -P tools/maps/taoyuan.py --",
     "art": "node tools/sprites/process-art.mjs",
     "icons": "blender -b --factory-startup -P tools/icons/icons.py --",
     "props": "blender -b --factory-startup -P tools/icons/props.py --"
