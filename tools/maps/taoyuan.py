@@ -19,7 +19,7 @@ LAYOUT = json.loads((ROOT / "packages/game-engine/src/render/taoyuan-layout.json
 CHUNK = 1024
 TILE = 512
 UNITS = 50
-ELEVATION = math.radians(42)
+ELEVATION = math.radians(29)
 SINE = math.sin(ELEVATION)
 COSINE = math.cos(ELEVATION)
 UP = Vector((0, SINE, COSINE))
@@ -264,8 +264,7 @@ def terrain():
             stone(shards,x,bridge_y+j*16,18,18,0,z,rng)
         for side in (-1,1):
             stone(shards,x,bridge_y+side*46,19,13,0,z+.11,rng,[M["rock_lt"]])
-            if i%5==0:
-                stone(shards,x,bridge_y+side*46,16,15,0,z+.37,rng,[M["stones"][1]])
+
 
     for cx,cy,w,h,degrees in LAYOUT["fields"]:
         a=math.radians(degrees)
@@ -331,6 +330,7 @@ def landmark_shadows():
         "inn":(255,124,41,-72),"hall":(198,102,35,-55),"house":(198,102,31,-53),
         "gate":(185,62,46,-47),"peach":(146,82,41,-52),"pine":(151,85,39,-63),
         "shrine":(94,62,20,-39),"stall":(92,56,19,-31),"lantern":(54,43,25,-35),"rocks":(119,67,16,-20),
+        "bridge-rail":(170,27,3,-5),
     }
     mesh=Mesh()
     for site in [*LAYOUT["landmarks"],*(dict(name="inn",x=x,y=y) for x,y in LAYOUT["inns"])]:
@@ -545,6 +545,26 @@ def rocks():
         ico((x-.10,y-.06,z+d*.63),(w*.61,h*.52,d*.27),"moss",2)
 
 
+
+def bridge_railing():
+    """Raised stone posts draw at the two bridge edges so a crossing has a near and far rail."""
+    span=3.45
+    rail_y=.19
+    step=span/6
+    def crown(x):
+        return .64+.22*(1-(x/(span*.5))**2)
+    for i in range(7):
+        x=(i-3)*step
+        top=crown(x)
+        block(.138,.19,.14,x,rail_y,top-.075,"rock_lt",.03)
+        rod(.057,(x,rail_y,.20),(x,rail_y,top),"rock")
+        if i<6:
+            next_x=x+step
+            rod(.055,(x,rail_y,top-.143),(next_x,rail_y,crown(next_x)-.143),"rock_lt")
+    for x in (-span*.5,span*.5):
+        block(.23,.26,.173,x,rail_y,.16,"rock_lt",.043)
+        kit.ball(.092,(x,rail_y,crown(x)+.092),M["rock_lt"],(1,1,.52))
+
 BUILDERS={
     "inn":lambda: building(inn=True),
     "hall":lambda: building(red=True),
@@ -556,8 +576,9 @@ BUILDERS={
     "pine":tree,
     "peach":lambda: tree(peach=True),
     "rocks":rocks,
+    "bridge-rail":bridge_railing,
 }
-YAW={"hall":-15,"house":15,"rocks":-12,"stall":10}
+YAW={"inn":-12,"hall":-34,"house":28,"gate":-15,"shrine":19,"lantern":12,"rocks":-12,"stall":22}
 
 
 def lighting():
@@ -635,7 +656,7 @@ def main():
     props.materials()
     props.ELEVATION=math.degrees(ELEVATION)
     scene=bpy.context.scene
-    scene.view_settings.exposure=-.23
+    scene.view_settings.exposure=.025
     scene.render.image_settings.compression=68
     scene.render.film_transparent=False
     cam=camera()

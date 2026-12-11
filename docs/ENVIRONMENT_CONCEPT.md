@@ -15,6 +15,14 @@ gardens, field shrines and a stone crossing over the Jade Brook mark the routes 
 The bridge, river, and garden beds are visual scenery in this collision-free stage. Props fade when
 the player walks behind them. The healing circles and inn durability are driven by stage data.
 
+## 2.5D battle view
+
+Blender renders the terrain and landmark kit from a 29° oblique camera. The inn, shops and gateway
+turn independently to reveal their façades and sides. Phaser looks ahead of the hero and sorts
+characters, buildings and both bridge railings by foot position. Sprite size is fixed with respect
+to camera distance. A near structure fades when it covers the hero. Healing pads and circular
+attack effects stay on the ground layer.
+
 ## Source and export
 
 - Open `packages/game-assets/assets/models/taoyuan-valley.blend` for the assembled world. Landmark

@@ -31,7 +31,7 @@ each general's ultimate, and HUD, audio and result symbols. The DOM loads these 
 
 `tools/maps/taoyuan.py` builds the stage as a 3D Blender scene and saves an editable
 `assets/models/taoyuan-valley.blend`. The same script produces the world-aligned WebP terrain tiles,
-the seamless meadow, and the transparent landmark sprites. `taoyuan-layout.json` provides the authored
+the seamless meadow, and the transparent landmark sprites from a 29° oblique view. `taoyuan-layout.json` provides the authored
 coordinates to both Blender and the Phaser decoration planner. See [the environment layout](ENVIRONMENT_CONCEPT.md).
 
 ### Shared menu props and healing effects (`pnpm props`)

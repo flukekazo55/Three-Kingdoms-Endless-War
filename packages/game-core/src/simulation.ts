@@ -122,7 +122,6 @@ const GEM_MAGNET_SPEED = 520;
 const GEM_COLLECT_RADIUS = 18;
 const PLAYER_INVULN_SEC = 0.45;
 const DEFAULT_SPAWN_RADIUS = 720;
-const TARGET_RANGE = 650;
 
 function alreadyHit(pr: Projectile, slot: number): boolean {
   for (let i = 0; i < pr.hitCount; i++) if (pr.hits[i] === slot) return true;
@@ -658,11 +657,14 @@ export class Simulation {
   private fireProjectiles(w: WeaponInstance): boolean {
     const p = this.player;
     const s = w.stats;
+    const distance = s.speed * s.lifetime;
+    const radius = s.area * p.stats.area;
     let target: Enemy | undefined;
-    let best = TARGET_RANGE * TARGET_RANGE;
+    let best = Infinity;
     for (const e of this.enemies.list) {
+      if (!e.alive) continue;
       const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
-      if (e.alive && d2 < best) {
+      if (d2 < best && d2 <= (distance + radius + e.def.radius) ** 2) {
         best = d2;
         target = e;
       }
@@ -681,7 +683,7 @@ export class Simulation {
       pr.vx = Math.cos(angle) * s.speed;
       pr.vy = Math.sin(angle) * s.speed;
       pr.damage = damage;
-      pr.radius = s.area * p.stats.area;
+      pr.radius = radius;
       pr.knockback = knockback;
       pr.pierceLeft = Math.max(1, s.pierce);
       pr.life = s.lifetime;
@@ -689,7 +691,7 @@ export class Simulation {
       pr.sprite = w.def.sprite;
       pr.hitCount = 0;
       // radius = how far it flies, arcDeg 0 marks a projectile
-      this.emitFire(w.def.id, w.def.sprite, angle, s.speed * s.lifetime, 0);
+      this.emitFire(w.def.id, w.def.sprite, angle, distance, 0);
     }
     return true;
   }

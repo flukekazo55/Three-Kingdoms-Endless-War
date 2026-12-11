@@ -45,7 +45,10 @@ All seven generals (**Guan Yu**, **Zhao Yun**, **Liu Bei**, **Zhang Fei**, **Zhu
 | Zhuge Liang | Strategist | Celestial White Feather Fan  | Knockback wind gusts; lightning and formations later          |
 
 Melee (`arc`) weapons all hit a full **360°** around the general, so their level-ups add damage, reach and
-speed instead of extra swings. Ranged weapons aim at the nearest enemy in any direction.
+speed instead of extra swings. Ma Chao has the longest starting sweep at 142 px, then Guan Yu at 129 px,
+Zhang Fei at 116 px, and Liu Bei at 108 px with the shortest cooldown. Ranged weapons aim at the nearest
+enemy within their own flight range. Zhao Yun's spear travels about 347 px, Zhuge Liang's gust 366 px,
+and Huang Zhong's arrow 594 px before upgrades.
 
 ## Upgrades
 
@@ -55,6 +58,9 @@ speed instead of extra swings. Ranged weapons aim at the nearest enemy in any di
 - **Passives** (max level 5): War Drum (might), Swift Horse (speed), Iron Armor, Jade Seal (max HP),
   Art of War (cooldown), Battle Banner (area), Ginseng (regen), Lodestone (pickup range).
 - Three random valid choices per level. If nothing is left to upgrade, the only choice is Field Rations (heal).
+- The first upgrade costs 5 XP, with a gentler curve for later levels. Armored Rebels drop 6 XP.
+  Starting pickup radii are 150–170 px, enough to pull in most close-range kills while leaving distant gems to collect.
+  Swift Horse adds 12 px/s of movement speed and Lodestone adds 20 px of pickup radius per level.
 
 ## Stage 1: Yellow Turban Rebellion
 
@@ -62,9 +68,9 @@ speed instead of extra swings. Ranged weapons aim at the nearest enemy in any di
 - Five inns (two-storey buildings with a gold gourd on the roof) stand across the field: one just north of spawn, the others far out in each direction. Scenery never grows over them. Walk into the glowing jade circle in front of one to restore 20 HP per second, on top of passive regeneration. Green sparks rise from the hero while healing. Healing stops when you leave. The circle is a truce: nothing can hurt the hero inside (enemy hits, slams and bolts), and the hero can't attack either (weapons, ultimate and the auto item are held; weapon cooldowns keep running, so they fire on the way out). Enemies crowd the edge waiting, and the stage timer continues.
 - Enemies batter the inn while they crowd it: each inn has 800 HP (bar above the roof) and takes 3× the contact damage of every enemy within its circle. Holding one against a dense crowd lasts roughly 20 seconds. A broken inn collapses in dust, darkens and offers no truce and no healing until it rebuilds itself 30 seconds later at full HP.
 - Enemies: Yellow Turban Soldier (basic), Zealot (fast, fragile), Armored Rebel (tanky elite,
-  resists knockback). Boss: Zhang Jiao, Lord of Heaven (4000 HP). Two skills, data in `EnemyDef.skills`: a **slam** shockwave
-  around him (35 damage, 150 px, every 3 s) and a **talisman volley**, a fan of 7 bolts aimed at you from up to
-  1000 px away (18 damage each, every 2.2 s), so standing far off is not safe.
+  resists knockback). Zhang Jiao, Lord of Heaven, spawns with about 7,480 HP at 10 minutes, including
+  the stage's HP growth. His `EnemyDef.skills` define a **slam** (35 damage, 150 px, every 3 s) and a
+  **talisman volley** (7 bolts aimed at you from up to 1000 px, 18 damage each, every 2.2 s).
 - Planned but not yet built: **archers** (ranged, keep their distance), village and bamboo decor, terrain obstacles.
 
 ## Meta progression
@@ -87,14 +93,14 @@ weapon base stats and per-level deltas, passive amounts, and max weapons.
 - Every general has a signature passive and an ultimate that starts ready. Press Space or tap the ability button. Forward ultimates aim in the last movement direction. Timers advance only during active combat. The ultimate's ultimate.gif is drawn exactly the size of what it hits (its edge is the hit edge), and the hero is always drawn on top of every effect so he stays visible.
 - The Smoke Bomb automatically pushes enemies back and grants two seconds of contact-damage immunity when at least eight enemies are within 145 px. It recharges in 45 seconds and its status appears in the HUD.
 
-| General     | Signature                                | Ultimate                                                  | Evolution passive |
-| ----------- | ---------------------------------------- | --------------------------------------------------------- | ----------------- |
-| Guan Yu     | More weapon damage against nearby groups | Azure Dragon Judgment hits a wide circle                  | Battle Banner     |
-| Zhang Fei   | Extra armor at half health or below      | Roar of Changban pushes enemies away and grants immunity  | Iron Armor        |
-| Liu Bei     | Heals on kills                           | Peach Garden Oath heals and attracts XP gems              | Ginseng           |
-| Zhao Yun    | Faster weapon recovery while moving      | Sevenfold Dragon Thrust deals heavy forward damage        | Swift Horse       |
-| Zhuge Liang | Stronger weapon knockback                | Eight Gates Tempest scatters enemies and attracts XP gems | Art of War        |
-| Ma Chao     | More weapon damage while moving          | White Lion Stampede sweeps forward and grants immunity    | Swift Horse       |
-| Huang Zhong | More weapon damage while still           | Heavenly Falcon Volley hits a long forward fan            | War Drum          |
+| General     | Move (px/s) | Signature                                | Ultimate range and effect                                            | Evolution passive |
+| ----------- | ----------- | ---------------------------------------- | -------------------------------------------------------------------- | ----------------- |
+| Guan Yu     | 168         | More weapon damage against nearby groups | Azure Dragon Judgment · 245 px circle with heavy damage              | Battle Banner     |
+| Zhang Fei   | 158         | Extra armor at half health or below      | Roar of Changban · 225 px circle with knockback and 4 s of immunity  | Iron Armor        |
+| Liu Bei     | 172         | Heals on kills                           | Peach Garden Oath · 205 px circle with healing and gem pull          | Ginseng           |
+| Zhao Yun    | 184         | Faster weapon recovery while moving      | Sevenfold Dragon Thrust · 340 px forward arc (68°)                   | Swift Horse       |
+| Zhuge Liang | 162         | Stronger weapon knockback                | Eight Gates Tempest · 280 px circle with knockback and gem pull      | Art of War        |
+| Ma Chao     | 181         | More weapon damage while moving          | White Lion Stampede · 285 px forward arc (132°) with 2 s of immunity | Swift Horse       |
+| Huang Zhong | 164         | More weapon damage while still           | Heavenly Falcon Volley · 410 px forward arc (72°)                    | War Drum          |
 
 All defined generals are selectable.

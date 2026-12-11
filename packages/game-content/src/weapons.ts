@@ -12,7 +12,7 @@ export const weapons: Record<string, WeaponDef> = {
     description: 'Spins the great blade in a full circle around you.',
     kind: 'arc',
     sprite: 'weapon-green-dragon-blade',
-    base: spin({ damage: 14, cooldown: 1.2, area: 125, knockback: 260 }), // the ring art fills its frame, so area = ring size
+    base: spin({ damage: 14, cooldown: 1.2, area: 129, knockback: 260 }), // the ring art fills its frame, so area = ring size
     levels: [
       { damage: 6 },
       { area: 15 },
@@ -30,7 +30,7 @@ export const weapons: Record<string, WeaponDef> = {
     kind: 'arc',
     sprite: 'weapon-serpent-spear',
     evolvedFx: 'ring', // the ring art fills its frame, so the default effectScale (1) matches the hit area
-    base: spin({ damage: 20, cooldown: 1.5, area: 105, knockback: 380 }),
+    base: spin({ damage: 20, cooldown: 1.5, area: 116, knockback: 380 }),
     levels: [{ damage: 8 }, { area: 15 }, { damage: 10 }, { cooldown: -0.2 }, { damage: 12 }, { area: 20 }, { damage: 16 }],
   },
   'phoenix-twin-swords': {
@@ -41,7 +41,7 @@ export const weapons: Record<string, WeaponDef> = {
     sprite: 'weapon-phoenix-twin-swords',
     effectScale: 1.125, // the ring is drawn small inside its frame; this lines it up with the hit area
     evolvedFx: 'ring',
-    base: spin({ damage: 8, cooldown: 0.6, area: 90, knockback: 120 }),
+    base: spin({ damage: 9, cooldown: 0.6, area: 108, knockback: 120 }),
     levels: [{ damage: 3 }, { cooldown: -0.08 }, { area: 12 }, { damage: 4 }, { cooldown: -0.08 }, { damage: 5, area: 10 }, { damage: 6 }],
   },
   'white-lion-spear': {
@@ -51,7 +51,7 @@ export const weapons: Record<string, WeaponDef> = {
     kind: 'arc',
     sprite: 'weapon-white-lion-spear',
     evolvedFx: 'ring',
-    base: spin({ damage: 12, cooldown: 0.95, area: 115, knockback: 200 }),
+    base: spin({ damage: 12, cooldown: 0.95, area: 142, knockback: 200 }),
     levels: [{ damage: 5 }, { area: 15 }, { cooldown: -0.12 }, { damage: 6 }, { area: 15 }, { damage: 8 }, { cooldown: -0.12 }],
   },
   'dragon-spear': {
@@ -61,7 +61,7 @@ export const weapons: Record<string, WeaponDef> = {
     kind: 'projectile',
     sprite: 'weapon-silver-dragon-spear',
     effectScale: 0.6, // full flight length looked oversized
-    base: { ...zero, damage: 10, cooldown: 0.8, area: 10, speed: 520, pierce: 3, knockback: 120, lifetime: 0.6 },
+    base: { ...zero, damage: 13, cooldown: 0.8, area: 10, speed: 560, pierce: 3, knockback: 120, lifetime: 0.62 },
     levels: [{ pierce: 1 }, { damage: 5 }, { count: 1 }, { speed: 120, pierce: 2 }, { cooldown: -0.15 }, { damage: 8 }, { count: 1 }],
   },
   'falcon-bow': {
@@ -70,8 +70,8 @@ export const weapons: Record<string, WeaponDef> = {
     description: 'Powerful arrows at the nearest enemy, piercing through ranks.',
     kind: 'projectile',
     sprite: 'fx-arrow', // own key: weapon effects are looked up by sprite, and the crossbow uses fx-bolt
-    effectScale: 0.18, // the arrow GIF stretched over its ~900 px flight was a spear-sized streak
-    base: { ...zero, damage: 18, cooldown: 1, area: 9, speed: 750, pierce: 2, knockback: 90, lifetime: 1.2 },
+    effectScale: 0.18, // the arrow should read as a short streak along its flight
+    base: { ...zero, damage: 18, cooldown: 1, area: 9, speed: 660, pierce: 2, knockback: 90, lifetime: 0.9 },
     levels: [{ damage: 6 }, { count: 1 }, { pierce: 1 }, { cooldown: -0.15 }, { damage: 8 }, { count: 1 }, { pierce: 2 }],
   },
   'feather-fan': {
@@ -80,8 +80,8 @@ export const weapons: Record<string, WeaponDef> = {
     description: 'Gusts of wind that push enemies back.',
     kind: 'projectile',
     sprite: 'fx-wind',
-    effectScale: 0.6, // the gust over its full 392 px flight looked oversized
-    base: { ...zero, damage: 8, cooldown: 1.2, area: 22, speed: 280, pierce: 6, knockback: 420, lifetime: 1.4 },
+    effectScale: 0.6, // the gust is shorter than the full distance it travels
+    base: { ...zero, damage: 11, cooldown: 1.2, area: 24, speed: 310, pierce: 6, knockback: 420, lifetime: 1.18 },
     levels: [{ damage: 4 }, { area: 6 }, { count: 1 }, { knockback: 120, pierce: 3 }, { cooldown: -0.2 }, { damage: 6 }, { count: 1 }],
   },
   'repeating-crossbow': {
@@ -99,7 +99,7 @@ export const weapons: Record<string, WeaponDef> = {
 const evolutions: [string, string, string, string, Partial<WeaponStats>][] = [
   ['green-dragon-blade', 'banner', 'azure-dragon-blade', 'Azure Dragon Blade', { damage: 28, area: 48 }],
   ['serpent-spear', 'iron-armor', 'thunder-serpent', 'Thunder Serpent Spear', { damage: 32, area: 30, knockback: 290 }],
-  ['phoenix-twin-swords', 'ginseng', 'immortal-phoenix', 'Immortal Phoenix Swords', { damage: 14, area: 25, cooldown: -0.08 }],
+  ['phoenix-twin-swords', 'ginseng', 'immortal-phoenix', 'Immortal Phoenix Swords', { damage: 14, area: 35, cooldown: -0.08 }],
   ['white-lion-spear', 'swift-horse', 'white-lion-fang', 'White Lion Fang', { damage: 22, area: 35, cooldown: -0.1 }],
   ['dragon-spear', 'swift-horse', 'silver-dragon-fang', 'Silver Dragon Fang', { damage: 18, count: 2, pierce: 4 }],
   ['falcon-bow', 'war-drum', 'sunpiercer-bow', 'Sunpiercer Bow', { damage: 25, count: 2, speed: 100 }],

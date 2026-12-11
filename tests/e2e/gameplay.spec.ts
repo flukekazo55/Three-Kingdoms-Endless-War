@@ -61,6 +61,57 @@ test('player moves, enemies chase, auto attack kills', async ({ page, isMobile }
   await expect.poll(async () => (await state(page))!.kills, { timeout: 30_000 }).toBeGreaterThan(0);
 });
 
+test('touch joystick stops when it loses pointer capture', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch only');
+  await startRun(page);
+  const zone = page.locator('.tks-joystick-zone');
+  const stick = zone.locator('.tks-joystick');
+  const box = (await zone.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const cdp = await page.context().newCDPSession(page);
+  await zone.evaluate((element) => {
+    element.addEventListener('pointerdown', (event) => {
+      element.dataset.testPointerId = String((event as PointerEvent).pointerId);
+    });
+  });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 64, y }] });
+  await expect.poll(async () => (await state(page))!.x).toBeGreaterThan(24);
+
+  const lostCapture = await zone.evaluate((element) => {
+    const pointerId = Number(element.dataset.testPointerId);
+    const captured = element.hasPointerCapture(pointerId);
+    element.releasePointerCapture(pointerId);
+    return captured;
+  });
+  expect(lostCapture).toBe(true);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 70, y }] });
+  await expect(stick).not.toHaveClass(/active/, { timeout: 2000 });
+  const stopped = (await state(page))!.x;
+  await page.waitForTimeout(180);
+  expect((await state(page))!.x).toBeCloseTo(stopped);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 60, y }] });
+  await expect.poll(async () => (await state(page))!.x).toBeLessThan(stopped - 20);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+  await expect(stick).not.toHaveClass(/active/);
+
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 64, y }] });
+  await expect(stick).toHaveClass(/active/);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(page.getByTestId('pause-menu')).toBeVisible();
+  await expect(stick).not.toHaveClass(/active/);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.getByRole('button', { name: 'Resume' }).tap();
+  const resumed = (await state(page))!.x;
+  await page.waitForTimeout(180);
+  expect((await state(page))!.x).toBeCloseTo(resumed);
+});
+
 test('level up shows choices and resumes after picking', async ({ page }) => {
   await startRun(page);
   await page.evaluate(() => (window as unknown as { __TKS__: { grantXp(n: number): void } }).__TKS__.grantXp(5));

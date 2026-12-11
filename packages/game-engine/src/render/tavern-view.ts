@@ -135,6 +135,7 @@ export class TavernView {
       const broken = t.rebuild > 0;
       const hit = t.hp < inn.lastHp;
       inn.lastHp = t.hp;
+      const b = inn.building;
       const showBar = broken || t.hp < maxHp;
       inn.barBg.setVisible(showBar);
       inn.bar.setVisible(showBar);
@@ -153,7 +154,6 @@ export class TavernView {
           inn.label.setText(`Rebuilding… ${sec}s`);
         }
       }
-      const b = inn.building;
       b.setTint(broken ? BROKEN_TINT : hit ? HIT_TINT : 0xffffff);
       const behind = py < b.y - 4 && py > b.y - b.displayHeight && Math.abs(px - b.x) < b.displayWidth * 0.45;
       b.setAlpha(behind ? 0.45 : broken ? 0.85 : 1);

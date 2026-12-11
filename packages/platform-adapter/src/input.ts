@@ -4,6 +4,7 @@ import { clampUnit, type Vec2 } from '@tks/shared';
 export interface InputSource {
   /** Adds this source's movement (each axis -1..1) into `out`. */
   accumulate(out: Vec2): void;
+  reset(): void;
   dispose(): void;
 }
 
@@ -27,12 +28,12 @@ export class KeyboardInput implements InputSource {
     }
   };
   private onKeyUp = (e: KeyboardEvent) => this.down.delete(e.code);
-  private onBlur = () => this.down.clear();
+  reset = () => this.down.clear();
 
   constructor(private readonly target: Window = window) {
     target.addEventListener('keydown', this.onKeyDown);
     target.addEventListener('keyup', this.onKeyUp);
-    target.addEventListener('blur', this.onBlur);
+    target.addEventListener('blur', this.reset);
   }
 
   accumulate(out: Vec2): void {
@@ -46,7 +47,7 @@ export class KeyboardInput implements InputSource {
   dispose(): void {
     this.target.removeEventListener('keydown', this.onKeyDown);
     this.target.removeEventListener('keyup', this.onKeyUp);
-    this.target.removeEventListener('blur', this.onBlur);
+    this.target.removeEventListener('blur', this.reset);
   }
 }
 
@@ -74,6 +75,7 @@ export class VirtualJoystick implements InputSource {
     this.base.appendChild(this.knob);
     zone.appendChild(this.base);
     zone.addEventListener('pointerdown', this.onDown);
+    zone.addEventListener('lostpointercapture', this.onUp);
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onUp);
@@ -82,6 +84,7 @@ export class VirtualJoystick implements InputSource {
   private onDown = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' || this.pointerId !== null) return;
     if (e.target !== this.zone) return; // ignore taps on buttons inside the zone
+    this.zone.setPointerCapture(e.pointerId);
     this.pointerId = e.pointerId;
     this.ox = e.clientX;
     this.oy = e.clientY;
@@ -99,11 +102,16 @@ export class VirtualJoystick implements InputSource {
   };
 
   private onUp = (e: PointerEvent) => {
-    if (e.pointerId !== this.pointerId) return;
+    if (e.pointerId === this.pointerId) this.reset();
+  };
+
+  reset(): void {
+    const pointerId = this.pointerId;
     this.pointerId = null;
     this.vx = this.vy = 0;
     this.base.classList.remove('active');
-  };
+    if (pointerId !== null && this.zone.hasPointerCapture(pointerId)) this.zone.releasePointerCapture(pointerId);
+  }
 
   private setKnob(x: number, y: number) {
     this.knob.style.transform = `translate(${x}px, ${y}px)`;
@@ -115,7 +123,9 @@ export class VirtualJoystick implements InputSource {
   }
 
   dispose(): void {
+    this.reset();
     this.zone.removeEventListener('pointerdown', this.onDown);
+    this.zone.removeEventListener('lostpointercapture', this.onUp);
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
     window.removeEventListener('pointercancel', this.onUp);
@@ -132,6 +142,10 @@ export class CombinedInput {
     out.y = 0;
     for (const s of this.sources) s.accumulate(out);
     return clampUnit(out, out.x, out.y);
+  }
+
+  reset(): void {
+    for (const s of this.sources) s.reset();
   }
 
   dispose(): void {

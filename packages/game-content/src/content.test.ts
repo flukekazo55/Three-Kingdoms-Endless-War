@@ -73,6 +73,7 @@ describe('gameplay loop (headless)', () => {
     run(sim, 3);
     expect(sim.inSafeZone).toBe(false);
     expect(fired).toBeGreaterThan(0);
+    while (sim.status === 'levelup') sim.chooseUpgrade(0);
     const e = sim.enemies.list.find((en) => en.alive)!;
     e.x = sim.player.x;
     e.y = sim.player.y;
@@ -202,6 +203,39 @@ describe('gameplay loop (headless)', () => {
     sim.weapons.get('green-dragon-blade')!.timer = 0;
     sim.step(DT, idle);
     expect(e.hp < hp || !e.alive).toBe(true);
+  });
+
+  it('picks up XP from the edge of Guan Yu’s starting sweep while idle', () => {
+    const sim = newSim({ stressEnemies: 1 });
+    sim.step(DT, idle);
+    const blade = sim.weapons.get(sim.character.startingWeapon)!;
+    sim.enemies.list[0]!.x = blade.stats.area;
+    sim.enemies.list[0]!.y = 0;
+    blade.timer = 0;
+
+    run(sim, 0.5);
+
+    expect(sim.kills).toBe(1);
+    expect(sim.xp).toBe(1);
+  });
+
+  it('holds Zhao Yun’s spear until an enemy is within flight range', () => {
+    const sim = newSim({ characterId: 'zhao-yun', stressEnemies: 1 });
+    sim.step(DT, idle);
+    const spear = sim.weapons.get(sim.character.startingWeapon)!;
+    const enemy = sim.enemies.list[0]!;
+    enemy.x = 500;
+    enemy.y = 0;
+    spear.timer = 0;
+
+    sim.step(DT, idle);
+    expect(sim.projectiles.size).toBe(0);
+    expect(spear.timer).toBe(0);
+
+    enemy.x = 200;
+    sim.step(DT, idle);
+    expect(sim.projectiles.size).toBe(1);
+    expect(spear.timer).toBeGreaterThan(0);
   });
 
   it('pause and resume', () => {

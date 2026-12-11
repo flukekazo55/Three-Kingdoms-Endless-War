@@ -3,8 +3,8 @@ import type { Simulation } from '@tks/game-core';
 import * as Phaser from 'phaser';
 import type { Quality } from '../settings';
 
-/** The player draws above every effect (depth y + 1e5) so his own swings never hide him. Numbers stay on top at 1e7. */
-const PLAYER_DEPTH = 2e5;
+/** Rings sit above the terrain and under upright characters and props. */
+const GROUND_EFFECT_DEPTH = -1e7;
 const CULL_MARGIN = 96;
 /** A slot whose sprite jumps further than this in one frame was reused by a new enemy. */
 const RESPAWN_JUMP = 48;
@@ -324,7 +324,7 @@ export class EntityRenderer {
       .setScale(size / this.scene.textures.getFrame(key, FRAME[0]).width)
       .setVisible(true)
       .setAlpha(1)
-      .setDepth(y + 1e5)
+      .setDepth(GROUND_EFFECT_DEPTH)
       .setBlendMode(Phaser.BlendModes.NORMAL);
   }
 
@@ -400,7 +400,7 @@ export class EntityRenderer {
       .setScale(radius / 52)
       .setVisible(true)
       .setAlpha(1)
-      .setDepth(y + 1e5)
+      .setDepth(GROUND_EFFECT_DEPTH)
       .setBlendMode(Phaser.BlendModes.ADD);
     e.weapon.setVisible(false);
     if (texture === 'fx-slash') return;
@@ -414,7 +414,7 @@ export class EntityRenderer {
       .setScale((radius * 0.95) / w)
       .setVisible(true)
       .setAlpha(1)
-      .setDepth(y + 1e5 + 1);
+      .setDepth(y + 2);
   }
 
   /** Hand-animated general: plays the GIF frames as they are; the code only flips to face the move. */
@@ -438,7 +438,7 @@ export class EntityRenderer {
       .setFlipX(this.flip)
       .setTint(tint)
       .setScale(this.playerScale)
-      .setDepth(PLAYER_DEPTH + p.y);
+      .setDepth(p.y + 1);
   }
 
   /** Single still image: procedural hop and waddle, breathing, spin to turn, lunge on each swing. */
@@ -467,7 +467,7 @@ export class EntityRenderer {
     sy *= 1 - this.punch * 0.08;
     this.player
       .setPosition(p.x, p.y - lift)
-      .setDepth(PLAYER_DEPTH + p.y)
+      .setDepth(p.y + 1)
       .setRotation(tilt)
       .setTint(tint)
       .setScale(this.playerScale * sx * (Math.abs(this.turn) < 0.2 ? 0.2 * Math.sign(this.turn || 1) : this.turn), this.playerScale * sy);
@@ -600,7 +600,7 @@ export class EntityRenderer {
           .setPosition(pr.x - (pr.vx / speed) * size * 0.3, pr.y - 30 - (pr.vy / speed) * size * 0.3) // head leads
           .setRotation(angle)
           .setScale(size / img.frame.width)
-          .setDepth(pr.y + 1e5);
+          .setDepth(pr.y + 2);
         continue;
       }
       this.projectiles
@@ -608,7 +608,7 @@ export class EntityRenderer {
         .img.setVisible(true)
         .setPosition(pr.x, pr.y - 20)
         .setRotation(angle)
-        .setDepth(pr.y + 1e5);
+        .setDepth(pr.y + 2);
     }
 
     for (const b of sim.bolts.list) {
@@ -624,14 +624,14 @@ export class EntityRenderer {
           .setPosition(b.x, b.y - 30)
           .setRotation(angle)
           .setScale((b.radius * 6) / img.frame.width)
-          .setDepth(b.y + 1e5);
+          .setDepth(b.y + 2);
       } else {
         this.bolts
           .get(b.slot, 'fx-bolt', frame)
           .img.setVisible(true)
           .setPosition(b.x, b.y - 30)
           .setRotation(angle)
-          .setDepth(b.y + 1e5);
+          .setDepth(b.y + 2);
       }
     }
 

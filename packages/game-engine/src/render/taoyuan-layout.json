@@ -414,6 +414,27 @@
       "name": "hall",
       "x": 460,
       "y": 924
+    },
+    {
+      "name": "bridge-rail",
+      "x": 634,
+      "y": 46
+    },
+    {
+      "name": "bridge-rail",
+      "x": 634,
+      "y": 145
+    },
+    {
+      "name": "pine",
+      "x": -342,
+      "y": 291,
+      "flip": true
+    },
+    {
+      "name": "peach",
+      "x": 343,
+      "y": 313
     }
   ]
 }

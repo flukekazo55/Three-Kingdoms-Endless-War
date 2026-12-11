@@ -12,7 +12,7 @@ export const content: ContentDB = {
   enemies,
   stages,
   emergencyItem: { name: 'Smoke Bomb', nearbyEnemies: 8, radius: 145, cooldown: 45, knockback: 900, guard: 2 },
-  progression: { xpBase: 5, xpLinear: 7, xpExponent: 1.15, maxWeapons: 4, choicesPerLevel: 3, healChoiceAmount: 30 },
+  progression: { xpBase: 5, xpLinear: 5.5, xpExponent: 1.1, maxWeapons: 4, choicesPerLevel: 3, healChoiceAmount: 30 },
 };
 
 export const DEFAULT_STAGE_ID = 'yellow-turban';

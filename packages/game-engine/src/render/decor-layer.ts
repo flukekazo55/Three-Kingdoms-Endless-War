@@ -42,7 +42,7 @@ export class DecorLayer {
 
     const left = view.x - 160;
     const right = view.right + 160;
-    const top = view.y - 260;
+    const top = view.y - 345;
     const bottom = view.bottom + 60;
     for (let i = 0; i < this.active.length; i++) {
       const img = this.active[i]!;
@@ -54,7 +54,7 @@ export class DecorLayer {
       const visible = img.x > left && img.x < right && img.y > top && img.y < bottom;
       img.setVisible(visible);
       if (!visible) continue;
-      // tall prop in front of the player: fade it so the player is never hidden
+      // Tall props occlude by foot Y and fade when they cover the player.
       const behind = py < img.y - 4 && py > img.y - img.displayHeight && Math.abs(px - img.x) < img.displayWidth * 0.4;
       img.setAlpha(behind ? 0.45 : 1);
     }

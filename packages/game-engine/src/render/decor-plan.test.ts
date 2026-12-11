@@ -27,6 +27,10 @@ describe('decor plan', () => {
     expect(town.some((d) => d.key === 'prop-valley-gate' && d.x > 0)).toBe(true);
     expect(town.some((d) => d.key === 'prop-valley-stall' && d.x < 0)).toBe(true);
     expect(town.some((d) => d.key === 'prop-valley-shrine')).toBe(true);
+    const rails = town.filter((d) => d.key === 'prop-valley-bridge-rail');
+    expect(rails).toHaveLength(2);
+    expect(rails[0]!.x).toBe(rails[1]!.x);
+    expect(rails[0]!.y).toBeLessThan(rails[1]!.y);
     expect(town.every((d) => Math.hypot(d.x, d.y) >= 150)).toBe(true);
     expect(planChunk(0, 0, 1)).toEqual(planChunk(0, 0, 42));
   });

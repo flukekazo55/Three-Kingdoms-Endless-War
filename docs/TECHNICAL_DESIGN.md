@@ -64,6 +64,9 @@ insets come from `env(safe-area-inset-*)`.
 | Lifecycle   | `watchLifecycle`     | `visibilitychange`, `blur`, `pagehide`        | `@capacitor/app` pause/resume                  |
 | Platform    | `detectPlatform`     | touch / coarse pointer / Capacitor flag       | same                                           |
 
+The virtual joystick captures the active pointer and clears its movement on release, cancellation,
+or loss of capture. The battle scene resets movement input on pause, level-up, run end and shutdown.
+
 ## Persistence
 
 Key `save` in IndexedDB DB `three-kingdoms-survivors`. Stored data is untrusted: `normalizeSave()` validates

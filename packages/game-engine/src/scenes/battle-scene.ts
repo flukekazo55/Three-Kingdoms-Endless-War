@@ -84,6 +84,7 @@ export class BattleScene extends Phaser.Scene {
       this.cameras.main.shake(80, 0.004);
     });
     sim.events.on('levelUp', (e) => {
+      s.input.reset();
       s.audio.play('levelup');
       s.ui.showLevelUp(
         e.level,
@@ -101,6 +102,7 @@ export class BattleScene extends Phaser.Scene {
       if (MUSIC['boss']) s.audio.music(MUSIC['boss']);
     });
     sim.events.on('runEnded', (r) => {
+      s.input.reset();
       s.audio.music(undefined);
       s.audio.play(r.victory ? 'victory' : 'defeat');
       const { save, newlyUnlocked } = applyRunResult(s.save, r, s.content);
@@ -136,6 +138,7 @@ export class BattleScene extends Phaser.Scene {
     s.audio.music(MUSIC['battle']);
 
     this.events.once('shutdown', () => {
+      s.input.reset();
       window.removeEventListener('keydown', this.onKey);
       this.scale.off('resize', this.onResize, this);
       stopLifecycle();
@@ -194,7 +197,9 @@ export class BattleScene extends Phaser.Scene {
 
   private onResize(size: Phaser.Structs.Size): void {
     this.ground.setSize(size.width, size.height);
-    this.sim.spawnRadius = Math.hypot(size.width, size.height) / 2 + 60;
+    const lookAhead = Math.min(size.height * 0.12, 88);
+    this.cameras.main.setFollowOffset(0, lookAhead);
+    this.sim.spawnRadius = Math.hypot(size.width / 2, size.height / 2 + lookAhead) + 60;
   }
 
   private requestUltimate = (): void => {
@@ -216,6 +221,7 @@ export class BattleScene extends Phaser.Scene {
   private pauseRun(): void {
     if (this.sim.status !== 'running') return;
     this.move.ultimate = false;
+    this.s.input.reset();
     this.sim.pause();
     this.s.audio.setMusicPaused(true);
     this.s.ui.showPause(
