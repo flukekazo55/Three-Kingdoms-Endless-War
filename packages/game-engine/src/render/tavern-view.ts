@@ -58,7 +58,7 @@ export class TavernView {
           strokeThickness: 4,
         })
         .setOrigin(0.5)
-        .setDepth(PAD_DEPTH + 1); // below the rim: the player stands on the centre
+        .setDepth(1e7); // over the player (drawn above everything): he often stands on the rim
 
       // the doorstep touches the back of the circle, so walking out of the door lands in it
       const foot = t.y - radius + 10;

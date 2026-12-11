@@ -8,19 +8,19 @@ PNG ornaments.
 
 ## Design tokens
 
-| Token         | Value                                                                       | Use                                        |
-| ------------- | --------------------------------------------------------------------------- | ------------------------------------------ |
-| Lacquer       | `#22150E` at 88 % opacity                                                   | Panel fill                                 |
-| Lacquer light | `#3A2418`                                                                   | Card fill, inner wells                     |
-| Gold          | `#F2C230` to `#B8862A` gradient                                             | Borders, titles, selected state            |
-| Jade          | `#3CC99A` to `#1F8A66` gradient                                             | EXP bar, confirm buttons, character accent |
-| Cinnabar      | `#E04A3A` to `#B8322A` gradient                                             | HP bar, primary/danger buttons             |
-| Ivory text    | `#FFF6E0`                                                                   | Body text                                  |
-| Radius        | 14 px panels, 10 px cards, 999 px bars                                      |                                            |
-| Border        | 3 px gold, plus a 1 px inner highlight `#FFE9A0` at 50 %                    | The "polished trim" look                   |
-| Shadow        | `0 4px 0 #0006` (chunky, toy-like)                                          | Buttons, cards                             |
-| Touch target  | ≥ 44 px                                                                     | Every button                               |
-| Font          | Rounded sans for numbers and body; brush-style display face for titles only |                                            |
+| Token         | Value                                                                                                                                                         | Use                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Lacquer       | `#22150E` at 88 % opacity                                                                                                                                     | Panel fill                                 |
+| Lacquer light | `#3A2418`                                                                                                                                                     | Card fill, inner wells                     |
+| Gold          | `#F2C230` to `#B8862A` gradient                                                                                                                               | Borders, titles, selected state            |
+| Jade          | `#3CC99A` to `#1F8A66` gradient                                                                                                                               | EXP bar, confirm buttons, character accent |
+| Cinnabar      | `#E04A3A` to `#B8322A` gradient                                                                                                                               | HP bar, primary/danger buttons             |
+| Ivory text    | `#FFF6E0`                                                                                                                                                     | Body text                                  |
+| Radius        | 26 px panels, 18 px buttons and cards, 14 px slots, 999 px bars                                                                                               |                                            |
+| Border        | 3 px gold, plus a 1 px inner highlight `#FFE9A0` at 50 %                                                                                                      | The "polished trim" look                   |
+| Depth (3D)    | Glossy cap (white highlight on the top half) over a thick coloured lip (`0 6px 0`, the button's own dark shade) and a soft drop shadow; bars are glossy tubes | Buttons, cards, panels, HUD                |
+| Touch target  | ≥ 44 px                                                                                                                                                       | Every button                               |
+| Font          | Rounded sans for numbers and body; brush-style display face for titles only                                                                                   |                                            |
 
 **Ornaments:** cloud-scroll corner pieces (CSS borders, top corners), a knot motif at panel title
 caps, and a faint repeating lattice pattern at 6 % opacity inside large panels. They stay decorative only:
@@ -92,7 +92,7 @@ a sticky action row at the bottom.
 
 ## Motion
 
-Ease-out everywhere, with a 150–250 ms duration. Buttons squash slightly to 0.95 on press. Honour
+Springy ease (slight overshoot), 150–400 ms. Buttons rise on hover and sink onto their lip on press; cards hop up and tilt a little on hover; panels bounce in. Never loop a `transform` on a button: e2e clicks wait for it to stand still. Honour
 `prefers-reduced-motion`: no shine, burst or pulse.
 
 ## Status against the current build
