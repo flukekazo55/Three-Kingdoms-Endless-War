@@ -12,6 +12,7 @@ const weapon: WeaponDef = {
   name: 'W',
   description: '',
   kind: 'arc',
+  effect: 'dragon',
   sprite: '',
   base: { damage: 10, cooldown: 1, area: 50, arcDeg: 90, speed: 0, pierce: 0, count: 1, knockback: 0, lifetime: 0 },
   levels: [{ damage: 5 }, { count: 1 }],

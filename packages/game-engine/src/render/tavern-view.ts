@@ -11,7 +11,7 @@ const BROKEN_TINT = 0x6f6a66;
 const HIT_TINT = 0xffb0a0;
 
 interface Inn {
-  building: Phaser.GameObjects.Image;
+  building?: Phaser.GameObjects.Image;
   pad: Phaser.GameObjects.Image[];
   label: Phaser.GameObjects.Text;
   barBg: Phaser.GameObjects.Rectangle;
@@ -35,41 +35,49 @@ export class TavernView {
     private readonly sim: Simulation,
     private readonly def: TavernsDef,
     player: Phaser.GameObjects.Image,
+    city: boolean,
   ) {
     const { radius } = def;
     const buildingKey = scene.textures.exists('prop-valley-inn') ? 'prop-valley-inn' : 'prop-inn';
     const frameH = scene.textures.getFrame(buildingKey).height;
     for (const t of sim.taverns) {
-      const pad = (key: string) =>
-        scene.add
-          .image(t.x, t.y, key)
-          .setScale((textureScale(key) * radius) / PAD_EDGE)
-          .setDepth(PAD_DEPTH);
-      const glow = pad('decal-heal');
-      const runes = pad('decal-heal-runes');
-      // a gentle pulse: the pad is a solid jade dais, so it should never fade to see-through
-      scene.tweens.add({ targets: glow, alpha: { from: 0.85, to: 1 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-      scene.tweens.add({ targets: runes, angle: 360, duration: 18000, repeat: -1 });
       const label = scene.add
-        .text(t.x, t.y + radius + 12, this.healText(), {
-          fontFamily: 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif',
+        .text(t.x, city ? t.y - radius - 18 : t.y + radius + 12, this.healText(), {
+          fontFamily: 'system-ui, sans-serif',
           fontSize: '13px',
           fontStyle: 'bold',
-          color: '#eaffea',
-          stroke: '#1d6b43',
-          strokeThickness: 4,
+          color: '#baffe1',
+          stroke: '#092930',
+          strokeThickness: 3,
         })
         .setOrigin(0.5)
         .setDepth(1e7); // over the player (drawn above everything): he often stands on the rim
 
       // the doorstep touches the back of the circle, so walking out of the door lands in it
       const foot = t.y - radius + 10;
-      const building = scene.add
-        .image(t.x, foot, buildingKey)
-        .setOrigin(0.5, 1 - PROP_FOOT / textureScale(buildingKey) / frameH)
-        .setScale(textureScale(buildingKey))
-        .setDepth(foot);
-      const barY = foot - building.displayHeight - 8;
+      let building: Phaser.GameObjects.Image | undefined;
+      const pads: Phaser.GameObjects.Image[] = [];
+      if (city) {
+        label.setScale(1, 1.35);
+      } else {
+        building = scene.add
+          .image(t.x, foot, buildingKey)
+          .setOrigin(0.5, 1 - PROP_FOOT / textureScale(buildingKey) / frameH)
+          .setScale(textureScale(buildingKey))
+          .setDepth(foot);
+        const pad = (key: string) =>
+          scene.add
+            .image(t.x, t.y, key)
+            .setScale((textureScale(key) * radius) / PAD_EDGE)
+            .setDepth(PAD_DEPTH);
+        const glow = pad('decal-heal');
+        const runes = pad('decal-heal-runes');
+        // a gentle pulse: the pad is a solid jade dais, so it should never fade to see-through
+        scene.tweens.add({ targets: glow, alpha: { from: 0.85, to: 1 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+        scene.tweens.add({ targets: runes, angle: 360, duration: 18000, repeat: -1 });
+        pads.push(glow, runes);
+      }
+      const barY = foot - (building?.displayHeight ?? 355) - 8;
       const barBg = scene.add
         .rectangle(t.x, barY, BAR_W + 4, BAR_H + 4, 0x2a1a12, 0.85)
         .setStrokeStyle(2, 0xf2c230)
@@ -80,7 +88,7 @@ export class TavernView {
         .setOrigin(0, 0.5)
         .setDepth(1e7)
         .setVisible(false);
-      this.inns.push({ building, pad: [glow, runes], label, barBg, bar, lastHp: t.hp, shownSec: -1 });
+      this.inns.push({ building, pad: pads, label, barBg, bar, lastHp: t.hp, shownSec: -1 });
     }
 
     this.sparks = scene.add.particles(0, 0, 'fx-heal', {
@@ -111,7 +119,8 @@ export class TavernView {
   broken(index: number): void {
     const inn = this.inns[index];
     if (!inn) return;
-    this.dust.explode(28, inn.building.x, inn.building.y - 60);
+    const t = this.sim.taverns[index]!;
+    this.dust.explode(28, t.x, t.y - this.def.radius - 50);
     this.scene.cameras.main.shake(220, 0.01);
   }
 
@@ -145,8 +154,7 @@ export class TavernView {
         inn.bar.width = BAR_W * Math.max(0, Math.min(1, ratio));
         inn.bar.fillColor = broken ? 0xb8b2a6 : ratio > 0.5 ? 0x5fd08f : ratio > 0.25 ? 0xf2c230 : 0xe2412e;
       }
-      inn.pad[0]!.setVisible(!broken);
-      inn.pad[1]!.setVisible(!broken);
+      for (const pad of inn.pad) pad.setVisible(!broken);
       if (broken) {
         const sec = Math.ceil(t.rebuild);
         if (sec !== inn.shownSec) {
@@ -154,6 +162,15 @@ export class TavernView {
           inn.label.setText(`Rebuilding… ${sec}s`);
         }
       }
+      if (!b) {
+        // Keep the label clear of the hero's head when they stand in the healing circle.
+        const inside = Math.abs(px - t.x) < 105 && py < t.y + 75 && py > t.y - 265;
+        inn.label.setY(t.y - this.def.radius - (inside ? 132 : 18));
+        continue;
+      }
+      const labelY = t.y + this.def.radius + 12;
+      const coversHero = Math.abs(px - t.x) < 100 && py > labelY - 12 && py < labelY + 110;
+      inn.label.setY(coversHero ? t.y - this.def.radius - 18 : labelY);
       b.setTint(broken ? BROKEN_TINT : hit ? HIT_TINT : 0xffffff);
       const behind = py < b.y - 4 && py > b.y - b.displayHeight && Math.abs(px - b.x) < b.displayWidth * 0.45;
       b.setAlpha(behind ? 0.45 : broken ? 0.85 : 1);
@@ -161,6 +178,6 @@ export class TavernView {
   }
 
   private healText(): string {
-    return `Safe zone · +${this.def.healPerSec} HP/s`;
+    return `Inn  +${this.def.healPerSec} HP/s`;
   }
 }

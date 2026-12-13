@@ -65,7 +65,8 @@ export interface Projectile extends Pooled {
   knockback: number;
   pierceLeft: number;
   life: number;
-  /** Lifetime at launch, so the renderer can play an effect over the whole flight. */
+  /** Retain the launch identity even if the weapon evolves before impact. */
+  weaponId: string;
   maxLife: number;
   sprite: string;
   readonly hits: Int32Array;
@@ -224,6 +225,7 @@ export class Simulation {
       life: 0,
       maxLife: 0,
       sprite: '',
+      weaponId: '',
       hits: new Int32Array(MAX_PROJECTILE_HITS),
       hitCount: 0,
     }));
@@ -249,6 +251,7 @@ export class Simulation {
     const stats = { ...character.stats };
     this.player = { x: 0, y: 0, facingX: 1, facingY: 0, moving: false, hp: stats.maxHp, radius: 14, invuln: 0, stats };
     this.addWeapon(character.startingWeapon);
+    for (const guard of stage.patrol ?? []) this.spawnEnemy(content.enemies[guard.enemyId]!, false, guard);
   }
 
   // ---------------------------------------------------------------- public API
@@ -332,8 +335,12 @@ export class Simulation {
     const s = p.stats;
     p.moving = input.x !== 0 || input.y !== 0;
     if (p.moving) {
+      const fromX = p.x;
+      const fromY = p.y;
       p.x += input.x * s.moveSpeed * dt;
       p.y += input.y * s.moveSpeed * dt;
+      this.slidePastBuildings(p, p.radius, 0);
+      p.moving = Math.abs(p.x - fromX) + Math.abs(p.y - fromY) > 1e-6;
       const len = Math.hypot(input.x, input.y);
       p.facingX = input.x / len;
       p.facingY = input.y / len;
@@ -375,7 +382,7 @@ export class Simulation {
     }
   }
 
-  private spawnEnemy(def: EnemyDef, force = false): boolean {
+  private spawnEnemy(def: EnemyDef, force = false, position?: { x: number; y: number }): boolean {
     let e = this.enemies.acquire();
     if (!e && force) {
       // Recycle any non-boss enemy so the boss always appears.
@@ -386,11 +393,11 @@ export class Simulation {
       }
     }
     if (!e) return false;
-    const a = this.rng.next() * Math.PI * 2;
+    const a = position ? 0 : this.rng.next() * Math.PI * 2;
     const minutes = this.elapsed / 60;
     e.def = def;
-    e.x = this.player.x + Math.cos(a) * this.spawnRadius;
-    e.y = this.player.y + Math.sin(a) * this.spawnRadius;
+    e.x = position?.x ?? this.player.x + Math.cos(a) * this.spawnRadius;
+    e.y = position?.y ?? this.player.y + Math.sin(a) * this.spawnRadius;
     e.maxHp = e.hp = def.hp * (1 + this.stage.hpGrowthPerMin * minutes);
     e.kx = e.ky = 0;
     e.hitFlash = 0;
@@ -435,10 +442,33 @@ export class Simulation {
         e.y += oy * push;
       }
 
+      this.slidePastBuildings(e, r, e.def.speed * dt);
       if (e.def.skills) this.useSkills(e, dist, dt);
 
       // Contact damage.
       if (dist < r + p.radius) this.hurtPlayer(e.def.damage);
+    }
+  }
+
+  private slidePastBuildings(unit: { x: number; y: number }, radius: number, chaseStep: number): void {
+    const buildings = this.stage.foundations;
+    if (!buildings) return;
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i]!;
+      const limit = b.radius + radius;
+      const dx = unit.x - b.x;
+      const dy = unit.y - b.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= limit * limit) continue;
+
+      // Enemies approaching head-on need a tangent to get around the building even on a perfect centre line.
+      const cross = dx * (this.player.y - b.y) - dy * (this.player.x - b.x);
+      const tangent = (cross < 0 ? -chaseStep : chaseStep) / limit;
+      const x = dx - dy * tangent;
+      const y = dy + dx * tangent;
+      const length = Math.hypot(x, y);
+      unit.x = b.x + (length ? (x / length) * limit : limit);
+      unit.y = b.y + (length ? (y / length) * limit : 0);
     }
   }
 
@@ -689,6 +719,7 @@ export class Simulation {
       pr.life = s.lifetime;
       pr.maxLife = s.lifetime;
       pr.sprite = w.def.sprite;
+      pr.weaponId = w.def.id;
       pr.hitCount = 0;
       // radius = how far it flies, arcDeg 0 marks a projectile
       this.emitFire(w.def.id, w.def.sprite, angle, distance, 0);

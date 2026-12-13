@@ -1,10 +1,25 @@
 import type { StageDef } from '@tks/game-core';
+import layout from './taoyuan-layout.json';
+
+// The map anchors are front steps. Keep the foundations behind them and the lanes between shops open.
+const foundations = layout.inns.map(([x, y]) => ({ x: x!, y: y! - 94, radius: 91 }));
+for (const site of layout.landmarks) {
+  if (site.name !== 'hall' && site.name !== 'house') continue;
+  const offset = site.name === 'hall' ? 34 : -30;
+  foundations.push({ x: site.x + (site.flip ? -offset : offset), y: site.y - 89, radius: 74 });
+}
 
 export const stages: Record<string, StageDef> = {
   'yellow-turban': {
     id: 'yellow-turban',
     name: 'Yellow Turban Rebellion',
-    description: 'Grassland villages overrun by rebels. Survive until Zhang Jiao shows himself, then defeat him.',
+    foundations,
+    patrol: [
+      { enemyId: 'yt-soldier', x: -380, y: 61 },
+      { enemyId: 'yt-soldier', x: 408, y: 70 },
+      { enemyId: 'yt-soldier', x: 14, y: 397 },
+    ],
+    description: 'Taoyuan’s market streets are overrun by rebels. Survive until Zhang Jiao shows himself, then defeat him.',
     durationSec: 10 * 60,
     bossId: 'zhang-jiao',
     // five inns: one by the spawn, four a long walk out in different directions

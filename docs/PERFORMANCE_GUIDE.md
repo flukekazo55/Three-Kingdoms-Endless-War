@@ -4,21 +4,21 @@ Targets (engineering goals, not guarantees): **60 FPS desktop, 30–60 FPS mobil
 
 ## What's in place
 
-| Technique                  | Where                                                                                 |
-| -------------------------- | ------------------------------------------------------------------------------------- |
-| Object pooling             | `Pool<T>` for enemies, projectiles, gems; renderer reuses one image per slot          |
-| Spatial hashing            | `SpatialHash`: typed arrays, counting-sort rebuild each step, dedup by stamp          |
-| Fixed timestep             | 60 Hz, max 5 steps/frame, then drop time                                              |
-| No allocation in hot loops | Preallocated scratch arrays; events only for rare things                              |
-| Camera culling             | Renderer skips and hides entities outside `worldView` + 96 px                         |
-| Batching                   | All unit images share a few textures; WebGL batches them. Real art goes into atlases  |
-| Limited effects            | Slash effects: fixed ring of 4 (low) / 12 (high)                                      |
-| Quality setting            | `low` (mobile default): fewer effects, no procedural enemy bobbing, boss HP bars only |
-| WebGL antialiasing         | Canvas multisampling is off. `high` still uses linear texture filtering.              |
-| Animation frame updates    | Enemy and gem sprites update their texture frame only when the frame changes.         |
-| DOM HUD diffing            | DOM writes only when a displayed value changes                                        |
+| Technique                  | Where                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| Object pooling             | `Pool<T>` for enemies, projectiles, gems; renderer reuses one image per slot       |
+| Spatial hashing            | `SpatialHash`: typed arrays, counting-sort rebuild each step, dedup by stamp       |
+| Fixed timestep             | 60 Hz, max 5 steps/frame, then drop time                                           |
+| No allocation in hot loops | Preallocated scratch arrays; events only for rare things                           |
+| Camera culling             | Renderer skips and hides entities outside `worldView` + 96 px                      |
+| Batching                   | 3D units share a single rig per model and one instanced draw per joint             |
+| Limited effects            | Separate pools for attacks, ultimates, hit sparks and enemy effects                |
+| Quality setting            | `low` (mobile default): fewer effects, smaller shadow map, boss HP bars only       |
+| WebGL antialiasing         | Battle multisampling is off. Only the small roster preview uses multisampling.    |
+| Animation                  | 3D units interpolate between ticks. Both views share one combat texture atlas.    |
+| DOM HUD diffing            | DOM writes only when a displayed value changes                                     |
 
-## Measured so far (actually run)
+## Historical sprite-renderer measurements
 
 | Scenario                                                | Result                                      |
 | ------------------------------------------------------- | ------------------------------------------- |
@@ -51,5 +51,5 @@ and record the numbers here.
 
 ## Next levers if needed
 
-Render interpolation (smoothness), a `Blitter` or custom batch for enemies, SoA typed arrays for enemy
+Detail reduction for distant crowds, SoA typed arrays for enemy
 positions, a simulation Web Worker, lower `devicePixelRatio` on `low` quality.

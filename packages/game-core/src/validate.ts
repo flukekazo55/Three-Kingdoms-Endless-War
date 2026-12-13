@@ -1,4 +1,16 @@
-import type { ContentDB } from './types';
+import type { ContentDB, SkillEffect, WeaponKind } from './types';
+
+// Only projectile families have a sprite that can travel independently of the caster.
+const effectKind: Record<SkillEffect, WeaponKind> = {
+  dragon: 'arc',
+  thunder: 'arc',
+  phoenix: 'arc',
+  lion: 'arc',
+  ice: 'projectile',
+  falcon: 'projectile',
+  wind: 'projectile',
+  starfall: 'projectile',
+};
 
 /** Returns a list of broken references / invalid values. Empty means the content is usable. */
 export function validateContent(c: ContentDB): string[] {
@@ -22,9 +34,11 @@ export function validateContent(c: ContentDB): string[] {
   }
   for (const [key, w] of Object.entries(c.weapons)) {
     check(key === w.id, `weapon key ${key} != id ${w.id}`);
+    check(effectKind[w.effect] === w.kind, `weapon ${w.id}: invalid effect for ${w.kind}`);
     check(w.base.cooldown > 0, `weapon ${w.id}: cooldown must be > 0`);
     if (w.evolution) {
       const target = c.weapons[w.evolution.into];
+      check(target?.effect === w.effect, `weapon ${w.id}: evolution must share its effect family`);
       check(Object.hasOwn(c.passives, w.evolution.requiresPassive), `weapon ${w.id}: unknown evolution passive`);
       check(
         target?.offered === false && !target.evolution && target.id !== w.id,
@@ -44,6 +58,13 @@ export function validateContent(c: ContentDB): string[] {
   for (const [key, s] of Object.entries(c.stages)) {
     check(key === s.id, `stage key ${key} != id ${s.id}`);
     check(s.bossId in c.enemies, `stage ${s.id}: unknown boss ${s.bossId}`);
+    for (const guard of s.patrol ?? []) {
+      check(guard.enemyId in c.enemies, `stage ${s.id}: unknown patrol enemy ${guard.enemyId}`);
+      check(Number.isFinite(guard.x) && Number.isFinite(guard.y), `stage ${s.id}: invalid patrol position`);
+    }
+    for (const b of s.foundations ?? []) {
+      check(Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.radius) && b.radius > 0, `stage ${s.id}: invalid foundation`);
+    }
     if (s.taverns) {
       const { spots, radius, healPerSec, maxHp, damageTakenMultiplier, rebuildSec } = s.taverns;
       check(

@@ -16,3 +16,5 @@ export const content: ContentDB = {
 };
 
 export const DEFAULT_STAGE_ID = 'yellow-turban';
+
+export { default as taoyuanLayout } from './taoyuan-layout.json';

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 interface SimState {
   status: string;
+  motion?: { yaw: number; stride: number; gait: number };
   level: number;
   x: number;
   y: number;
@@ -30,7 +31,52 @@ test('menu offers the ready generals', async ({ page }) => {
   await expect(page.getByTestId('char-huang-zhong')).toBeEnabled();
   await expect(page.getByTestId('char-ma-chao')).toBeEnabled();
   await expect(page.locator('[data-testid^="char-"]')).toHaveCount(7);
-  await expect(page.locator('canvas')).toBeVisible();
+  const portraits = page.locator('.tks-general .tks-avatar');
+  await expect(portraits).toHaveCount(7);
+  const cells = await portraits.evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundPosition));
+  expect(new Set(cells).size).toBe(7);
+  await expect(page.locator('#game > canvas')).toBeVisible();
+  await expect(page.getByTestId('portrait')).toHaveAttribute('data-sprite', 'char-guan-yu');
+  await page.getByTestId('char-ma-chao').click();
+  const selected = page.getByTestId('char-ma-chao').locator('.tks-avatar');
+  const cell = await selected.evaluate((el) => getComputedStyle(el).backgroundPosition);
+  await expect(page.getByTestId('portrait')).toHaveAttribute('data-sprite', 'char-ma-chao');
+  await expect(page.getByTestId('portrait')).toHaveCount(1);
+  await page.getByTestId('start').click();
+  await expect(page.getByTestId('city')).toBeVisible();
+  await expect(page.locator('.tks-face .tks-avatar')).toHaveCSS('background-position', cell);
+  await expect(page.getByTestId('portrait')).toHaveCount(0);
+  const assets = await page.evaluate(() => performance.getEntriesByType('resource').map((entry) => decodeURIComponent(entry.name)));
+  expect(assets.filter((name) => /@\d+x\d+.*\.png/i.test(name))).toEqual([]);
+});
+
+test('the guide and the general preview support keyboard navigation and return to title', async ({ page }) => {
+  await page.goto('/?debug&seed=1');
+  await page.getByRole('button', { name: 'How to play' }).click();
+  await expect(page.getByRole('heading', { name: 'How to play' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('char-guan-yu')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('char-zhuge-liang')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Zhuge Liang' })).toBeVisible();
+  await expect(page.getByText('Eight Gates Tempest')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('char-guan-yu')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByTestId('begin')).toBeVisible();
+  await expect(page.getByTestId('portrait')).toHaveCount(0);
+});
+
+test('reduced motion uses a static render of the selected general', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?debug');
+  await page.getByTestId('begin').click();
+  await page.getByTestId('char-liu-bei').click();
+  await expect(page.getByTestId('portrait')).toHaveCount(0);
+  const image = page.locator('.tks-stage img');
+  await expect(image).toHaveAttribute('src', /char-liu-bei.*\.png/);
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
 });
 
 test('player moves, enemies chase, auto attack kills', async ({ page, isMobile }) => {
@@ -59,6 +105,38 @@ test('player moves, enemies chase, auto attack kills', async ({ page, isMobile }
 
   await expect.poll(async () => (await state(page))!.enemies, { timeout: 10_000 }).toBeGreaterThan(0);
   await expect.poll(async () => (await state(page))!.kills, { timeout: 30_000 }).toBeGreaterThan(0);
+});
+
+test('the 3D rig turns, freezes while paused and is replaced on retry', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard movement');
+  await startRun(page);
+  const city = page.getByTestId('city');
+  await expect(city).toBeVisible();
+  await page.keyboard.down('w');
+  await expect.poll(async () => (await state(page))?.motion?.gait).toBeGreaterThan(0.75);
+  await expect.poll(async () => (await state(page))?.motion?.yaw).toBeCloseTo(Math.PI, 1);
+  await page.keyboard.press('Escape');
+  await page.keyboard.up('w');
+  await expect(page.getByTestId('pause-menu')).toBeVisible();
+  const paused = (await state(page))!.motion;
+  await page.waitForTimeout(180);
+  expect((await state(page))!.motion).toEqual(paused);
+  await page.getByTestId('restart').click();
+  await expect.poll(async () => (await state(page))?.motion?.gait).toBe(0);
+  await expect(city).toHaveCount(1);
+  await page.setViewportSize({ width: 840, height: 520 });
+  await expect(city).toHaveJSProperty('width', 840);
+  await expect(city).toHaveJSProperty('height', 520);
+});
+
+test('the sprite battlefield stays playable when the city kit cannot load', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'asset fallback');
+  await page.route('**/*.glb', (route) => route.abort());
+  await startRun(page);
+  await expect(page.getByTestId('city')).toHaveCount(0);
+  await page.keyboard.down('a');
+  await expect.poll(async () => (await state(page))?.x).toBeLessThan(-40);
+  await page.keyboard.up('a');
 });
 
 test('touch joystick stops when it loses pointer capture', async ({ page, isMobile }) => {
@@ -114,12 +192,21 @@ test('touch joystick stops when it loses pointer capture', async ({ page, isMobi
 
 test('level up shows choices and resumes after picking', async ({ page }) => {
   await startRun(page);
-  await page.evaluate(() => (window as unknown as { __TKS__: { grantXp(n: number): void } }).__TKS__.grantXp(5));
-  await expect(page.getByTestId('choice-0').locator('img')).toHaveJSProperty('naturalWidth', 160);
+  const xp = page.getByRole('progressbar', { name: 'Experience' });
+  await expect(xp.locator('img')).toHaveAttribute('src', /xp-sky.*\.png/);
+  await expect(xp.locator('img')).toHaveJSProperty('naturalWidth', 128);
+  const grant = (amount: number) =>
+    page.evaluate((n) => (window as unknown as { __TKS__: { grantXp(n: number): void } }).__TKS__.grantXp(n), amount);
+  await grant(2);
+  await expect(xp).toHaveAttribute('aria-valuenow', '2');
+  await expect(xp).toHaveAttribute('aria-valuemax', '5');
+  await grant(3);
+  await expect(page.getByTestId('choice-0').locator('img')).toHaveJSProperty('naturalWidth', 192);
   expect((await state(page))!.status).toBe('levelup');
   await page.getByTestId('choice-0').click();
   await expect.poll(async () => (await state(page))!.status).toBe('running');
   expect((await state(page))!.level).toBe(2);
+  await expect(xp).toHaveAttribute('aria-valuenow', '0');
 });
 
 test('pause and restart', async ({ page, isMobile }) => {
@@ -182,6 +269,6 @@ test('ultimate starts ready and enters cooldown via keyboard or touch', async ({
   else await page.keyboard.press('Space');
   await expect(ultimate).toBeDisabled();
   await expect(ultimate).toHaveText(/Azure Dragon Judgment · \d+s/);
-  await expect(ultimate.locator('img')).toHaveJSProperty('naturalWidth', 160);
-  await expect(page.locator('.tks-emergency-item img')).toHaveJSProperty('naturalWidth', 160);
+  await expect(ultimate.locator('img')).toHaveJSProperty('naturalWidth', 192);
+  await expect(page.locator('.tks-emergency-item img')).toHaveJSProperty('naturalWidth', 192);
 });

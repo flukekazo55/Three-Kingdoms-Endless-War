@@ -15,7 +15,7 @@ import icons as kit
 import props as props
 
 ASSETS = ROOT / "packages" / "game-assets" / "assets"
-LAYOUT = json.loads((ROOT / "packages/game-engine/src/render/taoyuan-layout.json").read_text())
+LAYOUT = json.loads((ROOT / "packages/game-content/src/taoyuan-layout.json").read_text())
 CHUNK = 1024
 TILE = 512
 UNITS = 50

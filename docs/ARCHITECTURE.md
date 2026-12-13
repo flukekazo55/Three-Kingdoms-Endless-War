@@ -8,7 +8,7 @@
              └───────────────────────────────────┬────────────────────────────────────────────┘
                                                  │
 ┌────────────────────────────────────── @tks/game-engine (Phaser 4) ─────────────────────────────────────┐
-│  BootScene → MenuScene → BattleScene         EntityRenderer (sim state → pooled sprites)              │
+│  BootScene → MenuScene → BattleScene         EntityRenderer (3D models + effects)              │
 │  composition root: builds GameServices, fixed-timestep loop, wires sim events → UI/audio/camera       │
 └──────┬───────────────┬─────────────────┬──────────────────┬───────────────────┬────────────────────────┘
        │               │                 │                  │                   │
@@ -27,7 +27,9 @@
 2. `BattleScene.update` runs `Simulation.step(1/60, input)` 0–5 times (fixed timestep accumulator).
 3. `Simulation` mutates its state and emits low-frequency events (`levelUp`, `weaponFired`,
    `playerHurt`, `bossSpawned`, `runEnded`).
-4. `EntityRenderer.render()` reads the state and positions pooled Phaser images, culling off-screen ones.
+4. `EntityRenderer.render()` updates pooled effects and visible units. `BattleWorld` samples the rigs,
+   then draws the city and crowd when Phaser finishes following the player. Browsers without WebGL2
+   use the sprite view. See [ADR 0009](adr/0009-3d-battle-view.md).
 5. `GameUI.updateHud()` updates the DOM only when a displayed value changed.
 
 ## Why this shape

@@ -14,7 +14,7 @@ import sys
 import bpy
 from mathutils import Euler, Vector
 
-ICON = 160  # px: a 48 px slot on a 3x screen
+ICON = 192  # A 64 px slot on a 3x screen
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "packages", "game-assets", "assets", "icons")
 ONLY = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -25,7 +25,7 @@ _mats = {}
 
 
 def mat(name, color, metal=0.0, rough=0.4, emit=None, strength=0.0, coat=0.6):
-    key = (name, emit, strength)
+    key = (name, color, metal, rough, emit, strength, coat)
     if key in _mats:
         return _mats[key]
     m = bpy.data.materials.new(f"{name}-{len(_mats)}")
@@ -42,41 +42,70 @@ def mat(name, color, metal=0.0, rough=0.4, emit=None, strength=0.0, coat=0.6):
     return m
 
 
-GOLD = (1.0, 0.68, 0.18)
-SILVER = (0.62, 0.70, 0.84)
+def rgb(hex_value):
+    return tuple(((hex_value >> shift & 255) / 255) ** 2.2 for shift in (16, 8, 0))
+
+
+def lacquer(name, shade, base, edge, metal=False):
+    """Broad bands of reflected colour keep the relief legible at 24 px."""
+    key = (name, shade, base, edge)
+    if key in _mats:
+        return _mats[key]
+    m = mat(name, rgb(base), 0.21 if metal else 0.045, 0.29 if metal else 0.39, coat=0.25)
+    nt = m.node_tree
+    p = nt.nodes["Principled BSDF"]
+    normal = nt.nodes.new("ShaderNodeNewGeometry")
+    dot = nt.nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    dot.inputs[1].default_value = (-0.53, -0.54, 0.65)
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.interpolation = "EASE"
+    stops = ramp.color_ramp.elements
+    stops[0].color, stops[1].color = (*rgb(shade), 1), (*rgb(edge), 1)
+    stops.new(0.52).color = (*rgb(base), 1)
+    if metal:
+        stops.new(0.68).color = (*rgb(edge), 1)
+        stops.new(0.78).color = (*rgb(base), 1)
+    nt.links.new(normal.outputs["Normal"], dot.inputs[0])
+    nt.links.new(dot.outputs["Value"], ramp.inputs["Fac"])
+    for socket in ("Base Color", "Emission Color"):
+        nt.links.new(ramp.outputs["Color"], p.inputs[socket])
+    p.inputs["Emission Strength"].default_value = 0.32 if metal else 0.21
+    normal.location, dot.location, ramp.location = (-900, 250), (-680, 250), (-460, 250)
+    _mats[key] = m
+    return m
 
 
 def palette(glow):
-    """Materials for one icon; an evolved icon makes its metal glow in `glow`."""
-    e = glow if glow else None
-    return {
+    P = {
         "ascended": glow is not None,
-        "bronze": mat("bronze", (0.48, 0.20, 0.042), 0.57, 0.34),
-        "ivory": mat("ivory", (0.76, 0.81, 0.90), 0.04, 0.36),
-        "gold": mat("gold", GOLD, 0.55, 0.25, e, 0.6 if e else 0),
-        "silver": mat("silver", SILVER, 0.5, 0.15, e, 1.2 if e else 0),
-        "red": mat("red", (0.75, 0.06, 0.06), 0.0, 0.35),
-        "jade": mat("jade", (0.05, 0.62, 0.40), 0.0, 0.3),
-        "green": mat("green", (0.08, 0.42, 0.18), 0.0, 0.4),
-        "blue": mat("blue", (0.08, 0.20, 0.65), 0.0, 0.4),
-        "purple": mat("purple", (0.38, 0.10, 0.55), 0.0, 0.4),
-        "dark": mat("dark", (0.10, 0.05, 0.05), 0.0, 0.45),
-        "wood": mat("wood", (0.42, 0.20, 0.07), 0.0, 0.55, coat=0.3),
-        "white": mat("white", (0.97, 0.95, 0.90), 0.0, 0.5, (1.0, 0.97, 0.92), 0.25, coat=0.2),
-        "lilac": mat("lilac", (0.70, 0.60, 0.95), 0.0, 0.5, coat=0.2),
-        "ruby": mat("ruby", (0.95, 0.08, 0.15), 0.0, 0.1, (1.0, 0.1, 0.2), 0.8),
-        "emerald": mat("emerald", (0.1, 0.9, 0.5), 0.0, 0.1, (0.1, 1.0, 0.5), 0.8),
-        "sapphire": mat("sapphire", (0.1, 0.4, 1.0), 0.0, 0.1, (0.2, 0.5, 1.0), 0.8),
-        "string": mat("string", (0.95, 0.92, 0.8), 0.0, 0.6, coat=0.0),
-        "skin": mat("skin", (0.96, 0.86, 0.66), 0.0, 0.5, coat=0.2),
-        "tan": mat("tan", (0.93, 0.74, 0.48), 0.0, 0.45),
-        "leaf": mat("leaf", (0.22, 0.72, 0.22), 0.0, 0.4),
-        "pink": mat("pink", (1.0, 0.55, 0.62), 0.0, 0.35, (1.0, 0.5, 0.6), 0.15),
-        "blush": mat("blush", (1.0, 0.45, 0.5), 0.0, 0.6, coat=0.0),
-        "black": mat("black", (0.03, 0.02, 0.02), 0.0, 0.2),
-        "paper": mat("paper", (0.98, 0.93, 0.80), 0.0, 0.6, (1.0, 0.95, 0.85), 0.15, coat=0.0),
-        "spark": mat("sparkblue", (0.2, 0.6, 1.0), 0.0, 0.3, (0.2, 0.6, 1.0), 1.0),
+        "bronze": lacquer("Copper", 0x540F28, 0xEC6D1B, 0xFFDF7A, True),
+        "gold": lacquer("Gilt", 0x86200D, 0xFFB42E, 0xFFF9B7, True),
+        "silver": lacquer("Moon silver", 0x243676, 0xA1DBFC, 0xFFFFFF, True),
+        "ivory": lacquer("Ivory", 0x533761, 0xFAD591, 0xFFFFEF),
+        "white": lacquer("Pearl", 0x344874, 0xDEEFFF, 0xFFFFFF),
+        "red": lacquer("Vermilion", 0x4B031A, 0xE62125, 0xFF9225),
+        "pink": lacquer("Peach bloom", 0xAB0B49, 0xFF6686, 0xFFF3C3),
+        "jade": lacquer("Jade", 0x062239, 0x00C196, 0x81FFDA),
+        "green": lacquer("Pine", 0x031333, 0x007759, 0x60FF92),
+        "blue": lacquer("Cobalt", 0x090A36, 0x1952E5, 0x50F7FF),
+        "purple": lacquer("Night silk", 0x11042A, 0x7721D9, 0xFAA4FF),
+        "dark": lacquer("Lacquer", 0x080419, 0x2B1935, 0x94646C),
+        "wood": lacquer("Rosewood", 0x260A1B, 0x912C17, 0xFFBB45),
+        "lilac": lacquer("Lilac", 0x261057, 0xB760FF, 0xFBEBFF),
+        "black": mat("Ink", (0.009, 0.004, 0.014), rough=0.32),
+        "tan": lacquer("Amber", 0x6D1F0A, 0xEE9A40, 0xFFF2B6),
+        "leaf": lacquer("Leaf", 0x00382A, 0x6ECD23, 0xFFFB63),
+        "paper": lacquer("Parchment", 0xA24A26, 0xFFD27C, 0xFFFFE3),
+        "string": mat("Silk", (1, 0.78, 0.41), emit=(1, 0.69, 0.22), strength=0.5),
+        "ruby": lacquer("Ruby", 0x570521, 0xF40822, 0xFFD35D, True),
+        "emerald": lacquer("Emerald", 0x053047, 0x00E897, 0xDBFFFF, True),
+        "sapphire": lacquer("Sapphire", 0x0C1174, 0x149DFF, 0xB0FFFF, True),
+        "spark": mat("Glint", (1, 1, 1), emit=(1, 0.98, 0.65), strength=1.8),
     }
+    if glow:
+        P["aura"] = mat("Spirit", glow, 0.12, 0.24, glow, 1.1)
+    return P
 
 
 # ---------------------------------------------------------------- primitives
@@ -189,7 +218,7 @@ def star(loc, size, m):
 def green_dragon_blade(P):
     gold, silver, jade = P["gold"], P["silver"], P["jade"]
     green, red, leaf = P["green"], P["red"], P["leaf"]
-    enamel = mat("deep jade enamel", (0.012, 0.25, 0.13), 0.35, 0.23)
+    enamel = P["blue"] if P["ascended"] else P["green"]
 
     # A continuous cutting edge wraps over the jade inset and ends in an upturned point.
     cutting_edge = [(-0.33, 0.48), (-0.38, 0.87), (-0.40, 1.21), (-0.49, 1.15),
@@ -207,6 +236,10 @@ def green_dragon_blade(P):
     if P["ascended"]:
         petal((0.16, 0.66), (0.83, 1.18), 0.16, 0.10, 0.11, gold)
         petal((0.12, 0.60), (0.69, 1.03), 0.10, 0.073, 0.096, P["sapphire"])
+        for i in range(3):
+            plume((0.08, 0.56), (0.75 + i * 0.18, 1.75 - i * 0.47), 0.13, 0.14,
+                  P["jade"], P["aura"] if i != 1 else gold, 0.046)
+    plume((0.23, 0.26), (1.04, -0.44), 0.13, 0.19, red, P["bronze"], 0.05)
     for side in (-1, 1):
         tube(spine, 0.027, gold).location.y = side * 0.062
         tube([(0.50, 1.68), (0.39, 1.79), (0.52, 1.98), (0.43, 2.09),
@@ -325,10 +358,47 @@ def wrapped_grip(z0, z1, radius, wrap, seam, x=0, turns=10):
     return grip
 
 
-def shield_jewel(z, P, stone, radius=0.13, x=0):
-    y = -radius * 0.8
-    ring(radius, z, P["gold"], radius * 0.24, x=x, y=y, rot=(math.pi / 2, 0, 0))
-    return ball(radius * 0.77, (x, y - 0.035, z), stone, (1, 0.66, 1))
+def shield_jewel(z, P, stone, radius=0.13, x=0, y=None):
+    if y is None:
+        y = -radius * 0.86
+    ring(radius, z, P["gold"], radius * 0.27, x=x, y=y, rot=(math.pi / 2, 0, 0))
+    ball(radius * 0.88, (x, y - radius * 0.20, z), stone, (1, 0.66, 1))
+    ball(radius * 0.19, (x - radius * 0.29, y - radius * 0.76, z + radius * 0.27), P["spark"])
+
+
+def plume(start, end, bow, width, body, shine, y=0):
+    """Raised half of a curved leaf catches light along the central fold."""
+    ax, az = start
+    bx, bz = end
+    length = math.hypot(bx - ax, bz - az)
+    nx, nz = (bz - az) / length, (ax - bx) / length
+    vertices, faces = [(ax, y, az)] * 3, []
+    for i in range(1, 13):
+        u = i / 12
+        f = math.sin(math.pi * u)
+        for j in (-1, 0, 1):
+            w = (bow + j * width) * f
+            vertices.append((ax + (bx - ax) * u + nx * w, y - (0.14 if j else 0.75) * width * f,
+                             az + (bz - az) * u + nz * w))
+        for j in (0, 1):
+            k = (i - 1) * 3 + j
+            faces.append((k, k + 1, k + 4, k + 3))
+    me = bpy.data.meshes.new("Folded silk")
+    me.from_pydata(vertices, [], faces)
+    o = bpy.data.objects.new("Folded silk", me)
+    bpy.context.collection.objects.link(o)
+    _finish(o, body)
+    me.materials.append(shine)
+    for i, polygon in enumerate(me.polygons):
+        polygon.material_index = i % 2
+
+
+def wings(P, x, z, size, y, pigment, up=1):
+    for side in (-1, 1):
+        for i in range(3):
+            tip = (x + side * (1 - i * 0.12) * size, z + (0.92 - i * 0.38) * size * up)
+            plume((x, z), tip, side * up * size * 0.14, size * 0.147, pigment if i == 1 else P["bronze"],
+                  P["gold"] if i != 1 else P["ivory"], y - i * size * 0.045)
 
 
 def petal(start, end, bow, width, thickness, material, y=0):
@@ -356,11 +426,15 @@ def serpent_spear(P):
     for z, r in ((-1.95, 0.12), (-1.42, 0.12), (-0.46, 0.12), (0.52, 0.139), (0.76, 0.16)):
         ring(r, z, gold, 0.027)
     cone(0.13, 0.28, (0, 0, -2.08), gold, (math.pi, 0, 0))
+    for side in (-1, 1):
+        plume((0, 0.48), (side * 0.44, -0.16), side * 0.19, 0.13, P["red"], P["bronze"])
+        if flared:
+            plume((0, 0.68), (side * 0.45, 1.6), side * 0.054, 0.098, P["purple"], P["aura"])
     profile, ridge = [], []
     for i in range(39):
         t = i / 38
-        x = (0.34 if flared else 0.25) * math.sin(3.7 * math.pi * t) * (1 - t * 0.55)
-        w = (0.12 + 0.035 * math.sin(t * math.tau * 2)) * (1 - t) + 0.003
+        x = (0.34 if flared else 0.25) * math.sin(3.15 * math.pi * t) * (1 - t * 0.55)
+        w = (0.184 + 0.038 * math.sin(t * math.tau * 2)) * (1 - t ** 2) + 0.003
         profile.append((0.85 + t * (1.72 if flared else 1.48), x - w, x + w))
         ridge.append(x)
     faceted_blade(profile, ridge, iron)
@@ -368,7 +442,9 @@ def serpent_spear(P):
     for side in (-1, 1):
         petal((side * 0.05, 0.58), (side * (0.38 if flared else 0.26), 1.1), side * 0.13, 0.102, 0.079, gold)
         ball(0.078, (side * 0.126, -0.063, 0.76), P["ruby"], (1, 0.65, 0.65))
-    shield_jewel(0.62, P, P["ruby"])
+    shield_jewel(0.62, P, P["aura"] if flared else P["ruby"], 0.173, y=-0.17)
+    for i in (-1, 1):
+        plume((0, 0.52), (i * 0.44, 1.07), i * 0.09, 0.073, P["bronze"], gold, -0.12)
 
 
 def phoenix_twin_swords(P):
@@ -378,12 +454,12 @@ def phoenix_twin_swords(P):
         sword = bpy.data.objects.new("Phoenix sword", None)
         bpy.context.collection.objects.link(sword)
         sword.parent = origin
-        sword.location = (direction * 0.42, direction * 0.09, 0)
-        sword.rotation_euler.y = direction * math.radians(21)
+        sword.location = (direction * 0.26, direction * 0.13, 0)
+        sword.rotation_euler.y = direction * math.radians(31)
         _parent = sword
         gilded = P["gold"]
         blade_tip = 1.78 if P["ascended"] else 1.52
-        faceted_blade([(0.0, -0.12, 0.12), (0.29, -0.173, 0.174), (1.14, -0.142, 0.177),
+        faceted_blade([(0.0, -0.15, 0.15), (0.29, -0.23, 0.23), (1.14, -0.18, 0.21),
                        (blade_tip, 0.024, 0.029)], [0, 0, 0.025, 0.027], P["silver"])
         tube([(0, 0.23), (0.015, 0.81), (0.025, blade_tip - 0.22)], 0.019, gilded).location.y = -0.074
         wrapped_grip(-0.60, -0.06, 0.077, P["red"], P["dark"], turns=8)
@@ -395,13 +471,18 @@ def phoenix_twin_swords(P):
                       0.059, 0.067, gilded if layer % 2 == 0 else P["red"], y=-layer * 0.018)
         shield_jewel(0.0, P, P["ruby"], 0.102)
         gem(0.107, (0, 0, -0.69), gilded).scale.z = 1.35
+        plume((0, 0.09), (0.023, blade_tip - 0.13), 0.004, 0.083, P["red"], P.get("aura", gilded), -0.09)
+        plume((0, 0.026), (direction * 0.57, -0.55), direction * 0.1, 0.10, P["red"], P["bronze"], 0.04)
+        if P["ascended"]:
+            plume((direction * 0.1, 0), (direction * 0.46, 0.91), direction * 0.062, 0.11,
+                  P["red"], P["aura"], 0.03)
     _parent = origin
 
 
 def white_lion_spear(P):
     gold, steel = P["gold"], P["silver"]
     long = P["ascended"]
-    cyl(0.093, -2.04, 0.85, P["purple"])
+    cyl(0.105, -2.04, 0.85, P["red"])
     wrapped_grip(-1.59, -0.58, 0.114, P["white"], P["lilac"], turns=11)
     for z in (-1.98, -1.61, -0.55, 0.44, 0.82):
         ring(0.12, z, gold, 0.025)
@@ -417,6 +498,14 @@ def white_lion_spear(P):
     ball(0.19, (0, -0.05, 0.71), gold, (0.98, 0.8, 0.94))
     ball(0.096, (0, -0.21, 0.62), P["white"], (1.2, 0.62, 0.8))
     ball(0.041, (0, -0.255, 0.659), P["dark"], (1, 0.45, 0.72))
+    plume((0, 0.73), (0, 1.90 if long else 1.61), 0, 0.117, P["bronze"], gold, -0.116)
+    for side in (-1, 1):
+        for i in range(3):
+            plume((0, 0.71), (side * (0.41 + 0.056 * i), 1.34 - i * 0.4),
+                  side * 0.08, 0.14, P["white"] if i else P["bronze"], gold if not i else P["ivory"], -0.09)
+        if long:
+            plume((0, 0.45), (side * 0.45, 1.64), side * 0.16, 0.117, P["red"], P["aura"], 0.09)
+    shield_jewel(0.79, P, P["ruby"], 0.142, y=-0.27)
     for i in range(6):
         petal((0, 0.49), (-0.25 + i * 0.10, -0.17 + (i % 2) * 0.06), 0.087, 0.052, 0.044, P["white"], y=i * 0.014)
 
@@ -434,9 +523,15 @@ def dragon_spear(P):
         petal((0, 0.57), (side * (0.49 if forked else 0.34), 1.45 if forked else 1.19),
               side * 0.12, 0.095, 0.104, silver, y=-0.011)
         petal((side * 0.04, 0.56), (side * 0.36, 0.76), side * 0.084, 0.056, 0.068, gold, y=-0.045)
-    shield_jewel(0.77, P, P["sapphire"])
+    plume((0, 0.78), (0, 2.29 if forked else 1.96), 0.02, 0.10, P["blue"], P.get("aura", P["sapphire"]), -0.12)
+    for side in (-1, 1):
+        plume((0.04 * side, 0.67), (side * 0.41, 1.81 if forked else 1.43), side * 0.065,
+              0.096, P["blue"], silver, -0.09)
+        if forked:
+            plume((0, 0.66), (side * 0.6, 1.35), side * 0.093, 0.11, P["blue"], P["aura"], 0.08)
+    shield_jewel(0.77, P, P["sapphire"], 0.16, y=-0.16)
     for i in range(5):
-        petal((-0.09, 0.44), (-0.58 + i * 0.096, -0.12 - i * 0.028), -0.12, 0.067, 0.036,
+        petal((-0.09, 0.44), (-0.77 + i * 0.124, -0.24 - i * 0.085), -0.12, 0.067, 0.036,
               P["blue"] if i % 2 else P["lilac"], y=i * -0.01)
     gem(0.1, (0, 0, -2.03), gold)
 
@@ -446,7 +541,7 @@ def falcon_bow(P):
     spread = P["ascended"]
     limb = [(0.03, -1.55), (0.31, -1.48), (0.57, -1.16), (0.81, -0.56), (0.73, 0),
             (0.81, 0.56), (0.57, 1.16), (0.31, 1.48), (0.03, 1.55)]
-    tube(limb, 0.107, wood)
+    tube(limb, 0.147, wood)
     tube(limb, 0.033, gold).location.y = -0.105
     wrapped_grip(-0.32, 0.32, 0.124, P["red"], P["dark"], x=0.74, turns=7)
     for side in (-1, 1):
@@ -455,10 +550,14 @@ def falcon_bow(P):
                   (1.12 - i * 0.118, side * (0.67 + i * (0.194 if spread else 0.166))),
                   side * 0.07, 0.085, 0.073, gold if i % 2 == 0 else P["bronze"], y=-0.068)
         ball(0.102, (0.041, 0, side * 1.54), gold)
-    tube([(0.03, -1.55), (-0.15, 0), (0.03, 1.55)], 0.013, P["string"])
-    rod(0.023, (-0.20, -0.02), (0.72, 0.36), gold, y=-0.08)
-    petal((0.57, 0.30), (0.90, 0.46), 0, 0.078, 0.071, P["silver"], y=-0.08)
-    shield_jewel(0.37, P, P["ruby"], 0.10, x=0.75)
+        plume((0.76, 0), (1.09 if not spread else 1.31, side * 1.14), side * 0.16, 0.16,
+              P["red"], P.get("aura", gold), -0.14)
+        plume((0.77, 0), (0.56, side * 0.98), -side * 0.15, 0.078, gold, P["ivory"], -0.12)
+        rod(0.019, (0.03, side * 1.55), (-0.36, 0), P["string"])
+        plume((-0.08, 0), (-0.54, side * 0.195), side * 0.04, 0.091, P["red"], gold, -0.15)
+    rod(0.056, (-0.42, 0), (1.27, 0), gold, y=-0.17)
+    plume((0.99, 0), (1.59, 0), 0, 0.154, P["silver"], P["ivory"], -0.21)
+    shield_jewel(0, P, P["ruby"], 0.18, x=0.75, y=-0.23)
 
 
 def feather_fan(P):
@@ -474,14 +573,16 @@ def feather_fan(P):
         tip = (math.sin(angle) * length, math.cos(angle) * length - 0.34)
         start = (math.sin(angle) * 0.1, -0.43)
         y = (abs(i - 4) - 4) * 0.025
-        petal(start, tip, 0.07, 0.202, 0.052, P["white"] if i % 2 == 0 else P["ivory"], y)
+        plume(start, tip, 0.07, 0.24, P["jade"] if spread else P["white"],
+              P["aura"] if spread else P["ivory"], y)
         tube([start, (tip[0] * 0.5, (tip[1] - 0.42) * 0.5), (tip[0] * 0.9, tip[1] * 0.9)],
              0.018, P["lilac"] if not spread else gold).location.y = y - 0.028
         if spread or i % 2 == 0:
             petal((tip[0] * 0.71, tip[1] * 0.71), (tip[0] * 0.94, tip[1] * 0.94),
                   0.025, 0.044, 0.024, P["jade"], y - 0.038)
     ball(0.248, (0, -0.10, -0.37), gold, (1.28, 0.6, 0.78))
-    shield_jewel(-0.37, P, P["emerald"], 0.13)
+    wings(P, 0, -0.35, 0.72, -0.27, P["green"])
+    shield_jewel(-0.37, P, P["emerald"], 0.217, y=-0.35)
     for i in range(4):
         petal((0, -1.24), ((i - 1.65) * 0.087, -1.61 - (i % 2) * 0.06), -0.058, 0.060, 0.037, P["jade"])
 
@@ -505,7 +606,14 @@ def repeating_crossbow(P):
             gem(0.055, (side * 0.37 + side * i * 0.17, -0.092, 0.80 - 0.077 * i), gold)
     rod(0.035, (0, -0.04), (0, 1.02), P["silver"], y=-0.425)
     petal((0, 0.87), (0, 1.21), 0, 0.105, 0.078, P["silver"], y=-0.425)
-    shield_jewel(-0.77, P, P["sapphire"], 0.108)
+    for side in (-1, 1):
+        plume((0, 0.63), (span * side, 0.9 if starfall else 0.72), side * 0.19, 0.14,
+              P["purple"], P.get("aura", P["gold"]), -0.109)
+        if starfall:
+            plume((0, 0.45), (side * 0.84, 1.16), side * 0.1, 0.11, P["blue"], P["aura"], -0.16)
+    wings(P, 0, -0.23, 0.68, -0.44, P["purple"])
+    shield_jewel(-0.21, P, P["sapphire"], 0.181, y=-0.49)
+    shield_jewel(-0.88, P, P["gold"], 0.094, y=-0.15)
 
 MODELS = {
     "green-dragon-blade": (green_dragon_blade, 45),
@@ -519,13 +627,13 @@ MODELS = {
 }
 # evolved id -> (base id, glow colour)
 EVOLVED = {
-    "azure-dragon-blade": ("green-dragon-blade", (0.2, 0.75, 1.0)),
-    "thunder-serpent": ("serpent-spear", (1.0, 0.85, 0.15)),
+    "azure-dragon-blade": ("green-dragon-blade", (0.0, 0.96, 0.66)),
+    "thunder-serpent": ("serpent-spear", (0.66, 0.09, 1.0)),
     "immortal-phoenix": ("phoenix-twin-swords", (1.0, 0.4, 0.08)),
-    "white-lion-fang": ("white-lion-spear", (0.75, 0.95, 1.0)),
+    "white-lion-fang": ("white-lion-spear", (1.0, 0.46, 0.12)),
     "silver-dragon-fang": ("dragon-spear", (0.45, 0.65, 1.0)),
     "sunpiercer-bow": ("falcon-bow", (1.0, 0.7, 0.1)),
-    "eight-gates-fan": ("feather-fan", (0.7, 0.4, 1.0)),
+    "eight-gates-fan": ("feather-fan", (0.03, 1.0, 0.82)),
     "starfall-crossbow": ("repeating-crossbow", (0.35, 0.6, 1.0)),
 }
 
@@ -533,7 +641,7 @@ EVOLVED = {
 
 
 def war_drum(P):
-    barrel = mat("oxblood lacquer", (0.44, 0.027, 0.039), 0.22, 0.3)
+    barrel = P["red"]
     ball(0.78, (0, 0, 0), barrel, (1, 1, 0.73))
     for z in (-0.42, 0.42):
         cyl(0.67, z - 0.055, z + 0.055, P["ivory"], verts=48)
@@ -544,10 +652,16 @@ def war_drum(P):
     for side in (-1, 1):
         rod(0.067, (side * 0.51, 0.5), (-side * 0.39, 1.11), P["wood"], y=side * 0.11 - 0.21)
         ball(0.10, (-side * 0.39, side * 0.11 - 0.21, 1.11), P["red"])
-    shield_jewel(0, P, P["ruby"], 0.16).location.y -= 0.67
+    wings(P, 0, 0, 0.53, -0.74, P["dark"])
+    shield_jewel(0, P, P["ruby"], 0.159, y=-0.8)
+    for side in (-1, 1):
+        plume((side * 0.59, 0.17), (side * 0.96, -0.59), -side * 0.11, 0.116, P["red"], P["gold"], -0.30)
 
 
 def swift_horse(P):
+    for i in range(5):
+        plume((0.21, 0.55 - 0.134 * i), (-0.84 - 0.03 * i, 0.72 - i * 0.27),
+              0.19, 0.188, P["red"], P["bronze"] if i % 2 else P["gold"], 0.069)
     # A curved neck and swept mane keep the horse recognisable at small sizes.
     petal((-0.45, -0.8), (0.34, 0.63), -0.27, 0.42, 0.68, P["ivory"], y=0.03)
     ball(0.37, (0.33, -0.025, 0.35), P["ivory"], (1.1, 0.83, 0.88))
@@ -563,11 +677,13 @@ def swift_horse(P):
         petal((x, 0.48), (x - 0.13, 0.91), -0.04, 0.085, 0.125, P["ivory"], y)
     tube([(0.54, 0.46), (0.55, 0.12), (0.41, -0.1), (0.04, -0.12), (-0.21, -0.37)],
          0.048, P["red"]).location.y = -0.33
+    plume((-0.51, -0.73), (0.14, 0.67), -0.1, 0.127, P["gold"], P["ivory"], -0.328)
+    shield_jewel(0.29, P, P["ruby"], 0.127, x=0.06, y=-0.412)
     ring(0.125, -0.077, P["gold"], 0.029, x=0.52, y=-0.37, rot=(math.pi / 2, 0, 0))
 
 
 def iron_armor(P):
-    steel = mat("blued iron", (0.12, 0.21, 0.30), 0.67, 0.32)
+    steel = P["blue"]
     chest = [(-0.49, 0.56), (-0.24, 0.78), (0, 0.63), (0.24, 0.78), (0.49, 0.56), (0.53, -0.54),
              (0, -0.77), (-0.53, -0.54)]
     shape(chest, 0.34, P["red"], bevel=0.09)
@@ -583,7 +699,11 @@ def iron_armor(P):
                         P["gold"] if row == 0 else steel, 0.07)
             plate.rotation_euler.y = side * 0.25
     box((1.05, 0.40, 0.15), (0, -0.04, -0.50), P["dark"], 0.04)
-    shield_jewel(-0.50, P, P["ruby"], 0.12).location.y -= 0.16
+    for side in (-1, 1):
+        plume((side * 0.41, 0.41), (side * 0.88, 0.872), side * 0.103, 0.173, steel, P["silver"], -0.239)
+        plume((0, 0.125), (side * 0.51, 0.63), side * 0.1, 0.096, P["bronze"], P["gold"], -0.329)
+    shield_jewel(0.193, P, P["ruby"], 0.176, y=-0.39)
+    box((1.05, 0.073, 0.13), (0, -0.29, -0.50), P["gold"], 0.04)
 
 
 def jade_seal(P):
@@ -599,7 +719,11 @@ def jade_seal(P):
         petal((0.22 - i * 0.08, 0.41), (0.40 - i * 0.22, 0.83 - i * 0.035), 0.067, 0.055, 0.09, P["jade"])
         ball(0.094, (-0.34 + i * 0.26, -0.22, 0), P["jade"])
     tube([(-0.38, 0.03), (-0.59, 0.27), (-0.48, 0.49), (-0.32, 0.48)], 0.091, P["jade"])
-    ball(0.041, (0.30, -0.273, 0.459), P["emerald"])
+    ball(0.051, (0.30, -0.274, 0.459), P["black"])
+    plume((0.29, 0.51), (-0.42, 0.92), -0.031, 0.096, P["bronze"], P["gold"], -0.16)
+    for side in (-1, 1):
+        plume((0, -0.25), (side * 0.51, -0.158), side * 0.064, 0.047, P["bronze"], P["gold"], -0.505)
+    shield_jewel(-0.25, P, P["emerald"], 0.121, y=-0.562)
 
 
 def art_of_war(P):
@@ -614,6 +738,9 @@ def art_of_war(P):
              0.045, P["red"]).location.y = -0.052
     box((0.18, 0.055, 0.16), (0.35, -0.063, -0.30), P["red"], 0.022)
     rod(0.062, (-0.72, -0.54), (-0.72, 0.73), P["wood"])
+    tube([(0.38, -0.55), (0.63, -0.24), (0.84, -0.36), (0.77, 0.61)],
+         0.083, P["red"]).location.y = -0.124
+    shield_jewel(-0.3, P, P["ruby"], 0.144, x=0.36, y=-0.153)
     for z in (-0.56, 0.75):
         ring(0.078, z, P["gold"], 0.023, x=-0.72)
 
@@ -627,7 +754,11 @@ def banner(P):
     tube([*ribbon, ribbon[0]], 0.027, P["gold"]).location.y = -0.05
     petal((-0.16, 0.13), (0.46, 0.63), 0.14, 0.114, 0.063, P["gold"], y=-0.065)
     petal((0.01, 0.15), (0.51, 0.50), 0.052, 0.073, 0.052, P["bronze"], y=-0.082)
-    shield_jewel(0.47, P, P["emerald"], 0.078, x=0.08)
+    for i in range(2):
+        plume((-0.56, 0.65 - i * 0.24), (0.628 - i * 0.17, -0.56 - i * 0.22), -0.27, 0.105,
+              P["red"], P["bronze"], 0.089)
+    wings(P, 0.09, 0.27, 0.42, -0.129, P["ivory"])
+    shield_jewel(0.31, P, P["emerald"], 0.10, x=0.08, y=-0.172)
     for z in (0.77, 0.12, -1.14):
         ring(0.078, z, P["gold"], 0.024, x=-0.58)
 
@@ -646,32 +777,41 @@ def ginseng(P):
         a = (i - 2) * 0.54
         petal((0.08, 0.65), (0.08 + math.sin(a) * 0.66, 0.65 + math.cos(a) * 0.58),
               -0.07, 0.107, 0.060, P["green"] if i % 2 else P["leaf"], y=i * -0.013)
+    for side in (-1, 1):
+        plume((0.015, 0.40), (side * 0.72, 0.603), side * 0.19, 0.181, P["green"], P["leaf"], -0.077)
+        plume((0.02, 0.26), (side * 0.53, -0.143), side * 0.13, 0.098, P["red"], P["bronze"], 0.061)
+    ring(0.17, 0.28, P["gold"], 0.055)
     for x, z in ((-0.11, 0.66), (0.02, 0.73), (0.16, 0.66), (0.06, 0.58)):
         ball(0.082, (x, -0.15, z), P["ruby"])
 
 
 def lodestone(P):
-    stone = mat("magnetite", (0.095, 0.12, 0.19), 0.31, 0.53)
+    stone = P["purple"]
     rock = gem(0.77, (0, 0, -0.14), stone)
     rock.scale = (1.03, 0.8, 0.78)
     rock.rotation_euler = (0.17, 0.08, 0.26)
     for side in (-1, 1):
         tube([(side * 0.85, 0.45), (side * 0.62, 0.85), (side * 0.28, 0.77), (side * 0.13, 0.53)],
-             0.031, P["spark"]).location.y = -0.035
+             0.031, P["sapphire"]).location.y = -0.035
         for i in range(2):
             crystal = gem(0.13 - i * 0.038, (side * (0.52 + i * 0.21), -0.09, 0.77 - i * 0.17), P["sapphire"])
             crystal.scale.z = 1.28
-    shield_jewel(-0.10, P, P["sapphire"], 0.191).location.y -= 0.25
+    for side in (-1, 1):
+        plume((side * 0.69, 0.26), (-side * 0.72, 0.07), side * 0.632, 0.074,
+              P["blue"], P["sapphire"], -0.47)
+    wings(P, 0, -0.23, 0.65, -0.6, P["blue"])
+    shield_jewel(-0.17, P, P["sapphire"], 0.219, y=-0.71)
 
 
 def heal(P):
-    peach = mat("peach skin", (0.96, 0.31, 0.23), 0, 0.30)
-    flesh = mat("peach blush", (0.95, 0.48, 0.51), 0, 0.33)
+    peach = lacquer("Peach skin", 0xA00342, 0xFF536C, 0xFFDEA2)
+    flesh = P["pink"]
     ball(0.59, (-0.17, 0, -0.04), peach, (0.91, 0.93, 1.04))
     ball(0.56, (0.19, 0.02, 0.035), flesh, (0.90, 0.91, 1.04))
     petal((-0.08, 0.31), (0.23, 0.73), -0.03, 0.19, 0.38, flesh)
     tube([(0.12, -0.37), (0.02, -0.14), (0.15, 0.17), (0.23, 0.54)], 0.021, peach).location.y = -0.50
     for side in (-1, 1):
+        plume((0, -0.66), (side * 0.814, -0.031), side * 0.168, 0.213, P["green"], P["leaf"], -0.442)
         petal((0, -0.55), (side * 0.82, -0.18 - side * 0.16), side * 0.15, 0.14, 0.081, P["leaf"], y=-0.19)
         tube([(0, -0.55), (side * 0.35, -0.45), (side * 0.65, -0.23 - side * 0.12)], 0.017, P["jade"]).location.y = -0.245
 
@@ -684,23 +824,33 @@ def smoke_bomb(P):
     ring(0.31, 0.25, P["gold"], 0.047, y=-0.12)
     cyl(0.14, 0.32, 0.52, P["gold"])
     tube([(0, 0.42), (0.16, 0.68), (0.39, 0.55), (0.42, 0.43)], 0.043, P["red"]).location.y = -0.10
-    shield_jewel(-0.12, P, P["sapphire"], 0.15).location.y -= 0.46
+    wings(P, 0, -0.11, 0.42, -0.598, P["blue"])
+    shield_jewel(-0.12, P, P["sapphire"], 0.14, y=-0.681)
+    for i in range(4):
+        a = i * math.pi / 4
+        plume((0.39, 0.57), (0.39 + 0.28 * math.cos(a), 0.57 + 0.29 * math.sin(a)),
+              0, 0.056, P["red"], P["gold"], -0.21)
 
 
 def pause_icon(P):
     for x in (-0.27, 0.27):
+        gem(0.107, (x, -0.182, 0), P["ivory"])
         box((0.31, 0.28, 1.1), (x, 0, 0), P["gold"], 0.068)
-        box((0.12, 0.028, 0.81), (x, -0.145, 0), P["jade"], 0.022)
+        box((0.14, 0.028, 0.77), (x, -0.145, 0), P["jade"], 0.022)
 
 
 def kills_icon(P):
     for side in (-1, 1):
-        petal((-side * 0.53, -0.54), (side * 0.60, 0.61), 0, 0.124, 0.10, P["silver"], y=side * 0.07)
-        rod(0.083, (-side * 0.63, -0.64), (-side * 0.36, -0.38), P["gold"], y=side * 0.07)
+        y = side * 0.13
+        plume((-side * 0.41, -0.38), (side * 0.72, 0.81), 0, 0.161, P["silver"], P["white"], y)
+        rod(0.081, (-side * 0.67, -0.66), (-side * 0.36, -0.38), P["red"], y=y)
+        rod(0.076, (-side * 0.59, -0.14), (-side * 0.14, -0.59), P["gold"], y=y - 0.04)
+        gem(0.107, (-side * 0.63, y, -0.63), P["gold"])
 
 
 def music_icon(P):
     tube([(-0.34, -0.28), (-0.34, 0.44), (0.14, 0.57), (0.39, 0.52), (0.39, -0.10)], 0.077, P["gold"])
+    plume((-0.368, 0.27), (0.421, 0.52), -0.03, 0.127, P["bronze"], P["gold"], -0.067)
     for x, z in ((-0.39, -0.28), (0.33, -0.14)):
         ball(0.22, (x, -0.03, z), P["jade"], (1.23, 0.65, 0.73))
 
@@ -708,6 +858,7 @@ def music_icon(P):
 def effects_icon(P):
     shape([(-0.57, -0.24), (-0.29, -0.24), (0.08, -0.53), (0.08, 0.53), (-0.29, 0.24), (-0.57, 0.24)], 0.28,
           P["gold"], bevel=0.07)
+    plume((-0.44, 0), (0.08, 0.4), 0.096, 0.104, P["bronze"], P["ivory"], -0.16)
     for scale in (0.55, 1):
         tube([(0.20 + scale * 0.14, -scale * 0.44), (0.23 + scale * 0.32, 0),
               (0.20 + scale * 0.14, scale * 0.44)], 0.047, P["jade"])
@@ -721,7 +872,9 @@ def victory_icon(P):
     for side in (-1, 1):
         tube([(side * 0.35, 0.45), (side * 0.68, 0.50), (side * 0.53, 0.21), (side * 0.31, 0.13)],
              0.051, P["gold"])
-    shield_jewel(0.29, P, P["emerald"], 0.13).location.y -= 0.26
+    wings(P, 0, 0.219, 0.875, -0.308, P["jade"])
+    shield_jewel(0.23, P, P["emerald"], 0.178, y=-0.414)
+    ring(0.32, -0.681, P["gold"], 0.055)
 
 
 def defeat_icon(P):
@@ -731,69 +884,146 @@ def defeat_icon(P):
     for angle in (-0.96, -0.49, 0, 0.49, 0.96):
         tube([(0.20 * math.sin(angle), -0.39), (0.58 * math.sin(angle), 0),
               (0.20 * math.sin(angle), 0.39)], 0.022, P["gold"]).location.y = -0.48 * math.cos(angle)
+    for side in (-1, 1):
+        plume((side * 0.221, 0.33), (side * 0.68, -0.34), -side * 0.18, 0.095, P["red"], P["bronze"], 0.09)
+    shield_jewel(0, P, P["ruby"], 0.169, y=-0.546)
     ring(0.10, 0.50, P["gold"], 0.025, rot=(math.pi / 2, 0, 0))
     petal((0, -0.41), (0.075, -0.78), -0.041, 0.070, 0.06, P["red"])
 
+def seal(P, color):
+    # Round relief with an ink recess behind the spirit.
+    ball(0.86, (0, 0.28, 0), color, (1, 0.18, 1))
+    ball(0.75, (0, 0.23, 0), P["dark"], (1, 0.18, 1))
+    for r, thickness in ((0.90, 0.038), (0.745, 0.022)):
+        ring(r, 0, P["gold"], thickness, y=0.10, rot=(math.pi / 2, 0, 0))
+    for side in (-1, 1):
+        plume((side * 0.74, -0.43), (side * 0.89, 0.65), side * 0.18, 0.085, color, P["gold"], 0.05)
+
+
 def dragon_judgment(P):
-    ring(0.66, 0, P["sapphire"], 0.065, y=0.06, rot=(math.pi / 2, 0, 0))
-    petal((-0.52, -0.47), (0.9, 0.45), -0.52, 0.19, 0.19, P["silver"], y=-0.10)
-    petal((-0.37, -0.53), (0.75, 0.36), -0.35, 0.105, 0.10, P["jade"], y=-0.21)
+    seal(P, P["jade"])
+    # Horns, flame whiskers and an open jaw surrounding a jade pearl.
+    for i in range(4):
+        plume((-0.28, 0.06 + 0.11 * i), (0.94 - i * 0.12, 0.33 + 0.22 * i),
+              0.32, 0.16, P["green"], P["jade"], -0.025 * i)
+    for i in range(2):
+        plume((-0.31 + 0.23 * i, 0.26), (0.04 + 0.56 * i, 1.05), 0.08, 0.108, P["bronze"], P["gold"], -0.16)
+    shape([(-0.89, 0.15), (-0.61, 0.14), (-0.48, 0.41), (-0.09, 0.5), (0.33, 0.13),
+           (0.14, -0.29), (-0.12, -0.11), (-0.30, 0), (-0.74, -0.13)], 0.12, P["jade"], (0, -0.19, 0))
+    plume((-0.66, -0.56), (0.24, 0.07), 0.27, 0.108, P["green"], P["jade"], -0.21)
+    for x in (-0.68, -0.31):
+        cone(0.082, 0.25, (x, -0.27, -0.17), P["ivory"], (math.pi, 0, 0))
+    ball(0.136, (-0.34, -0.31, 0.18), P["gold"], (1.13, 0.54, 0.79))
+    ball(0.061, (-0.385, -0.4, 0.18), P["black"])
+    plume((-0.52, 0.19), (0.39, 0.66), 0.096, 0.106, P["bronze"], P["gold"], -0.43)
+    tube([(-0.72, 0.09), (-0.53, 0.1), (-0.37, -0.15), (0.49, -0.08), (0.55, -0.59)],
+         0.033, P["gold"]).location.y = -0.41
+    shield_jewel(-0.42, P, P["emerald"], 0.17, x=-0.46, y=-0.34)
+
+
+def guardian(P, tiger):
+    fur = P["bronze"] if tiger else P["white"]
+    trim = P["red"] if tiger else P["gold"]
+    seal(P, trim)
+    for i in range(13):
+        a = i * math.tau / 13
+        end = (math.sin(a + 0.2) * 1.05, math.cos(a + 0.2) * 1.05)
+        plume((0.24 * math.sin(a), 0.24 * math.cos(a)), end, 0.17, 0.215, trim, fur, -0.06)
+    ball(0.61, (0, -0.18, 0.03), fur, (1, 0.58, 0.91))
+    ball(0.35, (0, -0.43, -0.33), P["dark"], (0.9, 0.36, 1.18 if tiger else 0.73))
+    for side in (-1, 1):
+        ball(0.187, (side * 0.49, -0.23, 0.46), P["gold"])
+        ball(0.117, (side * 0.49, -0.356, 0.46), P["dark"])
+        ball(0.166, (side * 0.274, -0.47, 0.09), P["dark"], (1.1, 0.4, 0.88))
+        ball(0.093, (side * 0.259, -0.531, 0.082), P["ruby"] if tiger else P["sapphire"])
+        ball(0.034, (side * 0.23, -0.61, 0.109), P["spark"])
+        plume((side * 0.035, 0.113), (side * 0.664, 0.405), side * 0.08, 0.104,
+              P["black"] if tiger else P["bronze"], trim, -0.54)
+        if tiger:
+            for z in (-0.09, -0.235):
+                plume((side * 0.33, z), (side * 0.68, z + 0.14), side * 0.043, 0.061, P["dark"], P["black"], -0.47)
+        cone(0.08, 0.34 if tiger else 0.2, (side * 0.195, -0.57, -0.354), P["ivory"], (math.pi, 0, 0))
+        ball(0.192, (side * 0.147, -0.58, -0.157), P["ivory"], (1.14, 0.53, 0.78))
+    ball(0.107, (0, -0.693, -0.062), P["dark"], (1.35, 0.58, 0.87))
+    if tiger:
+        for i in range(2):
+            plume((-0.24 + i * 0.06, 0.52 - i * 0.134), (0.24 - i * 0.06, 0.52 - i * 0.134),
+                  0.048, 0.053, P["black"], P["dark"], -0.46)
+        plume((0, 0.61), (0, 0.136), 0, 0.062, P["dark"], P["black"], -0.47)
+        ball(0.14, (0, -0.54, -0.55), P["red"], (1.19, 0.39, 0.64))
+    else:
+        shield_jewel(0.411, P, P["ruby"], 0.151, y=-0.47)
 
 
 def changban_roar(P):
-    shape([(-0.59, 0.37), (-0.3, 0.64), (0.02, 0.53), (0.24, 0.30), (0.03, 0.05),
-           (0.33, 0.08), (0.16, -0.28), (-0.25, -0.52), (-0.59, -0.20)], 0.31, P["gold"], bevel=0.075)
-    ball(0.084, (-0.13, -0.18, 0.34), P["ruby"])
-    for i in range(3):
-        x = 0.35 + i * 0.22
-        tube([(x, -0.47 + i * 0.02), (x + 0.19, -0.14), (x, 0.28 - i * 0.03)],
-             0.045, P["red"]).location.y = -0.04
-
-
-def peach_garden_oath(P):
-    kills_icon(P)
-    for obj in _parent.children:
-        obj.location.y += 0.40
-    heal(P)
-
-
-def dragon_thrust(P):
-    for i in range(7):
-        x = (i - 3) * 0.19
-        tip = (x * 1.35 + 0.28, 0.83 - abs(i - 3) * 0.22)
-        start = (x * 0.31 - 0.32, -0.75 + abs(i - 3) * 0.12)
-        petal(start, tip, 0.037, 0.066 if i != 3 else 0.15, 0.10,
-              P["silver"] if i % 2 else P["sapphire"], y=-0.01 * i)
+    guardian(P, True)
 
 
 def lion_stampede(P):
-    for i in range(12):
-        a = i * math.tau / 12
-        petal((0, 0), (math.sin(a) * 0.83, math.cos(a) * 0.80), 0.12, 0.15, 0.14, P["silver"])
-    ball(0.48, (0, -0.08, 0.05), P["white"], (1, 0.75, 0.91))
-    ball(0.24, (0, -0.38, -0.12), P["gold"], (1.15, 0.5, 0.77))
-    ball(0.076, (0, -0.49, -0.04), P["dark"], (1.4, 0.55, 0.81))
-    for x in (-0.20, 0.20):
-        ball(0.072, (x, -0.41, 0.19), P["sapphire"])
+    guardian(P, False)
+
+
+def peach_garden_oath(P):
+    seal(P, P["red"])
+    for side in (-1, 1):
+        plume((-side * 0.68, -0.72), (side * 0.81, 0.89), 0, 0.134, P["silver"], P["ivory"])
+        plume((side * 0.19, -0.44), (side * 0.79, -0.12), side * 0.18, 0.16, P["green"], P["leaf"], -0.078)
+    for i in range(5):
+        a = math.tau * i / 5
+        for side in (-1, 1):
+            tip = (math.sin(a + side * 0.16) * 0.756, math.cos(a + side * 0.16) * 0.756)
+            plume((0, 0), tip, -side * 0.08, 0.213, P["pink"], P["red"] if side > 0 else P["ivory"], -0.20)
+        plume((0, 0), (math.sin(a) * 0.41, math.cos(a) * 0.41), 0, 0.073, P["bronze"], P["gold"], -0.4)
+    shield_jewel(0, P, P["ruby"], 0.173, y=-0.458)
+
+
+def dragon_thrust(P):
+    seal(P, P["blue"])
+    for i in (-2, -1, 1, 2):
+        side = 1 if i > 0 else -1
+        plume((0, -0.54), (side * (0.30 + abs(i) * 0.26), 1.23 - abs(i) * 0.43), side * 0.14,
+              0.13, P["blue"], P["sapphire"], -0.085)
+    plume((0, -0.718), (0, 1.09), 0, 0.252, P["silver"], P["white"], -0.25)
+    plume((0, -0.42), (0, 0.66), 0, 0.11, P["blue"], P["sapphire"], -0.453)
+    wings(P, 0, -0.37, 0.75, -0.47, P["sapphire"])
+    shield_jewel(-0.39, P, P["sapphire"], 0.172, y=-0.56)
 
 
 def falcon_volley(P):
-    for i in range(-1, 2):
-        petal((i * 0.19, -0.57), (i * 0.46 + 0.12, 0.85 - abs(i) * 0.27),
-              0.02, 0.075, 0.075, P["gold"])
-        petal((i * 0.46 + 0.07, 0.47 - abs(i) * 0.19), (i * 0.46 + 0.12, 0.89 - abs(i) * 0.27),
-              0, 0.15, 0.104, P["silver"], y=-0.033)
+    seal(P, P["bronze"])
     for side in (-1, 1):
-        petal((0, -0.36), (side * 0.66, 0.22), side * 0.14, 0.14, 0.074, P["red"], y=-0.13)
+        for i in range(4):
+            plume((side * 0.13, -0.34), (side * (1.04 - i * 0.07), 0.87 - i * 0.35), side * 0.2, 0.16,
+                  P["red"] if i % 2 else P["bronze"], P["gold"], -0.075 * i)
+    for i in (-1, 0, 1):
+        plume((0, -0.2), (i * 0.39, -0.79 + abs(i) * 0.15), 0, 0.135, P["red"], P["gold"], -0.26)
+    shape([(-0.46, 0.12), (-0.11, 0.48), (0.48, 0.50), (0.2, 0.21), (0.312, -0.11), (0.1, -0.49),
+           (-0.23, -0.21)], 0.14, P["white"], (0, -0.38, 0))
+    plume((-0.39, 0.14), (0.42, 0.56), 0.099, 0.109, P["bronze"], P["gold"], -0.531)
+    ball(0.085, (-0.172, -0.51, 0.124), P["black"])
+    shape([(-0.29, 0.12), (-0.53, 0.04), (-0.48, -0.24), (-0.39, -0.12), (-0.2, -0.07)],
+          0.10, P["gold"], (0, -0.52, 0))
 
 
 def eight_gates_tempest(P):
+    seal(P, P["jade"])
     for i in range(8):
         a = i * math.tau / 8
-        petal((math.sin(a) * 0.18, math.cos(a) * 0.18),
-              (math.sin(a + 1.4) * 0.81, math.cos(a + 1.4) * 0.81),
-              0.26, 0.123, 0.078, P["sapphire"] if i % 2 else P["ivory"])
-    shield_jewel(0, P, P["emerald"], 0.245)
+        for j in range(3):
+            r = 0.613 + 0.098 * j
+            for sign in (-1, 1):
+                dx = sign * 0.103
+                width = 0.177 if i & (1 << j) else 0.214
+                bar = box((width, 0.071, 0.065), (r * math.sin(a) + dx * math.cos(a), -0.055,
+                                                  r * math.cos(a) - dx * math.sin(a)), P["gold"], 0.016)
+                bar.rotation_euler.y = a
+    ring(0.478, 0, P["gold"], 0.039, y=-0.18, rot=(math.pi / 2, 0, 0))
+    for side in (-1, 1):
+        arc = [(side * 0.444 * math.sin(i * math.pi / 32), side * 0.444 * math.cos(i * math.pi / 32)) for i in range(33)]
+        ink, paper = (P["ivory"], P["green"]) if side < 0 else (P["green"], P["ivory"])
+        shape(arc, 0.071, ink, (0, -0.19, 0))
+        ball(0.22, (0, -0.234, side * 0.222), ink, (1, 0.32, 1))
+        ball(0.086, (0, -0.31, side * 0.222), paper, (1, 0.61, 1))
 
 
 # id -> (build, tilt, x tilt)
@@ -817,10 +1047,10 @@ ITEMS_AND_UI = {
     "ultimate-guan-yu": (dragon_judgment, 0, 8),
     "ultimate-zhang-fei": (changban_roar, 0, 8),
     "ultimate-liu-bei": (peach_garden_oath, 0, 8),
-    "ultimate-zhao-yun": (dragon_thrust, 8, 7),
+    "ultimate-zhao-yun": (dragon_thrust, 28, 3),
     "ultimate-ma-chao": (lion_stampede, 0, 6),
     "ultimate-huang-zhong": (falcon_volley, 0, 8),
-    "ultimate-zhuge-liang": (eight_gates_tempest, 0, 10),
+    "ultimate-zhuge-liang": (eight_gates_tempest, 0, 0),
 }
 
 # ---------------------------------------------------------------- scene
@@ -878,7 +1108,7 @@ def glow_disc(color):
     mapn.inputs["Scale"].default_value = (1.0, 1.0, 1.0)
     emit = nt.nodes.new("ShaderNodeEmission")
     emit.inputs["Color"].default_value = (*color, 1)
-    emit.inputs["Strength"].default_value = 2.0
+    emit.inputs["Strength"].default_value = 0.72
     trans = nt.nodes.new("ShaderNodeBsdfTransparent")
     mix = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(coord.outputs["Object"], mapn.inputs["Vector"])
@@ -903,7 +1133,7 @@ def outline(objs, width):
         nt = m.node_tree
         nt.nodes.clear()
         e = nt.nodes.new("ShaderNodeEmission")
-        e.inputs["Color"].default_value = (0.09, 0.04, 0.02, 1)
+        e.inputs["Color"].default_value = (0.021, 0.005, 0.022, 1)
         nt.links.new(e.outputs[0], nt.nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
     for o in objs:
         o.data.materials.append(m)
@@ -942,23 +1172,47 @@ def render(icon_id, build, tilt, glow=None, xtilt=12):
     for e in (outer, inner):
         bpy.context.collection.objects.link(e)
     inner.parent = outer
-    inner.rotation_euler = (0, 0, math.radians(22))  # spin on its own axis so flat blades show depth
+    slim = build in (dragon_spear, serpent_spear, white_lion_spear)
+    if slim:
+        inner.scale = (1.8, 1.45, 0.86)
+    elif build == green_dragon_blade:
+        inner.scale = (1.23, 1.2, 0.85)
+    elif build == falcon_bow:
+        inner.scale.x = 1.35
+    yaw = 13 if build in (war_drum, swift_horse, jade_seal, heal, smoke_bomb, art_of_war) else -6
+    inner.rotation_euler.z = math.radians(0 if icon_id.startswith("ultimate-") else yaw)
     outer.rotation_euler = Euler((math.radians(xtilt), math.radians(tilt), 0))
     _parent = inner
     build(P)
     _parent = None
     meshes = [o for o in bpy.data.objects if o.type in ("MESH", "CURVE")]
-    cx, cz, span = frame_camera(meshes)
-    outline(meshes, span * 0.0075)
-    light("key", (-4, -6, 6), 650, (1.0, 0.95, 0.85), 4)
-    light("fill", (5, -5, 0), 250, (0.85, 0.9, 1.0), 5)
+    # A close-up lets the crests take most of the square instead of the long handles.
+    if slim or build == green_dragon_blade:
+        top = 2.4 if build == green_dragon_blade else 2.15
+        frame_camera(meshes)
+        cam = bpy.context.scene.camera
+        span = (3.24 if slim else 3.58) + (0.19 if glow else 0)
+        center = inner.matrix_world @ Vector((0.08 if slim else 0.32, 0, top * 0.38))
+        cx, cz = center.x, center.z
+        cam.location.x, cam.location.z, cam.data.ortho_scale = cx, cz, span
+    else:
+        cx, cz, span = frame_camera(meshes, 1.055)
+    outline(meshes, span * 0.005)
+    light("key", (-4, -6, 6), 780, (1.0, 0.91, 0.76), 3)
+    light("fill", (5, -5, 0), 170, (0.62, 0.76, 1.0), 4)
     light("rim", (2, 6, 5), 1400 if glow else 900, glow or (1.0, 0.9, 0.7), 3)
     if glow:
+        # Comet trails sit behind the model and wrap the edges of its square.
+        for side in (-1, 1):
+            for k in range(2):
+                a = (cx - side * span * (0.38 - k * 0.11), cz + side * span * (0.05 + k * 0.05))
+                b = (cx + side * span * (0.34 + k * 0.04), cz + side * span * (0.18 - k * 0.14))
+                plume(a, b, -span * 0.29, span * (0.045 - k * 0.026), P["aura"], P["gold"], 1.55)
         disc = glow_disc(glow)
         disc.location = (cx, 2.0, cz)
         disc.scale = (span * 0.5, span * 0.5, 1)
         sm = mat("spark", (1, 1, 1), 0, 0.5, glow, 6)
-        for fx, fz, fs in ((-0.32, 0.3, 0.09), (0.34, -0.28, 0.07), (0.3, 0.36, 0.05), (-0.3, -0.34, 0.05)):
+        for fx, fz, fs in ((-0.32, 0.32, 0.087), (0.33, -0.27, 0.07), (-0.20, 0.407, 0.032)):
             star((cx + fx * span, 0, cz + fz * span), fs * span, sm)
     bpy.context.scene.render.filepath = os.path.join(OUT, f"icon-{icon_id}.png")
     bpy.ops.render.render(write_still=True)
@@ -1009,6 +1263,9 @@ def export_model(asset_id, build, glow, weapon):
 def main():
     os.makedirs(OUT, exist_ok=True)
     setup_render()
+    scene = bpy.context.scene
+    scene.view_settings.exposure = 0.0
+    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.48
     specs = {
         **{wid: (build, tilt, None, 12, True) for wid, (build, tilt) in MODELS.items()},
         **{wid: (*MODELS[base], glow, 12, True) for wid, (base, glow) in EVOLVED.items()},

@@ -18,6 +18,7 @@ export interface PlayerStats {
 }
 
 export type WeaponKind = 'arc' | 'projectile';
+export type SkillEffect = 'dragon' | 'thunder' | 'phoenix' | 'lion' | 'ice' | 'falcon' | 'wind' | 'starfall';
 
 export interface WeaponStats {
   damage: number;
@@ -47,11 +48,8 @@ export interface WeaponDef {
   levels: Partial<WeaponStats>[];
   /** Renderer hint, e.g. texture key for projectiles / slash effects. */
   sprite: string;
-  /** Renderer hint: size multiplier for the owner's effect.gif (1 = spans the weapon's reach). Default 1. */
-  effectScale?: number;
-  /** Renderer hint for the owner's effect-after-evolve.gif on an arc weapon: 'forward' (default) rides out the way
-   * he faces, 'ring' plays centred on him like the first effect. */
-  evolvedFx?: 'forward' | 'ring';
+  /** Visual family shared by the base weapon, its evolution and the owner's ultimate. */
+  effect: SkillEffect;
   /** false: never offered as a new weapon on level-up (still usable as a starting weapon). Default true. */
   offered?: boolean;
   /** Evolve immediately when max level and the required passive are owned. */
@@ -133,9 +131,9 @@ export interface EnemyDef {
 }
 
 export interface EnemySkills {
-  /** Shockwave around the enemy whenever the player is within `radius` (renderer: effect.gif). */
+  /** Shockwave around the enemy whenever the player is within `radius`. */
   slam?: { damage: number; radius: number; cooldown: number };
-  /** Fan of `count` bolts aimed at the player when within `range` (renderer: effect2.gif rides each bolt). */
+  /** Fan of `count` bolts aimed at the player when within `range`. */
   volley?: {
     damage: number;
     range: number;
@@ -179,6 +177,10 @@ export interface StageDef {
   waves: WaveDef[];
   bossId: string;
   taverns?: TavernsDef;
+  /** Circular building footprints. Units slide along the perimeter. */
+  foundations?: readonly { x: number; y: number; radius: number }[];
+  /** Enemies already in the streets at the start, independent of the viewport. */
+  patrol?: readonly { enemyId: string; x: number; y: number }[];
   /** Stage-wide enemy HP multiplier growth per minute (difficulty ramp). */
   hpGrowthPerMin: number;
 }

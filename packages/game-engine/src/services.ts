@@ -1,6 +1,8 @@
 import type { ContentDB, SaveData, Simulation } from '@tks/game-core';
 import type { GameUI } from '@tks/game-ui';
 import type { AudioManager, CombinedInput, PlatformInfo, StorageProvider } from '@tks/platform-adapter';
+import type { CityKit } from './render/city/city-kit';
+import type { Motion } from './render/city/motion';
 import type { GameSettings } from './settings';
 
 export const SAVE_KEY = 'save';
@@ -17,6 +19,8 @@ export interface GameServices {
   save: SaveData;
   /** The running simulation, exposed for the debug hook. */
   currentSim?: Simulation;
+  cityKit?: CityKit;
+  currentMotion?: Motion;
 }
 
 export function persistSave(s: GameServices): void {

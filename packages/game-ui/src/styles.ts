@@ -1,189 +1,322 @@
 const CSS = `
-.tks-ui { --lacquer: #22150ee0; --lacquer-2: #3a2418; --gold: #f2c230; --gold-dk: #b8862a; --gold-hi: #ffe9a0;
-  --jade: #3cc99a; --jade-dk: #1f8a66; --cinnabar: #e04a3a; --cinnabar-dk: #b8322a; --ivory: #fff6e0;
-  position: absolute; inset: 0; pointer-events: none; color: var(--ivory);
-  font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, "Segoe UI", sans-serif;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); user-select: none; -webkit-user-select: none; }
-.tks-ui button { --c1: #ff8a70; --c2: var(--cinnabar); --c3: var(--cinnabar-dk); --lip: #7a1e16; --rise: 6px;
-  pointer-events: auto; font: inherit; cursor: pointer; border: 3px solid var(--gold-hi); color: var(--ivory);
-  background: radial-gradient(130% 70% at 50% -12%, #ffffff8c 0 36%, #fff0 64%), linear-gradient(var(--c1), var(--c2) 55%, var(--c3));
-  border-radius: 18px; padding: 10px 22px; min-height: 44px; font-weight: 900;
-  box-shadow: inset 0 -4px 0 #0000002e, 0 var(--rise) 0 var(--lip), 0 calc(var(--rise) + 5px) 12px #0007;
-  text-shadow: 0 2px 0 var(--lip); touch-action: manipulation; transition: transform .18s cubic-bezier(.3, 1.6, .5, 1), box-shadow .18s; }
-.tks-ui button:hover:not(:disabled) { transform: translateY(-2px); --rise: 8px; }
-.tks-ui button:active:not(:disabled) { transform: translateY(5px) scale(.97); --rise: 1px; transition-duration: .06s; }
-.tks-ui button.jade { --c1: #8ff5cf; --c2: var(--jade); --c3: var(--jade-dk); --lip: #0f5a42; }
-.tks-ui button.plain { --c1: #84593c; --c2: #5a3a26; --c3: var(--lacquer-2); --lip: #170b05; }
-.tks-ui button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.tks-ui button:disabled { filter: grayscale(1); opacity: .55; cursor: not-allowed; --rise: 3px; }
-
-/* ---------- HUD */
-.tks-hud { position: absolute; inset: 0; padding: inherit; font-weight: 800; text-shadow: 0 2px 2px #000a; }
-.tks-xp { position: absolute; top: 0; left: 0; right: 0; height: 10px; background: #0009; border-bottom: 2px solid var(--gold-dk); }
-.tks-xp > i { position: relative; display: block; height: 100%; width: 0; overflow: hidden;
-  background: linear-gradient(#ffffff80, #fff0 55%), linear-gradient(90deg, var(--jade-dk), var(--jade) 70%, #9ff5d6);
-  transition: width .15s ease-out; }
-.tks-xp > i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #fff8 50%, transparent 70%); animation: tks-shine 2.4s linear infinite; }
-.tks-face-wrap { position: relative; flex: none; }
-.tks-lv { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; padding: 0 7px; border-radius: 999px;
-  background: linear-gradient(#ffffff59, #fff0 60%), linear-gradient(var(--jade), var(--jade-dk)); border: 2px solid var(--gold-hi); box-shadow: 0 2px 0 #0f5a42; }
-.tks-hud-left { position: absolute; top: 18px; left: 10px; display: flex; gap: 8px; align-items: flex-start; }
-.tks-face { width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--gold); background: radial-gradient(#5a3a26, var(--lacquer-2)); overflow: hidden;
-  box-shadow: inset 0 3px 0 #ffffff40, 0 4px 0 var(--gold-dk), 0 7px 10px #0007; flex: none; }
-.tks-face img { width: 100%; height: 165%; object-fit: cover; object-position: 50% 4%; }
-.tks-face.hurt { animation: tks-hurt .35s ease-out; }
-.tks-hp { position: relative; width: 160px; height: 18px; background: #000a; border: 3px solid var(--gold-hi); border-radius: 999px; overflow: hidden;
-  box-shadow: inset 0 3px 4px #000c, 0 3px 0 var(--gold-dk), 0 5px 8px #0006; }
-.tks-hp > i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#ffffff80, #fff0 50%), linear-gradient(#ff8a70, var(--cinnabar) 50%, var(--cinnabar-dk)); transition: width .1s; }
-.tks-hp > b { position: absolute; inset: 0 auto 0 0; background: #fff9; transition: width .6s ease-in .15s; }
-.tks-hp > span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 12px; }
-.tks-skills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; max-width: 220px; }
-.tks-status-icon { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; vertical-align: middle; }
-.tks-kills, .tks-emergency-item, .tks-ui .tks-ultimate, .tks-volume span { display: inline-flex; align-items: center; gap: 4px; }
-.tks-pause-btn .tks-status-icon { width: 26px; height: 26px; }
-.tks-kills { font-size: 13px; margin-top: 4px; }
-.tks-timer { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); font-size: 24px; letter-spacing: 1px; padding: 2px 16px;
-  border-radius: 999px; background: linear-gradient(#ffffff26, #fff0 55%), var(--lacquer); border: 3px solid var(--gold-hi);
-  box-shadow: inset 0 -3px 0 #0005, 0 4px 0 var(--gold-dk), 0 7px 12px #0007; font-variant-numeric: tabular-nums; }
-.tks-timer.urgent { --tx: -50%; border-color: var(--cinnabar); color: #ffd0c8; animation: tks-pulse 1s ease-in-out infinite; }
-.tks-ui .tks-pause-btn { position: absolute; top: 18px; right: 10px; width: 44px; height: 44px; padding: 0 !important; border-radius: 50% !important;
-  --c1: #5a3a26; --c2: #3a2418; --c3: #22150e; --lip: var(--gold-dk); color: var(--gold) !important; }
-
-.tks-abilities { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); right: max(12px, env(safe-area-inset-right)); display: grid; justify-items: end; gap: 6px; font-size: 12px; }
-.tks-emergency-item { background: linear-gradient(#ffffff1f, #fff0 60%), var(--lacquer); border-radius: 999px; padding: 4px 10px; box-shadow: 0 3px 0 #0008; }
-.tks-ui .tks-ultimate { padding: 6px 10px; }
-
- /* ---------- skill / inventory slots */
-.tks-slot { position: relative; width: 32px; height: 32px; border-radius: 10px; border: 2px solid var(--gold); background: linear-gradient(#ffffff2e, #fff0 50%), linear-gradient(#6e4a33, var(--lacquer-2));
-  box-shadow: inset 0 -3px 0 #0006, 0 3px 0 #0008;
-  display: grid; place-items: center; font-size: 16px; color: var(--gold-hi); text-shadow: none; flex: none; }
-.tks-slot.weapon { border-color: var(--jade); }
-.tks-slot img { width: 108%; height: 108%; object-fit: contain; filter: drop-shadow(0 2px 1px #0008); } /* 3D icons are drawn diagonal already */
-.tks-slot > small { position: absolute; right: -3px; bottom: -5px; font-size: 10px; line-height: 13px; min-width: 13px; padding: 0 2px; border-radius: 6px;
-  background: linear-gradient(var(--gold-hi), var(--gold)); color: #3a2418; font-weight: 900; box-shadow: 0 2px 0 var(--gold-dk); }
-.tks-slot.big { width: 48px; height: 48px; font-size: 22px; border-radius: 14px; }
-.tks-slot.empty { opacity: .35; }
-.tks-inventory { display: grid; grid-template-columns: repeat(6, 48px); gap: 10px; justify-content: center; margin: 10px 0; }
-
-/* ---------- overlays and panels */
-.tks-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #120c08a8; pointer-events: auto;
-  box-sizing: border-box; overflow: hidden; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
-.tks-overlay.see-through { background: linear-gradient(#120c0800, #120c0870); }
-.tks-panel { position: relative; background: var(--lacquer); border: 4px solid var(--gold); border-radius: 26px; --pad: 20px; padding: calc(var(--pad) + 2px) var(--pad) var(--pad); max-width: min(100%, 900px);
-  box-sizing: border-box; max-height: 100%; /* % of the visible overlay, not vh: mobile vh includes the hidden URL bar */ overflow: auto; text-align: center;
-  box-shadow: inset 0 0 0 2px #ffe9a066, inset 0 4px 0 2px #ffffff1f, inset 0 -8px 0 #0004, 0 8px 0 var(--gold-dk), 0 14px 0 #0007, 0 22px 44px #000b;
-  background-image: linear-gradient(#ffffff1a, #fff0 30%), repeating-linear-gradient(45deg, #ffe9a00f 0 2px, transparent 2px 18px), repeating-linear-gradient(-45deg, #ffe9a00f 0 2px, transparent 2px 18px);
-  animation: tks-pop .38s cubic-bezier(.3, 1.5, .5, 1); }
-.tks-panel::before, .tks-panel::after { content: ''; position: absolute; top: 6px; width: 22px; height: 22px; border: 3px solid var(--gold); pointer-events: none;
-  border-radius: 50% 50% 50% 0; border-color: var(--gold) transparent transparent var(--gold); }
-.tks-panel::before { left: 6px; transform: rotate(-45deg); }
-.tks-panel::after { right: 6px; transform: rotate(45deg) scaleX(-1); }
-.tks-ribbon { display: inline-block; margin: 0 0 12px; padding: 4px 28px; font-size: clamp(18px, 4vw, 24px); color: var(--ivory); text-shadow: 0 2px 0 #0b4a36;
-  background: linear-gradient(#ffffff66, #fff0 50%), linear-gradient(#8ff5cf, var(--jade) 45%, var(--jade-dk)); border: 2px solid var(--gold); border-radius: 6px;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%, 12px 50%); }
-.tks-wordmark { margin: 4px 0; line-height: 1; font-size: clamp(28px, min(8vw, 11vh), 60px); font-weight: 900; letter-spacing: 1px; color: var(--gold);
-  font-family: "Kaiti SC", "STKaiti", "KaiTi", "Ma Shan Zheng", Georgia, serif; text-shadow: 0 3px 0 var(--cinnabar-dk), 0 6px 0 #0007, 0 0 24px #f2c23066; }
-.tks-wordmark small { display: block; font-size: .42em; color: var(--ivory); letter-spacing: 6px; text-shadow: 0 2px 0 #0008; margin-top: 6px; }
-.tks-logo { margin: 0; line-height: 0; }
-.tks-logo img { display: block; width: min(92vw, 640px, 120vh); height: auto; filter: drop-shadow(0 8px 18px #000a); }
-.tks-panel p { margin: 6px 0; opacity: .9; }
-.tks-cards { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 12px 0; }
-.tks-ui .tks-card { --c1: #74503a; --c2: #5a3a26; --c3: var(--lacquer-2); --lip: #170b05; }
-.tks-card { width: 150px; padding: 8px 10px !important; font-size: 14px; text-align: left;
-  display: flex; flex-direction: column; gap: 4px; border-radius: 18px !important; border-color: var(--gold) !important; text-shadow: 0 1px 1px #0009 !important; }
-.tks-ui .tks-card:hover:not(:disabled) { transform: translateY(-5px) rotate(-1deg); }
-.tks-ui .tks-card.selected { transform: translateY(-6px); --rise: 10px; border-color: #fff !important; box-shadow: 0 0 0 3px var(--gold), 0 var(--rise) 0 var(--gold-dk), 0 16px 22px #000a, 0 0 26px #f2c23088; }
-.tks-card small { font-weight: 500; opacity: .85; font-size: 12px; }
-.tks-portrait { width: 80px; height: 88px; object-fit: contain; align-self: center; filter: drop-shadow(0 5px 3px #0007); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
-.tks-card:hover:not(:disabled) .tks-portrait, .tks-card.selected .tks-portrait { transform: scale(1.08) translateY(-2px); }
-.tks-strip { height: auto !important; background-repeat: no-repeat; }
-@keyframes tks-strip { to { background-position: 100% 0; } }
-.tks-card:disabled .tks-portrait { filter: brightness(.35) grayscale(.6); }
-.tks-role { align-self: flex-start; font-size: 10px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; padding: 1px 6px; border-radius: 999px;
-  background: linear-gradient(#ffffff40, #fff0 60%), var(--jade-dk); border: 1px solid var(--jade); box-shadow: 0 2px 0 #0f5a42; }
-.tks-bars { display: grid; grid-template-columns: auto 1fr; gap: 2px 6px; align-items: center; font-size: 10px; font-weight: 700; opacity: .9; }
-.tks-bars > span { height: 7px; border-radius: 999px; background: #0008; overflow: hidden; box-shadow: inset 0 2px 2px #000a; }
-.tks-bars > span > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(#ffffff80, #fff0 55%), linear-gradient(90deg, var(--gold-dk), var(--gold)); }
-.tks-choice { width: 220px; align-items: center; text-align: center !important; gap: 6px !important; }
-.tks-choice.weapon { border-color: var(--jade) !important; }
-.tks-choice.passive { border-color: var(--ivory) !important; }
-.tks-tag { font-size: 11px; font-weight: 900; padding: 1px 8px; border-radius: 999px; background: linear-gradient(var(--gold-hi), var(--gold)); color: #3a2418; text-shadow: none; box-shadow: 0 2px 0 var(--gold-dk); }
-.tks-tag.new { background: linear-gradient(#ff8a70, var(--cinnabar)); color: var(--ivory); box-shadow: 0 2px 0 #7a1e16; }
-.tks-choice small b { color: var(--gold); }
-.tks-reward-icon { width: 96px; height: 96px; margin: 4px auto 8px; border-radius: 50%; display: grid; place-items: center;
-  background: radial-gradient(#fff6c0, var(--gold) 45%, #f2c23000 72%); animation: tks-glow 1.6s ease-in-out infinite alternate; }
-.tks-reward-icon .tks-status-icon { width: 78px; height: 78px; }
-.tks-stats { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
-.tks-stats > div { min-width: 72px; padding: 6px 10px; border-radius: 14px; background: linear-gradient(#ffffff14, #fff0 50%), #0005; border: 2px solid var(--gold-dk);
-  box-shadow: inset 0 -3px 0 #0005, 0 3px 0 #0007; }
-.tks-stats b { display: block; font-size: 20px; color: var(--gold); }
-.tks-stats small { font-size: 11px; opacity: .8; }
-.tks-panel > .tks-actions:last-child { position: sticky; bottom: calc(-1 * var(--pad)); margin: 12px calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 12px; background: linear-gradient(transparent, #22150e 35%); }
-.tks-volume { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 0; font-weight: 700; pointer-events: auto; }
-.tks-volume input { width: min(220px, 50vw); accent-color: var(--gold); cursor: pointer; }
-.tks-volume output { min-width: 3.2em; text-align: left; color: var(--gold); }
-.tks-volume span { white-space: nowrap; min-width: 6.5em; text-align: left; } /* lines the sliders up */
-.tks-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
-
-/* ---------- title screen */
-.tks-title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6vh 16px max(3vh, 16px);
-  pointer-events: auto; text-align: center; isolation: isolate; }
-.tks-title.covered { justify-content: flex-end; }
-.tks-cover { position: absolute; inset: 0; margin: 0; z-index: -1; background: #22150e; }
-.tks-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
-.tks-cover img.fill { filter: blur(18px) brightness(.55); transform: scale(1.1); }
-@media (orientation: portrait) { .tks-cover img:not(.fill) { object-fit: contain; } } /* keep the logo and all heroes in frame */
-.tks-loadbar { margin-top: auto; width: min(60vw, 360px); height: 12px; border-radius: 999px; background: #0008; border: 2px solid var(--gold-dk); overflow: hidden; }
-.tks-loadbar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(#ffffff80, #fff0 55%), linear-gradient(90deg, var(--gold-dk), var(--gold)); transition: width .15s; }
-.tks-title button { font-size: 20px; padding: 12px 34px; animation: tks-beckon 1.4s ease-in-out infinite alternate; }
-
-@media (max-width: 600px), (max-height: 520px) {
-  .tks-panel { --pad: 12px; border-radius: 12px; }
-  .tks-panel p { font-size: 12px; margin: 4px 0; }
-  .tks-ribbon { font-size: 17px; margin-bottom: 6px; padding: 3px 22px; }
-  .tks-desc, .tks-bars { display: none; }
-  .tks-cards { gap: 6px; margin: 8px 0; }
-  /* explicit width: inside the shrink-to-fit panel an auto-fit grid would collapse to one column */
-  .tks-chars { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 100px)); justify-content: center; width: min(88vw, 820px); }
-  .tks-chars .tks-card { width: auto; padding: 5px 4px !important; gap: 2px; align-items: center; text-align: center; font-size: 12px; min-height: 0; }
-  .tks-chars .tks-card strong { line-height: 1.15; }
-  .tks-chars .tks-card small { font-size: 10px; line-height: 1.15; }
-  .tks-chars .tks-role { align-self: center; font-size: 8px; padding: 0 4px; }
-  .tks-portrait { width: 52px; height: 56px; }
-  .tks-choice { width: 100%; flex-direction: row !important; text-align: left !important; }
-  .tks-ui button { padding: 8px 16px; }
-  .tks-hp { width: 120px; }
-  .tks-skills { max-width: 150px; }
-  .tks-timer, .tks-timer.urgent { font-size: 20px; top: 18px; left: auto; right: 62px; transform: none; --tx: 0; }
-  .tks-inventory { grid-template-columns: repeat(6, 40px); gap: 6px; }
-  .tks-inventory .tks-slot.big { width: 40px; height: 40px; }
-  .tks-stats > div { min-width: 56px; padding: 4px 8px; }
-  .tks-stats b { font-size: 16px; }
+.tks-ui {
+  --ink:#081724; --gold:#f1cb84; --foil:#ffe7af; --line:#c19a5e94; --jade:#7ce3c4;
+  --display: Georgia, "Times New Roman", serif;
+  --edge:clamp(14px, 3vmin, 44px);
+  --top:max(var(--edge),env(safe-area-inset-top));
+  --bottom:max(var(--edge),env(safe-area-inset-bottom));
+  --left:max(var(--edge),env(safe-area-inset-left));
+  --right:max(var(--edge),env(safe-area-inset-right));
+  position:absolute; inset:0; z-index:2; color:#fff4de; pointer-events:none;
+  font: 15px/1.4 system-ui, sans-serif; user-select:none; -webkit-user-select:none;
 }
-/* phone in landscape: everything in one row, no scrolling needed */
-@media (max-height: 520px) {
-  .tks-chars .tks-card small:not(.tks-desc) { display: none; }
-  .tks-portrait { width: 44px; height: 48px; }
-  .tks-choice { width: calc(33% - 6px); flex-direction: column !important; text-align: center !important; }
-  .tks-choice .tks-slot.big { width: 36px; height: 36px; font-size: 18px; }
-  .tks-inventory { grid-template-columns: repeat(12, 34px); }
-  .tks-inventory .tks-slot.big { width: 34px; height: 34px; }
+.tks-ui *, .tks-ui *::before, .tks-ui *::after { box-sizing:border-box }
+.tks-ui :is(h1,h2,p) { margin:0 }
+.tks-ui button {
+  position:relative; cursor:pointer; border:none; color:inherit; background:none;
+  font:inherit; padding:0; touch-action:manipulation; pointer-events:auto; transition:filter .18s, background-color .18s;
 }
+.tks-ui button:hover:enabled { filter:brightness(1.18) }
+.tks-ui button:active:enabled { filter:brightness(.89) }
+.tks-ui button:disabled { filter:grayscale(.78); opacity:.7; cursor:default }
+.tks-ui button:focus-visible { outline:2px solid var(--foil); outline-offset:3px }
+.tks-ui button.primary, .tks-ui button.plain {
+  min-height:46px; padding:10px 22px; background:linear-gradient(#193046,#0b1c2c);
+  font:600 17px var(--display); letter-spacing:.035em; border:1px solid var(--line);
+}
+.tks-ui button.primary {
+  --cut:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);
+  isolation:isolate; clip-path:var(--cut); padding-inline:32px; text-shadow:0 2px 2px #681e13;
+  border:0; color:#fff2ce; background:linear-gradient(110deg,#be8143,#ffe6a7 28%,#daa35b 70%,#ffdd91);
+}
+.tks-ui .primary::before, .tks-ui .primary::after {
+  content:""; position:absolute; inset:2px; clip-path:var(--cut); z-index:-1;
+  background:linear-gradient(110deg,#76201e,#c3402b 45%,#8d231c); box-shadow:inset 0 0 12px #501710;
+}
+.tks-ui .primary::after { inset:5px; background:transparent; border-block:1px solid #ffcf7670; box-shadow:none }
+.tks-ui .primary:focus-visible { filter:brightness(1.22) }
+.tks-overlay { position:absolute; inset:0; display:grid; place-items:center; overflow:auto; pointer-events:auto;
+  background:radial-gradient(ellipse at center,#0a1925ac,#030c16e8); padding:var(--top) var(--right) var(--bottom) var(--left) }
+.tks-overlay.see-through { padding:0; overflow:hidden; background:var(--ink) }
 
-.tks-debug { position: absolute; left: 8px; bottom: 8px; font: 12px/1.35 ui-monospace, monospace; background: #000a; padding: 6px 8px; border-radius: 6px; white-space: pre; }
-.tks-joystick-zone { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
-.tks-joystick { position: absolute; left: 0; top: 0; width: 112px; height: 112px; border-radius: 50%; background: #22150e55; border: 3px solid #f2c23088; display: none; pointer-events: none; }
-.tks-joystick.active { display: block; }
-.tks-joystick-knob { position: absolute; left: 32px; top: 32px; width: 48px; height: 48px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fffbe6, #ffe9a0 25%, #f2c230 60%, var(--gold-dk)); box-shadow: 0 4px 0 #7a5418, 0 7px 10px #0007; }
+/* The title and the loading screen share an identical composition. */
+.tks-title, .tks-roster, .tks-manual, .tks-art { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; isolation:isolate }
+.tks-art { object-fit:cover; z-index:-2; pointer-events:none }
+.tks-title { background:var(--ink); --scale:min(6.1vw,10.5vh) }
+.tks-title .tks-art { object-position:65% 42% }
+.tks-title::before { content:""; position:absolute; inset:0; z-index:-1;
+  background:linear-gradient(90deg,#0314208c 0%,#06192687 24%,transparent 57%),linear-gradient(transparent 75%,#06111b91) }
+.tks-title-content { position:absolute; left:25%; top:52%; transform:translate(-50%,-50%); display:grid; justify-items:center }
+.tks-wordmark { position:relative; text-align:center; text-transform:uppercase; font:700 var(--scale)/.9 var(--display);
+  letter-spacing:-.045em; filter:drop-shadow(0 3px 1px #533216) drop-shadow(0 5px 13px #03131d); }
+.tks-wordmark span { display:block; padding:.06em .04em; color:transparent;
+  background:linear-gradient(#fffce3 18%,#ffe6ab 55%,#d99c49 93%); background-clip:text; -webkit-background-clip:text }
+.tks-wordmark span:first-child { font-size:1.04em; letter-spacing:.075em; padding-right:.53em; margin-bottom:-.06em }
+.tks-wordmark i { position:absolute; right:10%; top:5%; font:700 .29em/1.08 serif; letter-spacing:0; width:1.38em; padding:.13em .08em;
+  border:1px solid #f79568; border-radius:3px; color:#fff2ce; background:#b93724; box-shadow:0 0 0 2px #b93724; transform:rotate(5deg) }
+.tks-wordmark small { margin-top:.65em; font:600 .305em/1.2 var(--display); color:#ffe0a0; letter-spacing:.32em;
+  display:flex; gap:.7em; align-items:center; white-space:nowrap; justify-content:center }
+.tks-wordmark small::before, .tks-wordmark small::after, .tks-ribbon::before, .tks-ribbon::after {
+  content:""; height:6px; flex:1; background:linear-gradient(90deg,transparent,var(--gold));
+  clip-path:polygon(0 43%,92% 35%,96% 0,100% 50%,96% 100%,92% 65%,0 57%) }
+.tks-wordmark small::after, .tks-ribbon::after { transform:rotate(180deg) }
+.tks-ui .tks-title button.primary { white-space:nowrap; padding-inline:17px }
+.tks-ui .tks-title .primary, .tks-loadbar { width:clamp(200px,3.9 * var(--scale),370px); margin-top:clamp(26px,9vh,110px); min-height:clamp(48px,7.7vh,78px); font-size:clamp(18px,1.72vw,28px) }
+.tks-ui .tks-help { margin-top:1.4vh; font-size:clamp(13px,1.05vw,18px); font-weight:500; letter-spacing:.1em; padding:12px 20px; text-shadow:0 1px 4px #000 }
+.tks-help::before, .tks-help::after { display:inline-block; content:""; width:6px; height:6px; margin:0 14px; background:var(--gold); transform:rotate(45deg); vertical-align:middle }
+.tks-loadbar { min-height:0; height:6px; margin-bottom:calc(11vh + 42px); background:#071a27; border:1px solid var(--line) }
+.tks-loadbar i, .tks-bars i, .tks-xp i { display:block; height:100%; background:linear-gradient(90deg,#c68e48,#ffe2a1) }
+.tks-sparks { position:absolute; inset:0; pointer-events:none }
+.tks-sparks i { position:absolute; top:100%; width:3px; height:3px; background:#ffe3a0; border-radius:60%; box-shadow:0 0 6px 1px #ff921d; animation:tks-rise linear infinite }
+@keyframes tks-rise { 0%,100% { opacity:0 } 36% { opacity:.9 } 100% { transform:translate(12vw,-93vh) } }
+.tks-manual { display:grid; place-items:center; overflow:auto; padding:var(--top) var(--right) var(--bottom) var(--left) }
+.tks-manual .tks-title { position:fixed; z-index:-1; filter:brightness(.45) }
+.tks-guide p { text-align:left; color:#e2e4e4; line-height:1.55 }
+.tks-guide b { display:block; color:var(--gold); font:600 19px var(--display); margin-bottom:4px }
 
-@keyframes tks-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-@keyframes tks-pulse { 50% { transform: translateX(var(--tx, 0)) scale(1.06); } }
-@keyframes tks-hurt { from { border-color: var(--cinnabar); box-shadow: 0 0 12px var(--cinnabar); } }
-@keyframes tks-beckon { to { box-shadow: inset 0 -4px 0 #0000002e, 0 var(--rise) 0 var(--lip), 0 0 28px #9ff5d6; } }
-@keyframes tks-pop { from { transform: scale(.7) translateY(20px); opacity: 0; } }
-@keyframes tks-glow { to { box-shadow: 0 0 32px #f2c230aa; transform: scale(1.04); } }
-@media (prefers-reduced-motion: reduce) {
-  .tks-ui *, .tks-ui *::after { animation: none !important; transition: none !important; }
+/* Anchor the feet to the painted platform, including on non-16:9 displays. */
+.tks-roster { --hero-x:31.25%; --feet:68.5%; --rail:clamp(68px,16vh,175px); --art-width:max(100vw,152vh) }
+.tks-roster .tks-art { width:var(--art-width); left:calc(var(--hero-x) - var(--art-width) * .3125); object-fit:fill }
+.tks-roster::before { position:absolute; inset:0; content:""; z-index:-1;
+  background:linear-gradient(0deg,#06101bf5,transparent 26%,transparent 82%,#061321a6),
+  linear-gradient(90deg,transparent 41%,#06121f80 57%,#06121fa8 69%,#06121f5c) }
+.tks-roster header { position:absolute; top:var(--top); left:var(--left); right:var(--right); display:flex; gap:18px; align-items:center; text-shadow:0 2px 6px #000 }
+.tks-roster h1, .tks-ribbon { font:500 clamp(23px,3.7vh,42px)/1.15 var(--display); letter-spacing:.02em }
+.tks-ui .tks-back { height:42px; padding:0 15px; border:1px solid var(--line); background:#071524bc; color:var(--foil); font-size:14px }
+.tks-back::before { content:""; display:inline-block; width:8px; height:8px; border:solid; border-width:0 0 1.5px 1.5px; transform:rotate(45deg); margin-right:7px }
+.tks-roster header small { margin-left:auto; color:#e4d7bd; font-variant-numeric:tabular-nums }
+.tks-stage { position:absolute; left:var(--hero-x); bottom:calc(100% - var(--feet)); height:min(48vh,36vw); transform:translateX(-50%); display:grid; justify-items:center; align-items:end }
+.tks-stage::before { position:absolute; content:""; bottom:-1.5%; width:51%; height:11%; border-radius:50%; background:radial-gradient(ellipse,#150911a6,transparent 69%) }
+.tks-portrait { display:block; height:100%; max-height:min(48vh,36vw); transform:translateY(8%); filter:drop-shadow(1px 5px 5px #35252059) }
+.tks-roster section { position:absolute; top:44%; transform:translateY(-50%); left:57.5%; width:min(37.5%,600px); font-size:clamp(14px,min(1.3vw,2vh),21px) }
+.tks-role, .tks-kit small, .tks-tag { font:600 .78em/1.3 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.15em; color:var(--gold) }
+.tks-detail h2 { font:500 clamp(36px,min(5.4vw,8.3vh),95px)/1.2 var(--display); color:#fff0ce; margin:.09em 0 .25em }
+.tks-detail p { line-height:1.48; color:#ebedf0; min-height:3em; margin:1.2em 0 }
+.tks-bars { display:flex; gap:1.35em }
+.tks-bars div { display:flex; align-items:center; gap:.55em; flex:1; font-size:.78em; letter-spacing:.08em; color:#adcad2; font-weight:600 }
+.tks-bars b { color:var(--foil); font-variant-numeric:tabular-nums; letter-spacing:0 }
+.tks-bars span { flex:1; height:5px; background:#d6ebf526 }
+.tks-bars i { background:linear-gradient(90deg,#2b9f92,#80e4be) }
+.tks-kit { display:grid; grid-template-columns:1fr 1fr; gap:1em; padding:1.05em 0; border-block:1px solid var(--line) }
+.tks-kit>div { display:flex; align-items:center; gap:.7em; font:500 1.05em/1.15 var(--display) }
+.tks-kit small { display:block; margin-bottom:.35em; font-size:.65em }
+.tks-deploy { display:flex; align-items:center; gap:1.3em; margin-top:clamp(17px,4vh,55px) }
+.tks-ui .tks-deploy button.primary { flex:0 0 52%; padding-inline:14px; font-size:1.24em; min-height:clamp(46px,7.2vh,78px) }
+.tks-deploy small { color:#d7d1c7; max-width:12em }
+.tks-lineup { position:absolute; bottom:var(--bottom); left:var(--left); right:var(--right); height:var(--rail);
+  display:flex; justify-content:center; gap:clamp(6px,1vw,20px) }
+.tks-ui .tks-general { overflow:hidden; width:min(12vw, var(--rail)); border:1px solid #cdaf788a; background:radial-gradient(ellipse at bottom,#437068,#102134 85%); transition:transform .17s, border .17s }
+.tks-general img { display:block; position:absolute; top:-5%; left:0; width:100%; height:144%; object-fit:cover; object-position:center top }
+.tks-general,.tks-face { position:relative; container-type:size }
+.tks-avatar { position:absolute; left:50%; top:50%; width:max(103cqw,103cqh); aspect-ratio:1; transform:translate(-50%,-50%); background-size:400% 200% }
+.tks-general span { position:absolute; inset:auto 0 0; padding:23% 0 6%; background:linear-gradient(transparent,#071321ee 58%); font:500 clamp(12px,min(1.26vw,2.1vh),23px) var(--display) }
+.tks-ui .tks-general[aria-pressed=true] { border:2px solid #ffe3a0; transform:translateY(-6%); box-shadow:0 0 18px #ffd67d70; background:radial-gradient(#e0a141,#733524) }
+.tks-general[aria-pressed=true] span { color:#ffe2a7; background:linear-gradient(transparent,#62221aea 60%) }
+.tks-ui .tks-general:hover { border-color:#ffe4b5 }
+/* Pause, upgrades and battle results */
+.tks-panel {
+  width:min(536px,100%); min-width:0; display:flex; flex-direction:column; align-items:center; gap:clamp(12px,2.5vh,24px);
+  text-align:center; padding:clamp(20px,4vmin,44px); border:1px solid var(--gold);
+  background:radial-gradient(ellipse at top,#1b3747,#0a1c2a 52%,#08131f); outline:1px solid #b68c4f69; outline-offset:-7px;
+  box-shadow:0 16px 80px #0009; animation:tks-open .2s ease-out
+}
+.tks-ribbon { color:#ffdfa2; display:flex; gap:16px; align-items:center; width:100%; justify-content:center }
+.tks-stats, .tks-actions { display:flex; width:100%; justify-content:center; gap:8px; flex-wrap:wrap }
+.tks-stats { padding:14px 0; border-block:1px solid var(--line); row-gap:12px }
+.tks-stats div { flex:1; min-width:62px; display:grid; gap:2px; line-height:1.2 }
+.tks-stats b { font:500 clamp(17px,3vh,26px) var(--display); color:var(--foil) }
+.tks-stats small { color:#b2c3ce; font-size:12px }
+.tks-actions button { flex:auto; white-space:nowrap }
+.tks-inventory { display:grid; grid-template-columns:repeat(6,1fr); gap:6px }
+.tks-slot { position:relative; flex:none; width:36px; height:36px; display:grid; place-items:center; font:600 18px var(--display);
+  background:radial-gradient(ellipse at 42% 80%,#644122,#271d25 65%,#111627); border:1px solid #d9a359; border-radius:13%; color:var(--foil);
+  box-shadow:inset 0 0 0 1px #100b19,inset 0 2px 4px #ffaa4a55 }
+.tks-slot.big { width:clamp(36px,7.2vmin,64px); height:clamp(36px,7.2vmin,64px) }
+.tks-slot.passive, .tks-choice.passive .tks-slot { border-color:#5ebeaa; background:radial-gradient(ellipse at 42% 80%,#18695c,#0a2634 68%,#0e1a2a) }
+.tks-kit>div:last-child .tks-slot { border-radius:50%; background:radial-gradient(#305569,#061327 70%); border-color:#f6ca83 }
+.tks-slot.empty { background:#07101b6b; border-color:#cadfee26 }
+.tks-slot img, .tks-status-icon { width:100%; height:100%; object-fit:contain }
+.tks-slot img { border-radius:inherit; filter:drop-shadow(0 1px 1px #07040fbb) }
+.tks-slot small { position:absolute; right:-3px; bottom:-3px; color:#fff0c7; font:700 11px/1.3 system-ui; min-width:14px; text-align:center; background:#152231; border:1px solid var(--line); border-radius:3px }
+.tks-volume { display:flex; align-items:center; width:100%; gap:15px; font-size:14px }
+.tks-volume span { display:flex; align-items:center; gap:7px; width:95px }
+.tks-volume img { width:26px; height:26px }
+.tks-volume input { flex:1; min-width:40px; accent-color:#f2c479 }
+.tks-volume output { width:41px; color:var(--gold); text-align:right }
+.tks-reward-icon { width:min(15vh,132px); aspect-ratio:1 }
+.tks-cards { display:flex; flex-direction:column; width:100%; gap:clamp(8px,1.5vh,16px) }
+.tks-ui .tks-choice { display:flex; align-items:center; gap:16px; padding:clamp(12px,2vh,22px); text-align:left;
+  background:linear-gradient(100deg,#513f2b85,#2b2c2c59); border:1px solid #b691605c }
+.tks-ui .tks-choice.passive { background:linear-gradient(100deg,#20545180,#16353950); border-color:#4d9c9180 }
+.tks-choice strong { font:600 18px/1.12 var(--display); color:var(--foil) }
+.tks-choice small { display:block; margin-top:5px; color:#d0dce5; font-size:14px }
+.tks-choice small b { color:var(--gold) }
+.tks-tag { display:inline-block; padding:2px 5px; background:#0004; font-size:10px; letter-spacing:.04em; vertical-align:2px }
+.tks-tag.new { color:var(--jade) }
+.tks-ui .tks-choice:hover, .tks-ui .tks-choice:focus-visible { border-color:var(--gold) }
+
+/* The centre of the field stays clear. */
+.tks-hud { position:absolute; inset:0; --edge:clamp(10px,2vmin,24px); --face:clamp(54px,8vmin,82px);
+  background:radial-gradient(ellipse at center,transparent 53%,#03122840 88%,#040b1d7a); font-variant-numeric:tabular-nums }
+.tks-hud-left, .tks-hud-right, .tks-timer { position:absolute; top:var(--top); display:flex; align-items:center; gap:12px }
+.tks-hud-left { left:var(--left); background:linear-gradient(90deg,#071524ed 70%,#08152265); padding-right:18px; border-radius:42px 3px 3px 42px }
+.tks-face-wrap { position:relative; width:var(--face); height:var(--face) }
+.tks-face { height:100%; border-radius:100%; overflow:hidden; border:2px solid var(--gold); background:radial-gradient(#c07043,#3b1822); box-shadow:0 0 0 3px #17222a }
+.tks-face img { width:100%; height:176%; object-fit:cover; object-position:center top; transform:translateY(-16%) }
+.tks-face.hurt { animation:tks-hurt .42s ease-out }
+.tks-lv { position:absolute; font-size:12px; font-weight:700; left:50%; bottom:-5px; white-space:nowrap; transform:translateX(-50%); color:#f8e0a9;
+  background:#112331; border:1px solid #edc47d; padding:0 8px; border-radius:3px }
+.tks-vitals { width:clamp(135px,15vw,255px) }
+.tks-vitals strong { font:600 clamp(16px,2.35vmin,25px)/1.1 var(--display); color:var(--foil) }
+.tks-hp,.tks-xp { position:relative; height:16px; background:#08131c; overflow:hidden; margin-top:4px; border:1px solid #bb995e; border-radius:2px }
+.tks-hp i,.tks-hp b,.tks-hp span { position:absolute; inset:0; background:linear-gradient(#f56a48,#b32924) }
+.tks-hp b { background:#ffe8bc; transition:width .35s .14s }
+.tks-hp span { background:none; text-align:center; color:white; font:700 11px/14px system-ui; text-shadow:0 1px 3px #4e101a }
+.tks-xp { height:6px; margin:6px 0 1px 6px; border:none; overflow:visible; background:#061828; box-shadow:0 0 0 1px #36728b }
+.tks-xp i { width:var(--progress,0%); border-radius:inherit; background:linear-gradient(#a9ffff,#08b8ff 52%,#1869e5) }
+.tks-xp img { position:absolute; top:50%; left:-3px; transform:translate(-50%,-50%); width:26px; height:26px }
+.tks-skills { position:absolute; display:grid; grid-template-columns:repeat(6,auto); left:0; top:calc(100% + 14px); gap:6px }
+.tks-hud-right { right:var(--right); gap:8px }
+.tks-kills, .tks-ui .tks-pause-btn, .tks-timer, .tks-abilities>* {
+  border:1px solid var(--line); background:linear-gradient(#142739ed,#07131df2); box-shadow:0 2px 8px #02081657; border-radius:4px;
+  padding:5px 13px; display:flex; align-items:center; gap:7px; font-weight:600 }
+.tks-kills img { width:23px; height:23px }
+.tks-ui .tks-pause-btn { width:46px; height:46px; display:grid; place-items:center; padding:8px }
+.tks-timer { left:50%; transform:translateX(-50%); padding:4px 24px; color:var(--foil); font:600 clamp(21px,3.55vmin,34px)/1.3 var(--display); letter-spacing:.05em; border-color:#d2ad70 }
+.tks-timer::before,.tks-timer::after { content:""; position:absolute; width:9px; height:9px; background:var(--gold); border:2px solid var(--ink); transform:rotate(45deg); left:-5px }
+.tks-timer::after { left:auto; right:-5px }
+.tks-timer.urgent { color:#ff9275 }
+.tks-abilities { position:absolute; right:var(--right); bottom:var(--bottom); display:grid; gap:7px; justify-items:end }
+.tks-emergency-item { font-size:12px; color:#f0e2c5; padding:4px 10px }
+.tks-emergency-item img { width:22px; height:22px }
+.tks-ui .tks-ultimate { display:flex; align-items:center; gap:10px; padding:5px 16px 5px 7px; color:#fff3cc; border-radius:4px;
+  background:linear-gradient(125deg,#14433d,#0b2a31); box-shadow:inset 0 0 12px #16715b,0 0 12px #62f9c142; border:1px solid #eec785; font:600 16px var(--display) }
+.tks-ui .tks-ultimate:disabled { opacity:.9; box-shadow:none }
+.tks-ultimate img { width:43px; height:43px }
+.tks-debug { position:absolute; bottom:5px; left:5px; max-width:52%; font:11px/1.3 monospace; padding:5px; white-space:pre-wrap; background:#0009; color:#e5fbff }
+.tks-joystick-zone { position:absolute; inset:0; pointer-events:auto; touch-action:none }
+.tks-joystick { position:absolute; left:0; top:0; width:112px; height:112px; border-radius:50%; background:#091d2c80; outline:2px solid #e9cd90bc; display:none; pointer-events:none }
+.tks-joystick.active { display:block }
+.tks-joystick-knob { position:absolute; left:32px; top:32px; width:48px; height:48px; border-radius:50%; background:#a3f3d9bd; border:2px solid #ffdfa4 }
+@keyframes tks-open { from { opacity:0; transform:translateY(8px) } }
+@keyframes tks-hurt { from { border-color:#ff6847; box-shadow:0 0 12px 5px #ff6847 } }
+@media (max-aspect-ratio: 5/4) {
+  .tks-roster { --hero-x:26%; --art-width:144vh }
+  .tks-roster section { left:50%; width:46% }
+  .tks-kit { gap:.6em }
+  .tks-kit>div { font-size:1em }
+  .tks-title .tks-art { object-position:61% 50% }
+  .tks-title-content { left:24% }
+}
+@media (max-aspect-ratio: 9/10) {
+  .tks-title { --scale:min(11.7vw,7.3vh) }
+  .tks-title .tks-art { object-position:84% 33%; height:75% }
+  .tks-title::before { background:linear-gradient(transparent 31%,#0714205c 46%,#071420f7 71%,#071420 75%) }
+  .tks-title-content { top:auto; bottom:var(--bottom); left:50%; transform:translateX(-50%) }
+  .tks-ui .tks-title .primary, .tks-loadbar { margin-top:4vh; width:min(65vw,310px) }
+  .tks-ui .tks-help { margin-top:.5vh }
+  .tks-roster { --feet:39%; --hero-x:50%; --art-width:max(159vw,106vh); --rail:min(12vw,8.5vh) }
+  .tks-roster .tks-art { height:57%; left:calc(50% - var(--art-width) * .3125) }
+  .tks-roster::before { background:linear-gradient(#06101bc7,transparent 14%,transparent 37%,#071420 51%) }
+  .tks-roster header { top:max(10px,env(safe-area-inset-top)); gap:12px }
+  .tks-roster header small, .tks-general span { display:none }
+  .tks-roster h1 { font-size:clamp(20px,5.5vw,30px) }
+  .tks-stage,.tks-portrait { height:29vh; max-height:29vh }
+  .tks-roster section { inset:46% var(--right) auto var(--left); width:auto; transform:none; font-size:clamp(13px,1.86vh,18px); text-align:center }
+  .tks-detail h2 { font-size:clamp(30px,4.8vh,54px); margin:.04em 0 .17em }
+  .tks-detail p { min-height:2.6em; margin:.62em 0; line-height:1.35 }
+  .tks-kit { padding:.62em 0; text-align:left }
+  .tks-kit>div { justify-content:center }
+  .tks-deploy { margin-top:clamp(12px,3.4vh,42px); justify-content:center; gap:12px }
+  .tks-deploy small { text-align:left }
+  .tks-lineup { bottom:max(12px,env(safe-area-inset-bottom)); gap:1vw }
+  .tks-ui .tks-general { flex:1; max-width:10vh }
+}
+@media (max-width:740px), (max-height:540px) {
+  .tks-ui { --edge:12px }
+  .tks-ui .tks-deploy button.primary { font-size:16px; padding-inline:12px; min-height:42px }
+  .tks-roster header small { display:none }
+  .tks-ui .tks-back { height:36px; padding:0 11px }
+  .tks-panel { gap:11px; font-size:14px; padding:18px }
+  .tks-ui .tks-panel button:is(.plain,.primary) { padding:9px 12px; font-size:15px; min-height:42px }
+  .tks-stats { padding:8px 0 }
+  .tks-actions { gap:6px }
+  .tks-choice strong { font-size:16px }
+  .tks-ui .tks-choice { padding:10px; gap:9px }
+  .tks-choice small { font-size:13px }
+  .tks-hud { --face:44px; --edge:9px }
+  .tks-hud-left { gap:7px; padding-right:6px }
+  .tks-vitals { width:clamp(76px,21vw,130px) }
+  .tks-vitals strong { font-size:13px }
+  .tks-lv { font-size:10px; padding:0 5px }
+  .tks-hp { height:13px; margin-top:1px }
+  .tks-hp span { font-size:10px; line-height:11px }
+  .tks-xp { height:4px; margin-top:5px }
+  .tks-xp img { width:20px; height:20px }
+  .tks-kills, .tks-hud-right { gap:4px }
+  .tks-kills { padding:5px; font-size:13px }
+  .tks-kills img { width:18px; height:18px }
+  .tks-timer { padding:5px 10px; font-size:19px }
+  .tks-ui .tks-pause-btn { width:40px; height:40px }
+  .tks-skills { gap:4px; top:calc(100% + 11px) }
+  .tks-skills .tks-slot { width:24px; height:24px }
+  .tks-skills .tks-slot small { font-size:9px; min-width:12px }
+  .tks-ui .tks-ultimate { padding:4px 9px 4px 4px; font-size:14px; gap:5px }
+  .tks-ultimate img { width:38px; height:38px }
+  .tks-emergency-item { font-size:11px; padding:3px 8px }
+}
+@media (max-width:540px) {
+  .tks-timer { top:calc(var(--top) + 3px); left:53%; font-size:17px }
+  .tks-hud-left { border-radius:24px 0 0 24px }
+  .tks-kills { position:absolute; right:0; top:45px }
+  .tks-debug { bottom:110px }
+  .tks-volume span { width:82px }
+}
+@media (min-aspect-ratio:9/10) and (max-height:620px), (min-aspect-ratio:9/10) and (max-width:840px) {
+  .tks-roster section { left:53%; top:42%; width:44%; font-size:clamp(12px,2.4vh,14px) }
+  .tks-roster { --rail:16vh }
+  .tks-roster header { right:auto; top:10px; gap:10px }
+  .tks-roster header small { display:none }
+  .tks-roster h1 { font-size:20px }
+  .tks-detail h2 { font-size:clamp(26px,6vh,36px); margin:0 0 .1em }
+  .tks-bars { gap:.75em }
+  .tks-detail p { line-height:1.25; margin:.6em 0; min-height:2.5em }
+  .tks-kit { padding:.55em 0; gap:.6em }
+  .tks-kit>div { gap:.5em; font-size:1em }
+  .tks-kit .tks-slot { width:32px; height:32px }
+  .tks-deploy { margin-top:2.3vh }
+  .tks-general span { font-size:11px }
+  .tks-ui .tks-general { width:min(11.5vw,22vh) }
+  .tks-ui .tks-title .primary { margin-top:5vh; min-height:44px }
+}
+@media (max-height:460px) {
+  .tks-panel { gap:7px; padding:14px 19px }
+  .tks-panel .tks-ribbon { font-size:22px }
+  .tks-inventory { grid-template-columns:repeat(12,1fr); gap:4px }
+  .tks-inventory .tks-slot { width:clamp(22px,5vw,31px); height:clamp(22px,5vw,31px) }
+  .tks-cards { gap:5px }
+  .tks-ui .tks-choice { padding:6px 10px }
+  .tks-choice small { margin-top:2px; line-height:1.25 }
+  .tks-general span { display:none }
+  .tks-general img { top:-16% }
+  .tks-guide p { font-size:13px; line-height:1.3 }
+}
+@media (max-height:340px) {
+  .tks-roster section { top:40% }
+  .tks-roster .tks-kit { padding:.3em 0 }
+  .tks-detail p { margin:.45em 0 }
+  .tks-deploy { margin-top:6px }
+  .tks-roster h1 { font-size:18px }
+}
+@media (max-height:595px) and (max-aspect-ratio:9/10) {
+  .tks-roster section { top:44% }
+  .tks-kit { padding:.3em 0 }
+  .tks-kit .tks-slot { display:none }
+  .tks-detail p { margin:.45em 0 }
+  .tks-deploy { margin-top:6px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .tks-ui *, .tks-ui *::after { animation:none!important; transition:none!important }
 }
 `;
 

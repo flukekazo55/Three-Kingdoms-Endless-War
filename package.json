@@ -19,6 +19,7 @@
     "format:check": "prettier --check .",
     "terrain": "blender -b --factory-startup -P tools/maps/taoyuan.py --",
     "art": "node tools/sprites/process-art.mjs",
+    "portraits": "node tools/sprites/render-portraits.mjs",
     "icons": "blender -b --factory-startup -P tools/icons/icons.py --",
     "props": "blender -b --factory-startup -P tools/icons/props.py --"
   },

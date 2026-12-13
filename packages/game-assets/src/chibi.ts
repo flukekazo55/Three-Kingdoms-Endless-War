@@ -19,7 +19,7 @@ export const CHIBI_H = 80;
 
 /**
  * Placeholder "pre-rendered 3D" chibi: big head, compact body, soft highlight and baked shadow.
- * Replaced by real sprite sheets later (see docs/ASSET_PIPELINE.md); keys stay the same.
+ * The portrait export takes precedence when available (see docs/ASSET_PIPELINE.md).
  */
 export function drawChibi(g: Phaser.GameObjects.Graphics, c: ChibiSpec): { w: number; h: number } {
   const s = c.scale ?? 1;

@@ -12,7 +12,7 @@ pnpm exec playwright install chromium   # once, for e2e
 ## Daily loop
 
 ```bash
-pnpm dev                 # http://localhost:5173 (debug overlay on in dev)
+pnpm dev                 # http://localhost:5173 (F3 toggles the debug overlay)
 pnpm test:watch          # Vitest watch mode
 ```
 

@@ -3,12 +3,13 @@ import { applyRunResult, Simulation, type MoveInput } from '@tks/game-core';
 import { DEFAULT_STAGE_ID } from '@tks/game-content';
 import { watchLifecycle } from '@tks/platform-adapter';
 import * as Phaser from 'phaser';
+import { BattleWorld } from '../render/city/battle-world';
 import { DecorLayer } from '../render/decor-layer';
 import { CHUNK } from '../render/decor-plan';
 import { EntityRenderer } from '../render/entity-renderer';
 import { TavernView } from '../render/tavern-view';
 import { persistSave, type GameServices } from '../services';
-import { choiceIcon, loadoutOf } from '../ui-model';
+import { avatarFor, choiceIcon, loadoutOf } from '../ui-model';
 
 const STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
@@ -20,9 +21,10 @@ const MAX_STEPS_PER_FRAME = 5;
 export class BattleScene extends Phaser.Scene {
   private sim!: Simulation;
   private view!: EntityRenderer;
-  private decor!: DecorLayer;
+  private decor?: DecorLayer;
+  private world?: BattleWorld;
   private tavern?: TavernView;
-  private ground!: Phaser.GameObjects.TileSprite;
+  private ground?: Phaser.GameObjects.TileSprite;
   private characterId = '';
   private acc = 0;
   private readonly move: MoveInput = { x: 0, y: 0 };
@@ -52,30 +54,35 @@ export class BattleScene extends Phaser.Scene {
     }));
     s.currentSim = sim;
 
-    const groundKey = this.textures.exists('valley-meadow') ? 'valley-meadow' : 'ground';
-    this.ground = this.add
-      .tileSprite(0, 0, this.scale.width, this.scale.height, groundKey)
-      .setOrigin(0)
-      .setScrollFactor(0)
-      .setDepth(-1e9)
-      .setTileScale(groundKey === 'valley-meadow' ? CHUNK / this.textures.getFrame(groundKey).width : textureScale(groundKey));
-    this.decor = new DecorLayer(this, seed, sim.stage.taverns?.spots);
-    this.view = new EntityRenderer(this, sim, s.settings.quality);
-    this.tavern = sim.stage.taverns && new TavernView(this, sim, sim.stage.taverns, this.view.player);
+    this.world = BattleWorld.create(this, s.cityKit, sim, seed, s.settings.quality);
+    s.currentMotion = this.world?.player;
+    this.ground = undefined;
+    this.decor = undefined;
+    if (!this.world) {
+      const groundKey = this.textures.exists('valley-meadow') ? 'valley-meadow' : 'ground';
+      this.ground = this.add
+        .tileSprite(0, 0, this.scale.width, this.scale.height, groundKey)
+        .setOrigin(0)
+        .setScrollFactor(0)
+        .setDepth(-1e9)
+        .setTileScale(groundKey === 'valley-meadow' ? CHUNK / this.textures.getFrame(groundKey).width : textureScale(groundKey));
+      this.decor = new DecorLayer(this, seed, sim.stage.taverns?.spots);
+    }
+    this.view = new EntityRenderer(this, sim, s.settings.quality, this.world);
+    this.tavern = sim.stage.taverns && new TavernView(this, sim, sim.stage.taverns, this.view.player, !!this.world);
     sim.events.on('tavernBroken', (e) => this.tavern?.broken(e.index));
     sim.events.on('tavernRebuilt', (e) => this.tavern?.rebuilt(e.index));
-    this.cameras.main.startFollow(this.view.player, true, 0.15, 0.15);
+    this.cameras.main.startFollow(this.view.player, false, 0.15, 0.15);
     this.onResize(this.scale.gameSize);
     this.scale.on('resize', this.onResize, this);
 
     sim.events.on('weaponFired', (e) => {
-      if (e.arcDeg > 0) this.view.slash(e.weaponId, e.sprite, e.x, e.y, e.angle, e.radius, e.arcDeg);
-      else this.view.thrust(e.weaponId, e.sprite, e.x, e.y, e.angle, e.radius);
+      this.view.fire(e);
       s.audio.play('hit');
     });
-    sim.events.on('enemyHit', (e) => this.view.damageNumber(e.x, e.y - 58 - e.radius * 1.5, e.damage, 0xffd75a));
+    sim.events.on('enemyHit', (e) => this.view.hit(e.x, e.y, e.radius, e.damage));
     sim.events.on('enemySkill', (e) => {
-      this.view.enemySkill(e.slot, e.sprite, e.skill, e.x, e.y, e.radius);
+      this.view.enemySkill(e);
       if (e.skill === 'slam') this.cameras.main.shake(140, 0.008);
     });
     sim.events.on('playerHurt', (e) => {
@@ -121,7 +128,8 @@ export class BattleScene extends Phaser.Scene {
       );
     });
 
-    s.ui.showHud(() => this.pauseRun(), s.platform.isTouch, ART[sim.character.sprite], {
+    s.ui.showHud(() => this.pauseRun(), s.platform.isTouch, avatarFor(sim.character), {
+      name: sim.character.name,
       ultimate: sim.character.ultimate,
       item: sim.content.emergencyItem,
       icons: {
@@ -129,6 +137,7 @@ export class BattleScene extends Phaser.Scene {
         item: ART['icon-smoke-bomb'],
         pause: ART['icon-pause'],
         kills: ART['icon-kills'],
+        xp: ART['xp-sky'],
       },
       onUltimate: this.requestUltimate,
     });
@@ -145,7 +154,9 @@ export class BattleScene extends Phaser.Scene {
       s.audio.music(undefined);
       sim.events.clear();
       s.ui.setDebug(null);
+      s.currentMotion = undefined;
       s.currentSim = undefined;
+      this.world = undefined;
     });
   }
 
@@ -157,6 +168,7 @@ export class BattleScene extends Phaser.Scene {
     this.acc += Math.min(deltaMs / 1000, 0.25);
     let steps = 0;
     while (this.acc >= STEP && steps < MAX_STEPS_PER_FRAME) {
+      if (this.acc < STEP * 2 || steps === MAX_STEPS_PER_FRAME - 1) this.world?.snapshot();
       sim.step(STEP, this.move);
       this.move.ultimate = false;
       this.acc -= STEP;
@@ -166,10 +178,12 @@ export class BattleScene extends Phaser.Scene {
     if (steps > 0) this.stepMs = this.stepMs * 0.9 + ((performance.now() - t0) / steps) * 0.1;
 
     const cam = this.cameras.main;
-    this.view.render(deltaMs / 1000, cam.worldView);
+    const dt = sim.status === 'running' ? Math.min(deltaMs / 1000, 0.1) : 0;
+    if (this.world) cam.setLerp(1 - Math.exp(-11 * dt));
+    this.view.render(dt, cam.worldView, this.acc / STEP);
     // tilePosition is in texture pixels, so a 2x tile scrolls twice as many of them
-    this.ground.setTilePosition(cam.scrollX / this.ground.tileScaleX, cam.scrollY / this.ground.tileScaleY);
-    this.decor.update(cam.worldView, sim.player.x, sim.player.y);
+    this.ground?.setTilePosition(cam.scrollX / this.ground.tileScaleX, cam.scrollY / this.ground.tileScaleY);
+    this.decor?.update(cam.worldView, sim.player.x, sim.player.y);
     this.tavern?.update(sim.player.x, sim.player.y, sim.status === 'running' && sim.inSafeZone && sim.player.hp < sim.player.stats.maxHp);
 
     s.ui.updateHud({
@@ -190,16 +204,19 @@ export class BattleScene extends Phaser.Scene {
       s.ui.setDebug(
         `FPS ${this.game.loop.actualFps.toFixed(0)}  step ${this.stepMs.toFixed(2)}ms\n` +
           `enemies ${sim.enemies.size}  proj ${sim.projectiles.size}  gems ${sim.gems.size}\n` +
-          `sprites drawn ${this.view.visibleSprites}  quality ${s.settings.quality}  ${this.game.renderer.type === Phaser.WEBGL ? 'WebGL' : 'Canvas'}`,
+          `units drawn ${this.view.visibleSprites}  quality ${s.settings.quality}  ${this.world ? '3D' : this.game.renderer.type === Phaser.WEBGL ? 'WebGL' : 'Canvas'}`,
       );
     }
   }
 
   private onResize(size: Phaser.Structs.Size): void {
-    this.ground.setSize(size.width, size.height);
-    const lookAhead = Math.min(size.height * 0.12, 88);
-    this.cameras.main.setFollowOffset(0, lookAhead);
-    this.sim.spawnRadius = Math.hypot(size.width / 2, size.height / 2 + lookAhead) + 60;
+    this.ground?.setSize(size.width, size.height);
+    const cam = this.cameras.main;
+    this.world?.resize(size.width, size.height, cam);
+    const lookAhead = Math.min(size.height * 0.12, 88) / cam.zoomY;
+    cam.setFollowOffset(0, lookAhead);
+    cam.centerOn(this.sim.player.x, this.sim.player.y - lookAhead);
+    this.sim.spawnRadius = Math.hypot(size.width / (2 * cam.zoomX), size.height / (2 * cam.zoomY) + lookAhead) + 60;
   }
 
   private requestUltimate = (): void => {

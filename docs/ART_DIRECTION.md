@@ -2,11 +2,10 @@
 
 ## Vision
 
-**A cheerful storybook Three Kingdoms.** Legendary generals as cute, polished 3D chibi heroes in a sunny
-ancient-Chinese fantasy world of green fields, banner-lined villages, temples and misty mountains. It should
-feel cozy and adventurous, and friendly enough for casual players. The warmth of classic East Asian online
-RPGs is the reference point, rendered to 2D sprites for a top-down 3/4 action roguelite. It is built for web
-first and must still read on a phone.
+**Lanterns at dusk.** The journey begins above Taoyuan at sunset. By the time the player reaches
+Brook Inn, the lanterns are lit. The camera looks down on chibi generals, indigo roof tiles, pools
+of amber light and a blue stone courtyard. The warm highlights on the generals and the jade ring
+at the player's feet keep their movement readable in a crowd.
 
 ### Pillars
 
@@ -19,14 +18,14 @@ first and must still read on a phone.
 
 ## Characters
 
-| Trait       | Rule                                                                                                                                                                        |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Proportions | 2.5–3 heads tall: oversized head, compact body, short limbs. Same across the cast. (The current set is a little more extreme, at about 2 heads, and is due for a redesign.) |
-| Face        | Large expressive eyes with two highlights, small nose, simple mouth. Confident and friendly, never scary.                                                                   |
-| Shapes      | Rounded volumes, soft bevels, chunky readable armour plates. Detail is simplified, not removed.                                                                             |
-| Costume     | Elegant Chinese fantasy: layered robes, lamellar armour, cloud and dragon motifs, gold trim.                                                                                |
-| Materials   | Smooth painted plastic/vinyl look; metal as warm gold with soft speculars; cloth with gentle folds.                                                                         |
-| Pose        | Front 3/4 view, standing, feet apart, weight centred. Feet must sit on the sprite pivot.                                                                                    |
+| Trait       | Rule                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| Proportions | About 2.5 heads tall with a large face, compact torso and short limbs.                            |
+| Face        | Sculpted brows and bright eyes. Match each general's expression and hair to the painted portrait. |
+| Shapes      | Curved crests, flowing plumes and overlapping plates that stay legible from above.                |
+| Costume     | Layered robes, lamellar armour, coloured gems and gilt cloud motifs.                              |
+| Materials   | Warm edge light catches metal trim, hair strands and folds in the cloth.                          |
+| Pose        | Left-facing three-quarter view on the terrace. Each general has a distinct stance and arm pose.   |
 
 **Signature colour per general**, which is also their faction read:
 
@@ -36,7 +35,7 @@ first and must still read on a phone.
 | Zhang Fei   | Charcoal/black        | Bronze       | Serpent Spear               |
 | Liu Bei     | Imperial yellow-green | Gold         | Phoenix Twin Swords         |
 | Zhao Yun    | Silver-white          | Sky blue     | Silver Dragon Spear         |
-| Ma Chao     | White                 | Silver, red  | White Lion Spear            |
+| Ma Chao     | Ivory                 | Gold, red    | White Lion Spear            |
 | Huang Zhong | Amber                 | Bronze       | Heavenly Falcon Bow         |
 | Zhuge Liang | White, navy           | Feather grey | White Feather Fan           |
 
@@ -60,7 +59,7 @@ Full stage concept: [ENVIRONMENT_CONCEPT.md](ENVIRONMENT_CONCEPT.md).
 | Biome             | Look                                                                     |
 | ----------------- | ------------------------------------------------------------------------ |
 | Fields (stage 1)  | Lush rolling grass, wildflowers, dirt paths, scattered rocks and stumps. |
-| Villages          | Terracotta and red-tile roofs, white walls, lanterns, banners, carts.    |
+| Villages          | Indigo and red-tile roofs, glowing windows, lanterns and market stalls.  |
 | Temples           | Red pillars, gold eaves, stone stairs, incense, cherry or plum blossom.  |
 | Bamboo and rivers | Fresh greens, arched bridges, lily pads.                                 |
 | Mountains         | Soft blue-green peaks, mist layers, pine trees, waterfalls.              |
@@ -73,41 +72,52 @@ Full stage concept: [ENVIRONMENT_CONCEPT.md](ENVIRONMENT_CONCEPT.md).
 
 ## Lighting and rendering
 
-- Soft key light from the top-left, warm sun tone, cool sky fill and a gentle rim light on characters.
-- Ambient occlusion in creases. No hard cast shadows; instead, every unit gets a baked soft ellipse shadow.
-- Clean, polished finish: smooth gradients, no noise, no grunge, no outlines (separation comes from the rim light and the shadow).
+A warm directional key and cool sky fill light the scene. Static architecture casts cached shadows.
+Moving units use soft contact shadows. The building kit carries anchors for the window and lantern
+glows. Keep the centres bright and the outer light soft enough to see enemies approaching.
 
 ## Camera
 
-Top-down 3/4, about 35–45° from vertical. Characters are drawn front-facing 3/4 and flipped horizontally
-for left/right. Units are depth-sorted by their feet (y).
+The orthographic camera looks down at 46.8° from the horizontal. Characters turn continuously in
+the 3D view. The sprite fallback flips the characters horizontally and sorts them by their feet.
 
 ## Palette
 
 | Use             | Hex       | Note                                       |
 | --------------- | --------- | ------------------------------------------ |
-| Grass           | `#86C86A` | Ground base, kept below unit saturation    |
-| Grass shade     | `#5FA552` |                                            |
+| Stone           | `#586474` | Courtyard paving                           |
+| Jade            | `#7CE3C4` | Stat bars and bundled XP                   |
 | Sky / mist      | `#BFE3F5` |                                            |
 | Roof terracotta | `#C8553D` |                                            |
-| Gold / UI       | `#F2C230` | Trim, rare drops, UI borders               |
+| Gold / UI       | `#F1CB84` | Trim, rare drops, UI borders               |
 | Cinnabar        | `#B8322A` | Buttons, danger                            |
-| Lacquer         | `#22150E` | UI panels                                  |
+| Ink             | `#081724` | UI panels                                  |
 | Shu green       | `#2F8F5B` | Player faction                             |
 | Yellow Turban   | `#E8B923` | Enemy faction, so never used on the player |
-| XP blue         | `#3FA9F5` | XP gems                                    |
+| XP blue         | `#3FA9F5` | Common XP crystals and the XP bar          |
 
 ## Effects (VFX)
 
-- Bright, additive, short: under 250 ms for hits, about 300 ms for weapon swings.
-- Weapon-coloured arcs and trails (jade for Guan Yu, silver for Zhao Yun), sparkles and soft puffs.
-- Never hide enemies. Never flash the whole screen, for accessibility and readability.
+The base attack establishes a colour and motion. Evolution adds a second motif. Reserve the
+largest silhouettes for ultimates and keep the hit numbers readable over them. Use a short local
+spark on impact and avoid full-screen flashes.
+
+| General     | Base attack                       | Evolution                    | Ultimate                                             |
+| ----------- | --------------------------------- | ---------------------------- | ---------------------------------------------------- |
+| Guan Yu     | Jade crescent                     | Coiling horned dragon        | Two dragons orbit a gold seal                        |
+| Zhang Fei   | Vermilion sweep and ground cracks | Violet lightning             | Three expanding shock waves and a guard seal         |
+| Liu Bei     | Twin gold and orange arcs         | Paired phoenixes             | Rising phoenix and inward peach petals               |
+| Zhao Yun    | Blue thrust                       | Ice shards and silver glints | Seven thrusts and an ice dragon                      |
+| Ma Chao     | Ivory and gold sweep              | Lion crest and claw marks    | Three lion spirits in a forward fan and a guard seal |
+| Huang Zhong | Amber arrow                       | Fire feathers                | Falcon leading a staggered volley                    |
+| Zhuge Liang | Turquoise gust                    | Feather trails               | Eight trigrams and spiralling wind                   |
 
 ## UI
 
-Dark lacquer panels, gold borders and cinnabar primary buttons, with rounded corners and cloud-scroll corner
-ornaments. Big touch targets of 44 px or more. Use a friendly rounded typeface for numbers; titles may use a
-brush-style display face.
+Use deep ink panels, gold rules, cut-corner cinnabar buttons and serif display lettering. Use
+system sans-serif for instructions and stats. The HUD leaves the battlefield centre unobstructed.
+The roster places the animated general on the terrace and uses a seven-portrait strip. On phones
+the preview sits above the details and the strip remains within thumb reach.
 
 ## Readability rules
 
@@ -155,21 +165,20 @@ Fill in the brackets.
 > halberd. Clean fantasy background with an ancient Chinese village and mountains in the distance. Fun and
 > friendly online RPG mood. Original designs only, not a copy of any existing game.
 
-### XP gem
+### Inventory icons and XP crystals
 
-The gem is the most common sprite on screen, so it must read at 20 px: bold silhouette, few facets, bright
-highlight. It must not be yellow (enemy colour). It ships as `assets/fx/gem.png` (transparent, about 40×48 px at 2×).
+Frame each item for a 24 px HUD slot. Show the crest on a long weapon in close-up and use the
+general's costume colours. Evolved forms add a sweeping pair of light trails around the silhouette.
+A round gold seal identifies each ultimate. Keep the centre of the seal readable at phone sizes.
 
-> Original cute stylized 3D game pickup icon: a small magical spirit crystal for an ancient Chinese fantasy
-> chibi game, chunky rounded teardrop gem shape with 4 to 6 big soft facets, glowing sky-blue to cyan
-> gradient, bright white specular highlight on the top left, soft inner glow, tiny sparkle star beside it,
-> thin gold cloud-pattern cap on top, polished vinyl-toy render, soft lighting, readable silhouette at very
-> small size, centered, front view, single object, plain white background. Original design, no text.
+The same faceted crystal appears above the street and beside the XP bar. A gold lotus cup supports
+the stone. Keep the central facets visible between the small glints and use these cuts for drops.
 
-Tier variants, if XP tiers are added later: swap the colour to "jade green" (medium) or "rose red with
-gold" (large), keeping the shape.
-
-The stage layout and environment asset pipeline are in [ENVIRONMENT_CONCEPT.md](ENVIRONMENT_CONCEPT.md).
+| XP value | Colour   | Shape                        |
+| -------- | -------- | ---------------------------- |
+| 1        | Sky blue | Single six-sided stone       |
+| 2–5      | Jade     | Extra prism points           |
+| 6+       | Violet   | Larger points and gold crown |
 
 ### Negative prompt
 
@@ -180,42 +189,12 @@ Use this with every generation prompt:
 > horror mood, realistic anatomy, giant muscular proportions, copyrighted logo, copied character design,
 > watermark, blurry image, deformed face, broken hands
 
-## Key visual (cover / login screen)
+## Key visuals
 
-The game's identity image, built from our own character designs.
+The loading and title screens share `assets/ui/war-at-dusk.webp`. The wordmark, seal, embers and
+controls are live elements so they can move below Guan Yu in portrait mode. The roster uses
+`assets/ui/terrace.webp`. Its podium centre lies 31.25% across the image and 68.5% down. Align
+the model's feet to the podium. Match the costume colours, headdress and expression across the
+live model, the fallback still and the painted faces in `assets/ui/general-faces.webp`.
 
-- **Heroes** (the main cast, as in the group concept above):
-  - centre: Guan Yu, the green warrior with the guandao;
-  - left: Zhao Yun, the silver lancer;
-  - right: the fierce red-armoured halberd warrior, played in game by Zhang Fei for now;
-  - front: Zhuge Liang, the strategist with the feather fan.
-
-  They stand in a shallow V, with heads at slightly different heights.
-
-- **Setting:** a village on green hills behind them, with a red paifang gate, red and gold banners, a temple
-  roof on the hill, soft blue mountains, a blue sky with puffy clouds, and peach petals in the air.
-- **Light:** late-morning sun from the top left, a warm rim light on the heroes and a soft bloom.
-- **Composition:** the heroes fill the lower 60 %. Keep the top 25 % calm sky for the logo, and keep the
-  edges clear so it crops from 16:9 (web) to 9:16 (mobile login).
-- **Logo:** an original wordmark, to be designed separately. Never use existing game or brand logos.
-
-> Key visual, original cute 3D chibi heroes, 2.5 to 3 heads tall: four ancient Chinese fantasy generals
-> standing together in a V formation (centre: long-bearded noble warrior in green and jade armour with a
-> guandao; left: young lancer in silver-white armour with a spear; right: fierce warrior in red armour with a
-> halberd; front: clever strategist in white and navy robes with a feather fan), in front of a colourful Chinese fantasy village on green hills, red paifang gate, red and gold
-> banners, temple on a hill, soft blue mountains, blue sky, soft clouds, drifting peach petals, bright
-> late-morning light, warm rim light, polished vinyl-toy render, vibrant cheerful adventurous mood, empty sky
-> at the top for a logo, game cover art. Original characters, no logos, no text.
-
-## Current art status
-
-- **Real art:** 7 generals (Zhao Yun, Guan Yu, Zhang Fei, Liu Bei, Zhuge Liang, Ma Chao, Huang Zhong) and
-  6 signature weapons, from the project's "Master Style V5 – Extreme SD 3D" set. They define the target
-  style; new art must match their proportions, lighting and gold-trim detailing.
-- **Enemies:** the Yellow Turban Soldier (`999_soldier`, saber composited into his hand) is real art.
-- **Still placeholders** (drawn in code at boot): Zealot, Armored Rebel, Zhang Jiao, effects, gems, the ground
-  and the village props.
-  Next priorities: Zhang Jiao, then the Zealot and Armored Rebel in the soldier's style, then the ground tile and props.
-- **Key visual:** the painted cover (`assets/ui/cover.jpg`) is the loading and title screen. The live scene in
-  `menu-scene.ts` (real hero art and placeholder props) remains behind character select and as the fallback.
-- Huang Zhong's bow is part of his GIFs (`006_huang_zhong/`); there is no separate weapon sprite.
+See [the artwork prompts](MENU_ART.md) and [the asset pipeline](ASSET_PIPELINE.md).

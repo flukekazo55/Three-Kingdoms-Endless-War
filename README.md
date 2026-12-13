@@ -1,10 +1,10 @@
 # Three Kingdoms Survivors
 
-A 2D top-down horde-survival roguelite set in a fantasy take on the Romance of the Three Kingdoms.
+A top-down horde-survival roguelite set in a fantasy take on the Romance of the Three Kingdoms.
 You pick a general, survive waves of Yellow Turban rebels while your weapons attack automatically,
 collect experience, choose upgrades, and defeat Zhang Jiao.
 
-> Status: **Phase 1 prototype.** One playable general (Guan Yu), one stage, placeholder art.
+> Status: **Phase 1 prototype.** Seven playable generals and one stage. WebGL2 enables the 3D city view with a sprite fallback.
 
 ## Quick start
 
@@ -15,7 +15,10 @@ pnpm install
 pnpm dev                # http://localhost:5173
 ```
 
-Controls: **WASD / arrow keys** to move, **Esc / P** to pause, **1–3** to pick an upgrade.
+Choose **Begin Journey**, use **← / →** to preview generals, then press **Enter** to fight.
+**Esc** returns to the title from the roster. **How to play** opens the controls guide.
+
+Use **WASD / arrow keys** to move, **Space** for the ultimate, **Esc / P** to pause and **1–3** to pick an upgrade.
 On touch screens, drag anywhere to use the floating joystick. **F3** or **`** toggles the performance overlay.
 
 ## Commands
@@ -30,7 +33,8 @@ On touch screens, drag anywhere to use the floating joystick. **F3** or **`** to
 | `pnpm test`      | Vitest unit and headless gameplay tests                   |
 | `pnpm test:e2e`  | Playwright on desktop and mobile emulation (builds first) |
 | `pnpm format`    | Prettier                                                  |
-| `pnpm art`       | Rebuild sprites from `three_kingdoms_assets/` (sharp)     |
+| `pnpm portraits` | Render character stills and XP crystals from 3D models    |
+| `pnpm art`       | Import optional static PNGs from `three_kingdoms_assets/` |
 
 First e2e run: `pnpm exec playwright install chromium`.
 

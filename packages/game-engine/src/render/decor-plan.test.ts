@@ -1,7 +1,6 @@
-import { content, DEFAULT_STAGE_ID } from '@tks/game-content';
+import { content, DEFAULT_STAGE_ID, taoyuanLayout as layout } from '@tks/game-content';
 import { describe, expect, it } from 'vitest';
 import { CHUNK, planChunk } from './decor-plan';
-import layout from './taoyuan-layout.json';
 
 describe('decor plan', () => {
   it('is reproducible from the seed and varies with it', () => {

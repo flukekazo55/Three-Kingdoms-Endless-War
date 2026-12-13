@@ -1,7 +1,10 @@
 import type * as Phaser from 'phaser';
-import { ART, ART_ANIM, FRAME } from './art';
+import { ART } from './art';
 import { drawChibi, type ChibiSpec } from './chibi';
 import { generatePropTextures, PROPS } from './props';
+
+// Phaser treats numeric frame zero as the whole texture. Precompute the digit names once.
+export const DIGIT_FRAMES = Array.from({ length: 10 }, (_, i) => String(i));
 
 /** Every texture key the game uses. Content configs reference these strings. */
 export const CHIBIS: Record<string, ChibiSpec> = {
@@ -78,9 +81,7 @@ export const TEXTURE_KEYS = [
   ...Object.keys(CHIBIS),
   ...Object.keys(ART),
   ...Object.keys(PROPS),
-  'gem',
   'fx-slash',
-  'fx-whirl',
   'fx-spear',
   'fx-bolt',
   'fx-arrow',
@@ -92,8 +93,8 @@ export const TEXTURE_KEYS = [
   'shadow',
 ];
 
-/** Shown as DOM <img> (title, loading screen), never drawn by Phaser. */
-const DOM_ONLY = new Set(['logo', 'cover']);
+/** The DOM loads these menu illustrations and portraits directly. */
+const DOM_ONLY = new Set(['logo', 'cover', 'war-at-dusk', 'terrace', 'general-faces']);
 
 /** Queue real art for loading; call from a scene's preload(). */
 export function loadArt(scene: Phaser.Scene): void {
@@ -107,16 +108,6 @@ export function loadArt(scene: Phaser.Scene): void {
  * the build stays tiny. When real art lands, BootScene loads an atlas with the same keys instead.
  */
 export function generatePlaceholderTextures(scene: Phaser.Scene): void {
-  // Split loaded strips into numbered frames ('0', '1', ...).
-  for (const [key, { frames: n }] of Object.entries(ART_ANIM)) {
-    if (!scene.textures.exists(key)) continue;
-    const tex = scene.textures.get(key);
-    const src = tex.getSourceImage();
-    const fw = src.width / n;
-    if (n > FRAME.length) console.warn(`${key}: ${n} frames, only the first ${FRAME.length} are used`);
-    for (let i = 0; i < Math.min(n, FRAME.length); i++) tex.add(FRAME[i]!, 0, i * fw, 0, fw, src.height);
-  }
-
   const g = scene.make.graphics({}, false);
   const bake = (key: string, w: number, h: number, draw: () => void) => {
     if (scene.textures.exists(key)) return; // real art wins
@@ -132,29 +123,12 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
     g.generateTexture(key, w, h);
   }
 
-  bake('gem', 16, 20, () => {
-    g.fillStyle(0x3fa9f5, 1).fillTriangle(8, 0, 16, 9, 0, 9).fillTriangle(0, 9, 16, 9, 8, 20);
-    g.fillStyle(0xffffff, 0.6).fillTriangle(8, 2, 11, 8, 5, 8);
-  });
-
   bake('fx-slash', 128, 128, () => {
     // Crescent pointing right (angle 0); the renderer rotates and scales it.
     for (let i = 0; i < 6; i++) {
       g.lineStyle(14 - i * 2, 0xd8fff0, 0.18 + i * 0.12);
       g.beginPath();
       g.arc(64, 64, 52 - i, -1.3, 1.3, false);
-      g.strokePath();
-    }
-  });
-
-  bake('fx-whirl', 128, 128, () => {
-    // Full-circle comet trail: brightest at angle 0 (where the weapon is), fading behind it.
-    const segs = 32;
-    for (let i = 0; i < segs; i++) {
-      const t = i / segs;
-      g.lineStyle(4 + 10 * t, 0xd8fff0, 0.05 + 0.6 * t);
-      g.beginPath();
-      g.arc(64, 64, 50, (t - 1) * Math.PI * 2, (t - 1 + 1 / segs) * Math.PI * 2 + 0.02, false);
       g.strokePath();
     }
   });
@@ -217,7 +191,7 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
         ctx.fillText(String(i), i * W + W / 2, H / 2 + 1);
       }
       tex.refresh();
-      for (let i = 0; i < 10; i++) tex.add(FRAME[i]!, 0, i * W, 0, W, H);
+      for (let i = 0; i < 10; i++) tex.add(DIGIT_FRAMES[i]!, 0, i * W, 0, W, H);
     }
   }
 

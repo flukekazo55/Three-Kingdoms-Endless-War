@@ -12,14 +12,14 @@ import { readSettings } from './settings';
 export interface CreateGameOptions {
   /** Element that hosts the canvas and the DOM UI. */
   parent: HTMLElement;
-  /** Development build: enables the performance overlay. */
+  /** Development build: exposes the console debug hook. */
   dev: boolean;
 }
 
 /** Composition root: wires platform adapters, content and scenes into a Phaser game. */
 export function createGame({ parent, dev }: CreateGameOptions): { game: Phaser.Game; services: GameServices } {
   const platform = detectPlatform();
-  const settings = readSettings(location.search, { debug: dev, mobile: platform.isMobile });
+  const settings = readSettings(location.search, { debug: false, mobile: platform.isMobile });
   const ui = new GameUI(parent);
 
   const services: GameServices = {
@@ -36,7 +36,7 @@ export function createGame({ parent, dev }: CreateGameOptions): { game: Phaser.G
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
-    backgroundColor: '#86c86a',
+    transparent: true, // World geometry is drawn under Phaser's combat effects.
     banner: false,
     scale: { mode: Phaser.Scale.RESIZE, width: parent.clientWidth, height: parent.clientHeight },
     render: {
@@ -52,7 +52,7 @@ export function createGame({ parent, dev }: CreateGameOptions): { game: Phaser.G
     scene: [new BootScene(services), new MenuScene(services), new BattleScene(services)],
   });
 
-  if (settings.debug) installDebugHook(services);
+  if (dev || settings.debug) installDebugHook(services);
   return { game, services };
 }
 
@@ -64,6 +64,7 @@ function installDebugHook(s: GameServices): void {
       if (!sim) return null;
       return {
         status: sim.status,
+        motion: s.currentMotion && { yaw: s.currentMotion.yaw, stride: s.currentMotion.stride, gait: s.currentMotion.gait },
         elapsed: sim.elapsed,
         level: sim.level,
         xp: sim.xp,

@@ -1,6 +1,15 @@
 import { ART } from '@tks/game-assets';
 import type { CharacterDef, ContentDB, PlayerStats, Simulation, UpgradeChoice } from '@tks/game-core';
-import type { IconRef, LoadoutItem, MenuCharacter } from '@tks/game-ui';
+import type { Avatar, IconRef, LoadoutItem, MenuCharacter } from '@tks/game-ui';
+
+// Positions in the painted sheet stay fixed even if the playable roster is reordered.
+const faces = ['guan-yu', 'zhang-fei', 'liu-bei', 'zhao-yun', 'ma-chao', 'huang-zhong', 'zhuge-liang', 'zhang-jiao'];
+
+export function avatarFor(def: CharacterDef): Avatar {
+  const index = faces.indexOf(def.id);
+  const sheet = ART['general-faces'];
+  return index >= 0 && sheet ? { sheet, index } : { still: ART[def.sprite] };
+}
 
 // Fallback when a passive has no 3D icon: one Chinese character per stat reads well in a 32 px slot.
 const STAT_GLYPH: Record<keyof PlayerStats, string> = {
@@ -57,9 +66,9 @@ export function menuExtras(def: CharacterDef, cast: CharacterDef[]): Pick<MenuCh
   return {
     role: ROLE[def.role],
     bars: [
-      { label: 'HP', value: def.stats.maxHp / max('maxHp') },
-      { label: 'SPD', value: def.stats.moveSpeed / max('moveSpeed') },
-      { label: 'ATK', value: def.stats.might / max('might') },
+      { label: 'HP', display: String(def.stats.maxHp), value: def.stats.maxHp / max('maxHp') },
+      { label: 'SPD', display: String(def.stats.moveSpeed), value: def.stats.moveSpeed / max('moveSpeed') },
+      { label: 'ATK', display: `${Math.round(def.stats.might * 100)}%`, value: def.stats.might / max('might') },
     ],
   };
 }

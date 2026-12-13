@@ -13,3 +13,4 @@ Supersede a decision with a new ADR; don't rewrite history.
 | 0006 | [Procedural placeholder art, no binary assets yet](0006-procedural-placeholders.md)     | Accepted |
 | 0007 | [Plain IndexedDB behind StorageProvider, no library](0007-indexeddb-storage.md)         | Accepted |
 | 0008 | [sharp for offline art processing](0008-sharp-art-processing.md)                        | Accepted |
+| 0009 | [Three.js for the battle view](0009-3d-battle-view.md)                                  | Accepted |

@@ -16,6 +16,13 @@ describe('content', () => {
   it('has no broken references', () => {
     expect(validateContent(content)).toEqual([]);
   });
+
+  it('rejects a projectile effect on a sweep and a mismatched evolution', () => {
+    const blade = content.weapons['green-dragon-blade']!;
+    const errors = validateContent({ ...content, weapons: { ...content.weapons, [blade.id]: { ...blade, effect: 'ice' } } });
+    expect(errors).toContain('weapon green-dragon-blade: invalid effect for arc');
+    expect(errors).toContain('weapon green-dragon-blade: evolution must share its effect family');
+  });
 });
 
 describe('gameplay loop (headless)', () => {
@@ -23,6 +30,43 @@ describe('gameplay loop (headless)', () => {
     const sim = newSim();
     run(sim, 1, { x: 1, y: 0 });
     expect(sim.player.x).toBeCloseTo(content.characters['guan-yu']!.stats.moveSpeed, 0);
+  });
+
+  it('stops at the inn door, can slide around it and can still reach the healing circle', () => {
+    const sim = newSim();
+    run(sim, 1.5, { x: 0, y: -1 });
+    expect(sim.inSafeZone).toBe(true);
+    expect(sim.player.y).toBeGreaterThan(sim.stage.taverns!.spots[0]!.y - sim.stage.taverns!.radius);
+    expect(sim.player.moving).toBe(false);
+    run(sim, 1.5, { x: 0.7, y: -0.7 });
+    expect(sim.player.x).toBeGreaterThan(115);
+    expect(sim.player.y).toBeLessThan(-210);
+    expect(sim.inSafeZone).toBe(false);
+  });
+
+  it('opens with a patrol outside melee range, even on a very wide screen', () => {
+    const sim = newSim();
+    sim.spawnRadius = 2500;
+    expect(sim.enemies.size).toBe(3);
+    run(sim, 1);
+    expect(sim.kills).toBe(0);
+    run(sim, 5);
+    expect(sim.kills).toBeGreaterThan(0);
+  });
+
+  it('routes a head-on pursuer around the inn and back into attack range', () => {
+    const sim = newSim({ stressEnemies: 1 });
+    sim.step(DT, idle);
+    const e = sim.enemies.list[0]!;
+    e.x = 0;
+    e.y = -375;
+    const b = sim.stage.foundations![0]!;
+    for (let i = 0; i < 10 * 60 && e.alive; i++) {
+      sim.step(DT, idle);
+      expect(Math.hypot(e.x - b.x, e.y - b.y)).toBeGreaterThanOrEqual(b.radius + e.def.radius - 1e-6);
+    }
+    expect(sim.kills).toBeGreaterThan(0);
+    expect(e.alive).toBe(false);
   });
 
   it('heals only while inside the tavern during active combat and caps health', () => {
@@ -236,6 +280,31 @@ describe('gameplay loop (headless)', () => {
     sim.step(DT, idle);
     expect(sim.projectiles.size).toBe(1);
     expect(spear.timer).toBeGreaterThan(0);
+  });
+
+  it('retains the launch effect when a weapon evolves with a projectile in flight', () => {
+    const sim = newSim({ characterId: 'zhao-yun' });
+    const spear = sim.weapons.get(sim.character.startingWeapon)!;
+    const recipe = spear.def.evolution!;
+    const enemy = sim.enemies.list[0]!;
+    enemy.x = 250;
+    enemy.y = 0;
+    spear.timer = 0;
+    sim.step(DT, idle);
+    const first = sim.projectiles.list[0]!;
+    expect(first.weaponId).toBe(spear.def.id);
+
+    spear.level = 7;
+    sim.passives.set(recipe.requiresPassive, 1);
+    sim.grantXp(sim.xpNext);
+    sim.pendingChoices = [{ kind: 'weapon-level', id: spear.def.id, title: '', description: '', nextLevel: 8 }];
+    sim.chooseUpgrade(0);
+    sim.weapons.get(recipe.into)!.timer = 0;
+    sim.step(DT, idle);
+
+    expect(first.alive).toBe(true);
+    expect(first.weaponId).toBe(spear.def.id);
+    expect(sim.projectiles.list[1]!.weaponId).toBe(recipe.into);
   });
 
   it('pause and resume', () => {

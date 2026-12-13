@@ -1,5 +1,5 @@
+import { taoyuanLayout as layout } from '@tks/game-content';
 import { Rng } from '@tks/shared';
-import layout from './taoyuan-layout.json';
 
 export const CHUNK = 1024;
 

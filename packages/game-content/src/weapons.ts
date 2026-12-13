@@ -8,11 +8,12 @@ const spin = (stats: Partial<WeaponStats>): WeaponStats => ({ ...zero, arcDeg: 3
 export const weapons: Record<string, WeaponDef> = {
   'green-dragon-blade': {
     id: 'green-dragon-blade',
+    effect: 'dragon',
     name: 'Green Dragon Crescent Blade',
     description: 'Spins the great blade in a full circle around you.',
     kind: 'arc',
     sprite: 'weapon-green-dragon-blade',
-    base: spin({ damage: 14, cooldown: 1.2, area: 129, knockback: 260 }), // the ring art fills its frame, so area = ring size
+    base: spin({ damage: 14, cooldown: 1.2, area: 129, knockback: 260 }),
     levels: [
       { damage: 6 },
       { area: 15 },
@@ -25,68 +26,68 @@ export const weapons: Record<string, WeaponDef> = {
   },
   'serpent-spear': {
     id: 'serpent-spear',
+    effect: 'thunder',
     name: 'Serpent Spear',
     description: 'Slow, heavy spinning sweep with huge knockback.',
     kind: 'arc',
     sprite: 'weapon-serpent-spear',
-    evolvedFx: 'ring', // the ring art fills its frame, so the default effectScale (1) matches the hit area
     base: spin({ damage: 20, cooldown: 1.5, area: 116, knockback: 380 }),
     levels: [{ damage: 8 }, { area: 15 }, { damage: 10 }, { cooldown: -0.2 }, { damage: 12 }, { area: 20 }, { damage: 16 }],
   },
   'phoenix-twin-swords': {
     id: 'phoenix-twin-swords',
+    effect: 'phoenix',
     name: 'Imperial Phoenix Twin Swords',
     description: 'Quick twin-blade whirl around you.',
     kind: 'arc',
     sprite: 'weapon-phoenix-twin-swords',
-    effectScale: 1.125, // the ring is drawn small inside its frame; this lines it up with the hit area
-    evolvedFx: 'ring',
     base: spin({ damage: 9, cooldown: 0.6, area: 108, knockback: 120 }),
     levels: [{ damage: 3 }, { cooldown: -0.08 }, { area: 12 }, { damage: 4 }, { cooldown: -0.08 }, { damage: 5, area: 10 }, { damage: 6 }],
   },
   'white-lion-spear': {
     id: 'white-lion-spear',
+    effect: 'lion',
     name: 'White Lion Spear',
     description: 'Long-reaching spinning spear sweep.',
     kind: 'arc',
     sprite: 'weapon-white-lion-spear',
-    evolvedFx: 'ring',
     base: spin({ damage: 12, cooldown: 0.95, area: 142, knockback: 200 }),
     levels: [{ damage: 5 }, { area: 15 }, { cooldown: -0.12 }, { damage: 6 }, { area: 15 }, { damage: 8 }, { cooldown: -0.12 }],
   },
   'dragon-spear': {
     id: 'dragon-spear',
+    effect: 'ice',
     name: 'Silver Dragon Spear',
     description: 'Fast thrusts at the nearest enemy that pierce through several foes.',
     kind: 'projectile',
     sprite: 'weapon-silver-dragon-spear',
-    effectScale: 0.6, // full flight length looked oversized
     base: { ...zero, damage: 13, cooldown: 0.8, area: 10, speed: 560, pierce: 3, knockback: 120, lifetime: 0.62 },
     levels: [{ pierce: 1 }, { damage: 5 }, { count: 1 }, { speed: 120, pierce: 2 }, { cooldown: -0.15 }, { damage: 8 }, { count: 1 }],
   },
   'falcon-bow': {
     id: 'falcon-bow',
+    effect: 'falcon',
     name: 'Heavenly Falcon Bow',
     description: 'Powerful arrows at the nearest enemy, piercing through ranks.',
     kind: 'projectile',
-    sprite: 'fx-arrow', // own key: weapon effects are looked up by sprite, and the crossbow uses fx-bolt
-    effectScale: 0.18, // the arrow should read as a short streak along its flight
+    sprite: 'fx-arrow',
     base: { ...zero, damage: 18, cooldown: 1, area: 9, speed: 660, pierce: 2, knockback: 90, lifetime: 0.9 },
     levels: [{ damage: 6 }, { count: 1 }, { pierce: 1 }, { cooldown: -0.15 }, { damage: 8 }, { count: 1 }, { pierce: 2 }],
   },
   'feather-fan': {
     id: 'feather-fan',
+    effect: 'wind',
     name: 'Celestial White Feather Fan',
     description: 'Gusts of wind that push enemies back.',
     kind: 'projectile',
     sprite: 'fx-wind',
-    effectScale: 0.6, // the gust is shorter than the full distance it travels
     base: { ...zero, damage: 11, cooldown: 1.2, area: 24, speed: 310, pierce: 6, knockback: 420, lifetime: 1.18 },
     levels: [{ damage: 4 }, { area: 6 }, { count: 1 }, { knockback: 120, pierce: 3 }, { cooldown: -0.2 }, { damage: 6 }, { count: 1 }],
   },
   'repeating-crossbow': {
     id: 'repeating-crossbow',
-    offered: false, // no GIF effect yet: offer once its art lands
+    effect: 'starfall',
+    offered: false,
     name: 'Repeating Crossbow',
     description: 'Fires bolts at the nearest enemy.',
     kind: 'projectile',

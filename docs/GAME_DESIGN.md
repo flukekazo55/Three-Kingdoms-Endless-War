@@ -32,7 +32,7 @@ Unlock content ← Rewards ← Defeat boss ← Level up → Choose 1 of 3 upgrad
 
 ## Generals
 
-All seven generals (**Guan Yu**, **Zhao Yun**, **Liu Bei**, **Zhang Fei**, **Zhuge Liang**, **Huang Zhong**, **Ma Chao**) are offered: each has the hand-animated GIF art (idle, attack, effect, evolved and ultimate). A general without that art stays hidden through `READY` in `game-content/src/characters.ts`. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
+All seven generals (**Guan Yu**, **Zhao Yun**, **Liu Bei**, **Zhang Fei**, **Zhuge Liang**, **Huang Zhong**, **Ma Chao**) have distinct base, evolution and ultimate effects. Playable generals are listed in `READY` in `game-content/src/characters.ts`. Unlock rules (`defeatBoss`, `totalKills`) still exist in code, ready for future generals.
 
 | General     | Role       | Weapon                       | Attack                                                        |
 | ----------- | ---------- | ---------------------------- | ------------------------------------------------------------- |
@@ -53,8 +53,8 @@ and Huang Zhong's arrow 594 px before upgrades.
 ## Upgrades
 
 - **Weapons** (max 4 owned): only weapons not marked `offered: false` can be picked up. For now that is
-  the signature weapons of Guan Yu, Zhao Yun, Liu Bei, Zhang Fei, Zhuge Liang, Huang Zhong and Ma Chao; the rest return once their GIF effects exist. A weapon
-  shows its owner's `effect.gif` whoever wields it, so Zhao Yun's spear picked up by Guan Yu still shows the spear thrust.
+  the seven signature weapons. A weapon keeps its visual family whoever wields it. For example,
+  Guan Yu can use Zhao Yun’s ice spear while keeping his own Azure Dragon Judgment.
 - **Passives** (max level 5): War Drum (might), Swift Horse (speed), Iron Armor, Jade Seal (max HP),
   Art of War (cooldown), Battle Banner (area), Ginseng (regen), Lodestone (pickup range).
 - Three random valid choices per level. If nothing is left to upgrade, the only choice is Field Rations (heal).
@@ -90,7 +90,7 @@ weapon base stats and per-level deltas, passive amounts, and max weapons.
 ## Weapon evolutions and combat abilities
 
 - An owned weapon evolves as soon as it reaches level 8 and its matching passive is owned at any level. Either upgrade order works. The evolved weapon replaces the original in its slot and keeps its remaining attack cooldown. Upgrade cards and weapon tooltips show the recipe.
-- Every general has a signature passive and an ultimate that starts ready. Press Space or tap the ability button. Forward ultimates aim in the last movement direction. Timers advance only during active combat. The ultimate's ultimate.gif is drawn exactly the size of what it hits (its edge is the hit edge), and the hero is always drawn on top of every effect so he stays visible.
+- Every general has a signature passive and an ultimate that starts ready. Press Space or tap the ability button. Forward ultimates aim in the last movement direction. Timers advance only during active combat. Each ultimate uses its actual attack radius and direction. Other weapon effects briefly dim during the cast.
 - The Smoke Bomb automatically pushes enemies back and grants two seconds of contact-damage immunity when at least eight enemies are within 145 px. It recharges in 45 seconds and its status appears in the HUD.
 
 | General     | Move (px/s) | Signature                                | Ultimate range and effect                                            | Evolution passive |
