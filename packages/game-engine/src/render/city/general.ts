@@ -1,4 +1,5 @@
 import type { BufferGeometry, Object3D } from 'three';
+import type { Fabric } from './drapery';
 import type { Costume, Model } from './model';
 import { bronze, glint, gold, ink, ivory, silk, steel, Sculpt } from './sculpt';
 import { face, headdress, plume, whiskers } from './visage';
@@ -147,52 +148,47 @@ export const GENERALS: Record<string, General> = {
 
 const sides = [-1, 1];
 
-function mantle(s: Sculpt, c: General, lower: boolean): void {
-  const start = lower ? 16 : 0,
-    length = lower ? 22 : 16;
-  const fold = (u: number, v: number, offset: number): [number, number, number] => {
+function mantle(s: Sculpt, c: General): void {
+  // Keep a continuous surface from the shoulders to the border, even during a turn.
+  const fold = (u: number, t: number, offset: number): [number, number, number] => {
     const x = u * 2 - 1;
-    const t = (start + v * length) / 38;
     const end = t * t;
     return [
       x * (13 + 23 * t) + end * 23,
-      -length * v + end * (1.2 * x + 2.4 * x * x + 1.2 * Math.cos(x * 3 * Math.PI)) + (lower ? 3 : 0),
-      -(lower ? 0 : 3) - t * 3 + Math.sin(4 * Math.PI * x) * (1.7 + t * 1.2) + 2 * x * x + offset,
+      -36 * t + end * (1.2 * x + 2.4 * x * x + 1.2 * Math.cos(x * 3 * Math.PI)),
+      -3 - t * 3 - end * 4 + Math.sin(4 * Math.PI * x) * (1.7 + t * 1.2) + 2 * x * x + offset,
     ];
   };
-  s.surface(c.scarf, 40, 9, (u, v) => fold(u, v, 0), true);
-  for (const u of [0.04, 0.96]) {
-    s.surface(c.trim, 3, 9, (w, v) => fold(u + w * 0.023 - 0.01, v, -0.26));
+  s.surface(c.scarf, 40, 20, (u, v) => fold(u, v, 0), true);
+  for (const sign of sides) {
+    for (const edge of [0.04, 0.96]) s.surface(c.trim, 3, 20, (w, v) => fold(edge + w * 0.025 - 0.012, v, sign * 0.3));
+    for (const v of [0.893, 0.97]) s.surface(c.trim, 40, 1, (u, w) => fold(u, v + w * 0.021, sign * 0.32));
+    for (let k = 0; k < 4; k++) {
+      const u = 0.64 + k * 0.084;
+      s.lock(c.trim, [
+        [...fold(u, 0.85, sign * 0.62), 0.1],
+        [...fold(u + 0.02, 0.73, sign * 0.62), 0.51],
+        [...fold(u + 0.05, 0.74, sign * 0.62), 0.58],
+        [...fold(u + 0.048, 0.81, sign * 0.62), 0.36],
+        [...fold(u + 0.033, 0.78, sign * 0.62), 0],
+      ]);
+    }
   }
-  if (lower) {
-    for (const sign of sides) {
-      for (const v of [0.82, 0.95]) s.surface(c.trim, 40, 1, (u, w) => fold(u, v + w * 0.034, sign * 0.32));
-      s.surface(c.trim, 3, 12, (u, v) => fold(0.955 + 0.029 * u, v, sign * 0.28));
-      for (let k = 0; k < 4; k++) {
-        const u = 0.64 + k * 0.084;
-        s.lock(c.trim, [
-          [...fold(u, 0.75, sign * 0.62), 0.1],
-          [...fold(u + 0.02, 0.55, sign * 0.62), 0.51],
-          [...fold(u + 0.05, 0.57, sign * 0.62), 0.58],
-          [...fold(u + 0.048, 0.68, sign * 0.62), 0.36],
-          [...fold(u + 0.033, 0.63, sign * 0.62), 0],
-        ]);
-      }
-    }
-    // A travelling silk tie with a fine contrasting selvage.
-    for (const side of sides) {
-      s.lock(
-        c.crest === 'jade' ? silk : c.scarf,
-        [
-          [side * 10, -1, 5, 2.5],
-          [side * 17, -4, 5, 2.3],
-          [side * 26, -7, 3, 2.1],
-          [side * 42, -6, -2, 1.95],
-          [side * 52, -12, -3, 0],
-        ],
-        0.31,
-      );
-    }
+}
+
+function streamers(s: Sculpt, c: General): void {
+  for (const side of sides) {
+    s.lock(
+      c.crest === 'jade' ? silk : c.scarf,
+      [
+        [side * 10, -1, 1, 2.5],
+        [side * 17, -4, 2, 2.3],
+        [side * 26, -7, 3, 2.1],
+        [side * 42, -6, -2, 1.95],
+        [side * 52, -12, -3, 0],
+      ],
+      0.31,
+    );
   }
 }
 
@@ -274,8 +270,21 @@ function cuirass(s: Sculpt, c: General): void {
   }
 }
 
+function sleeve(s: Sculpt, c: General, side: number): void {
+  // Longer under the elbow so the hand can emerge through the short side of the cuff.
+  const cuff = (u: number, t: number): [number, number, number] => {
+    const a = u * 2 * Math.PI;
+    const back = (1 - Math.cos(a)) / 2;
+    const depth = c.crest === 'scholar' ? 11 : 7;
+    const radius = 5.7 + t * (3.7 + 0.63 * Math.cos(5 * a));
+    return [Math.sin(a) * radius + side * t * 1.7, -5.5 - t * (5.6 + back * depth), Math.cos(a) * radius - t * (2 + back * 3)];
+  };
+  s.surface(c.cloth, 32, 8, (u, v) => cuff(u, v * 0.83));
+  s.surface(c.scarf, 32, 2, (u, v) => cuff(u, 0.83 + v * 0.1));
+  s.surface(c.trim, 32, 1, (u, v) => cuff(u, 0.93 + v * 0.07));
+}
+
 function pauldron(s: Sculpt, c: General, side: number): void {
-  const robe = c.crest === 'scholar';
   const trim = c.trim;
   s.band(c.sleeve, 0, -5, 0, 5.7, 5.32, 12, 0.94);
   s.oval(c.cloth, side * 1.5, 0, 0, 8.7, 6.5, 8.25);
@@ -283,11 +292,7 @@ function pauldron(s: Sculpt, c: General, side: number): void {
     s.band(i === 1 ? c.cloth : c.sleeve, side, -2 - i * 3.41, 0, 7.23 - i, 8.94 - i, 4.5, 1.03);
     s.band(trim, side, -4 - i * 3.41, 0, 9.1 - i, 9.31 - i, 0.88, 1.03);
   }
-  if (robe) {
-    s.band(c.cloth, 0, -8.3, 0, 7, 9, 6.7);
-    s.band(trim, 0, -11.3, 0, 8.96, 9.31, 0.93);
-    return;
-  }
+  if (c.crest === 'scholar') return;
   if (c.crest === 'sky' || c.crest === 'lion') {
     for (let i = 0; i < 3; i++) {
       s.lock(c.crest === 'sky' ? steel : ivory, [
@@ -320,28 +325,30 @@ function pauldron(s: Sculpt, c: General, side: number): void {
   s.oval(glint, side * 2.8, 0.25, 10.08, 1.72, 1.08, 0.86);
 }
 
-export function dressGeneral(m: Model, c: General, put: (joint: Object3D, mesh: BufferGeometry) => void): void {
+export function dressGeneral(m: Model, c: General, put: (joint: Object3D, mesh: BufferGeometry, fabric?: Fabric) => void): void {
   const s = new Sculpt();
-  const finish = (node: Object3D) => put(node, s.take());
+  const loose = new Sculpt('strands');
+  const finish = (node: Object3D, part?: Fabric) => put(node, s.take(), part);
   m.head.position.y = 23.2;
   coat(s, c);
-  finish(m.hips);
+  finish(m.hips, 'coat');
   cuirass(s, c);
-  finish(m.torso);
-  mantle(s, c, false);
-  finish(m.cape);
-  mantle(s, c, true);
-  finish(m.hem);
-  face(s, c);
-  headdress(s, c);
+  finish(m.torso, 'ties');
+  mantle(s, c);
+  finish(m.cape, 'cape');
+  streamers(loose, c);
+  put(m.hem, loose.take(), 'ribbons');
+  face(s, c, loose);
+  headdress(s, c, loose);
   finish(m.head);
+  put(m.head, loose.take(), 'hair');
   if (c.beard) {
-    whiskers(s, c);
-    finish(m.beard);
+    whiskers(loose, c);
+    put(m.beard, loose.take(), 'beard');
   }
   if (c.plume) {
-    plume(s, c);
-    finish(m.plume);
+    plume(loose, c);
+    put(m.plume, loose.take(), 'plume');
   }
   for (let i = 0; i < 2; i++) {
     const side = sides[i]!;
@@ -362,7 +369,9 @@ export function dressGeneral(m: Model, c: General, put: (joint: Object3D, mesh: 
     finish(leg.boot);
     const arm = m.arms[i]!;
     pauldron(s, c, side);
-    finish(arm.shoulder);
+    const robe = c.crest === 'scholar' || c.crest === 'imperial';
+    if (robe) sleeve(s, c, side);
+    finish(arm.shoulder, robe ? 'sleeve' : undefined);
     s.band(c.sleeve, 0, -4.1, 0, 5.76, 4.45, 8.87);
     for (const y of [-1, -6.74]) s.band(c.trim, 0, y, 0, 5.98 + y * 0.13, 5.97 + y * 0.13, 1.44);
     s.oval(c.trim, 0, -3.82, 4.78, 2.66, 2.52, 0.94);

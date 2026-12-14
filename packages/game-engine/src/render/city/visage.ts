@@ -72,7 +72,7 @@ function eyes(s: Sculpt, c: General, side: number): void {
   }
 }
 
-export function face(s: Sculpt, c: General): void {
+export function face(s: Sculpt, c: General, loose: Sculpt): void {
   const tiger = c.crest === 'tiger';
   const young = c.crest === 'sky' || c.crest === 'imperial';
   const white = c.crest === 'lion' || c.crest === 'archer';
@@ -83,7 +83,23 @@ export function face(s: Sculpt, c: General): void {
     s.oval(0xb75433, side * 19.4, 10, 4, 1.9, 2.9, 1, side * -0.4);
     s.oval(c.skin, side * 18.7, 9.3, 4.8, 0.84, 1.7, 0.4, side * -0.35);
     eyes(s, c, side);
-    s.lock(
+    // Layer the nape behind the ear so the free ends read against the bright scarf from above.
+    const length = young || c.crest === 'scholar' ? 18 : tiger ? 8 : 12;
+    for (let i = 0; i < 3; i++) {
+      const spread = 17 + i * 1.8;
+      loose.lock(
+        i === 1 ? (white ? 0xe3c6b8 : 0x392434) : c.hair,
+        [
+          [side * 12, 17, -9, 3.8],
+          [side * (spread - 2), 11 - i, -10 - i * 2, 3.7],
+          [side * spread, 5 - length * 0.38 + i, -12 - i * 3, 2.5],
+          [side * (spread + 2), 5 - length * 0.84 + i * 2, -17 - i * 4, 1.3],
+          [side * (spread + 5), 5 - length + i * 3, -24 - i * 4, 0],
+        ],
+        0.72,
+      );
+    }
+    loose.lock(
       c.hair,
       [
         [side * 12, 28, 9, 4],
@@ -93,7 +109,7 @@ export function face(s: Sculpt, c: General): void {
       ],
       0.69,
     );
-    s.lock(white ? 0xedceb7 : 0x4d2926, [
+    loose.lock(white ? 0xedceb7 : 0x4d2926, [
       [side * 16.2, 21.2, 12, 0],
       [side * 16.8, 18, 11.4, 0.45],
       [side * 17.1, 10, 9.8, 0],
@@ -126,7 +142,7 @@ export function face(s: Sculpt, c: General): void {
       ]);
     }
     if (young || c.crest === 'scholar') {
-      s.lock(c.hair, [
+      loose.lock(c.hair, [
         [side * 14, 26, 12, 2.7],
         [side * 17, 19, 11, 1.35],
         [side * 16, 9, 13, 0.84],
@@ -247,7 +263,7 @@ function mane(s: Sculpt, c: General, side: number): void {
   }
 }
 
-export function headdress(s: Sculpt, c: General): void {
+export function headdress(s: Sculpt, c: General, loose: Sculpt): void {
   const { crest, hair, jewel, trim } = c;
   const sky = crest === 'sky';
   const lion = crest === 'lion';
@@ -270,7 +286,7 @@ export function headdress(s: Sculpt, c: General): void {
           [side * 15, 28 + i * 1.42, 8 - i, 3.22],
           [side * 10, 33 + i, -6, 0.88],
         ]);
-      s.lock(royal ? 0x83a83c : 0x174eae, [
+      loose.lock(royal ? 0x83a83c : 0x174eae, [
         [9 * side, 36, -5, 1],
         [side * 13, 29, -15, 1.8],
         [side * 18, 24, -23, 1.9],
@@ -280,7 +296,7 @@ export function headdress(s: Sculpt, c: General): void {
     if (royal) return;
   }
   if (tiger || lion) {
-    for (const side of sides) mane(s, c, side);
+    for (const side of sides) mane(loose, c, side);
     if (lion) {
       s.oval(ivory, 0, 31, -1, 21, 11.2, 20, 0, 24);
       for (const side of sides) {
@@ -337,7 +353,7 @@ export function headdress(s: Sculpt, c: General): void {
         [d * 4.9, 39.45, 1.65, 1.16],
         [d * 6.9, 43.1, -1.28, 0],
       ]);
-      s.lock(
+      loose.lock(
         base,
         [
           [d * 17, 20, -9, 2.1],
@@ -351,7 +367,7 @@ export function headdress(s: Sculpt, c: General): void {
   }
   if (tiger) {
     for (let i = -2; i <= 2; i++) {
-      s.lock(hair, [
+      loose.lock(hair, [
         [i * 3.3, 25, 10, 4.1],
         [i * 4.26, 33.7, 8.1, 4.5],
         [i * 4.83 + 5, 40 - i * i, 4, 3.5],
@@ -362,7 +378,7 @@ export function headdress(s: Sculpt, c: General): void {
   } else s.band(trim, 0, 23.8, -0.5, 20.85, 21.3, 4.1, 0.964);
   if (tiger) {
     for (const side of sides)
-      s.lock(
+      loose.lock(
         silk,
         [
           [side * 19, 23, -3, 2.4],

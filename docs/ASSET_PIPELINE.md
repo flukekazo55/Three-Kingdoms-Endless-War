@@ -57,10 +57,18 @@ canvas placeholder in `props.ts`.
 `COSTUMES`. Use the same sprite key as the content definition. In `general.ts`, each playable
 general has a palette, crest, stance and resting arm angles. `visage.ts` and `regalia.ts` use
 the geometry helpers in `sculpt.ts` to build the face, headdress and outfit. Meshes on the
-same joint are merged before animation. The model test checks every shipped unit.
+same joint are merged by material and motion. The model test checks every shipped unit.
 `motion.ts` interpolates position and solves leg angles, and `pose.ts` coordinates
 the remaining joints. The menu uses the same model and pose functions for the selected general.
 It releases its WebGL2 context on exit, before the battle creates the city.
+
+For playable generals, `drapery.ts` bakes four relative morph targets and their lighting
+normals per flexible mesh. Two control lift and sideways motion. The other two combine
+to carry a wave out to the edge. Use `new Sculpt('strands')` for locks and streamers,
+with the first knot at the anchor. The coat, cuffs and cape use local coordinates so
+trim follows the surface beneath it. Keep rigid headwear on the solid head mesh.
+The game clock drives both the motion weights and the damped response to turns and
+stops. Pausing holds the weights steady. Enemies keep their joint-only animation.
 
 ### Painted portraits and fallback characters
 

@@ -44,16 +44,20 @@ export function pose(
     model.hips.rotation.y * 0.9 - (portrait && general ? 0.11 : 0),
     wind * 0.04 * gait + nod * idle,
   );
-  model.cape.rotation.set(0.23 + gait * (0.72 + 0.12 * wind) + breath * 0.07 + attack * 0.65, 0, wind * gait * 0.14);
-  if (!model.grunt) {
+  const cloth = model.drapery;
+  if (general && cloth) {
     const sway = Math.sin(stride - 1.1) * gait;
+    cloth.update(clock, model.root.rotation.y + twist, gait, stride, attack);
+    const { lift, swing } = cloth;
+    model.cape.rotation.set(0.3 + 0.55 * lift + 0.07 * breath + attack * 0.24, -0.13 * swing, 0.14 + breeze * 0.064 - sway * 0.04);
+    model.hem.rotation.set(0.13 + sway * 0.13 + attack * 0.19, -twist * 0.75 - swing * 0.22, 0.06 + 0.09 * Math.sin(clock * 2.1 - 0.7));
+    if (general.beard) model.beard.rotation.set(-0.02 * breath - attack * 0.11, breeze * 0.033 - twist * 0.14, -0.05 * sway);
+    if (general.plume)
+      model.plume.rotation.set(0.04 * breath + 0.13 * lift + 0.06 * sway, -twist - 0.12 * sway - 0.21 * swing, -0.05 + breeze * 0.062);
+  } else if (!model.grunt) {
+    const sway = Math.sin(stride - 1.1) * gait;
+    model.cape.rotation.set(0.23 + gait * (0.72 + 0.12 * wind) + breath * 0.07 + attack * 0.65, 0, wind * gait * 0.14);
     model.hem.rotation.set(0.15 + sway * 0.21 + attack * 0.25, -twist * 0.75, -0.09 * sway);
-    if (general) {
-      model.cape.rotation.z = 0.11 + breeze * 0.066 - wind * 0.09 * gait;
-      model.hem.rotation.z += 0.063 + 0.12 * Math.sin(clock * 2.1 - 0.7);
-      if (general.beard) model.beard.rotation.set(-0.02 * breath - attack * 0.11, breeze * 0.053 - twist * 0.19, -0.08 * sway);
-      if (general.plume) model.plume.rotation.set(0.05 * breath + 0.18 * gait + 0.13 * sway, -twist - 0.22 * sway, -0.05 + breeze * 0.083);
-    }
   }
   for (let i = 0; i < 2; i++) {
     const side = i === 0 ? -1 : 1;

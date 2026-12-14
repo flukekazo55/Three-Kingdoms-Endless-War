@@ -17,6 +17,8 @@ export const steel = 0xc5e4fa;
 export class Sculpt {
   private readonly parts: BufferGeometry[] = [];
 
+  constructor(private readonly kind: 'solid' | 'strands' = 'solid') {}
+
   take(): BufferGeometry {
     const mesh = mergeGeometries(this.parts);
     this.parts.length = 0;
@@ -62,6 +64,12 @@ export class Sculpt {
       }
     }
     mesh.setAttribute('position', new BufferAttribute(positions, 3));
+    if (this.kind === 'strands') {
+      // Every vertex on a ring follows the same point on the strand, even on curling locks.
+      const along = new Float32Array((columns + 1) * (rows + 1));
+      for (let j = 0; j <= rows; j++) along.fill(j / rows, j * (columns + 1), (j + 1) * (columns + 1));
+      mesh.setAttribute('along', new BufferAttribute(along, 1));
+    }
     mesh.setIndex(indices);
     mesh.computeVertexNormals();
     this.add(mesh, color);

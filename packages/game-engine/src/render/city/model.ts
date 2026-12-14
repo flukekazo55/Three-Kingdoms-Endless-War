@@ -13,6 +13,7 @@ import {
   type Scene,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Drapery, tailor, type Fabric } from './drapery';
 import { GENERALS, dressGeneral, type General } from './general';
 
 type Style = 'crescent' | 'lance' | 'twins' | 'bow' | 'fan' | 'staff' | 'saber';
@@ -47,6 +48,7 @@ export class Model {
   readonly root = new Group();
   readonly costume: Costume;
   readonly general?: General;
+  readonly drapery?: Drapery;
   readonly grunt: boolean;
   private readonly joints: Object3D[] = [];
   private readonly batches: InstancedMesh[] = [];
@@ -78,6 +80,7 @@ export class Model {
   });
 
   constructor(scene: Scene, key: string, capacity: number) {
+    const fabrics: (Fabric | undefined)[] = [];
     this.costume = COSTUMES[key]!;
     this.grunt = key.startsWith('enemy-');
     this.general = GENERALS[key];
@@ -86,16 +89,25 @@ export class Model {
       this.normal.setRGB(1.58, 1.64, 1.54);
       this.material.side = DoubleSide;
       this.material.shininess = 32;
-      dressGeneral(this, this.general, (joint, mesh) => {
+      this.drapery = new Drapery();
+      dressGeneral(this, this.general, (joint, mesh, fabric) => {
         this.joints.push(joint);
         this.parts.push(mesh);
+        fabrics.push(fabric);
       });
     } else {
       this.normal.setRGB(1.38, 1.46, 1.36);
       this.buildEnemy(key);
     }
     for (const [i, geometry] of this.parts.entries()) {
+      const fabric = fabrics[i];
+      if (fabric) tailor(geometry, fabric, this.general?.crest === 'scholar' || this.general?.crest === 'imperial');
       const batch = new InstancedMesh(geometry, this.material, capacity);
+      if (fabric && this.drapery) {
+        batch.morphTargetInfluences = this.drapery[fabric].weights;
+        // Three sizes the per-instance morph texture from count, before the first frame clears it.
+        batch.setMorphAt(0, batch);
+      }
       batch.frustumCulled = false; // slots are culled before posing, instance bounds change every tick
       batch.count = 0;
       batch.setColorAt(0, this.normal);
@@ -288,6 +300,7 @@ export class Model {
       const batch = this.batches[i]!;
       batch.setMatrixAt(this.count, this.joints[i]!.matrixWorld);
       batch.setColorAt(this.count, tint);
+      if (batch.morphTexture) batch.setMorphAt(this.count, batch);
     }
     this.count++;
   }
@@ -298,6 +311,7 @@ export class Model {
       if (!this.count) continue;
       batch.instanceMatrix.needsUpdate = true;
       batch.instanceColor!.needsUpdate = true;
+      if (batch.morphTexture) batch.morphTexture.needsUpdate = true;
     }
     this.count = 0;
   }
