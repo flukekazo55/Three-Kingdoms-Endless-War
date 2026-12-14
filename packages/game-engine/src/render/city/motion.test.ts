@@ -1,6 +1,7 @@
 import { content } from '@tks/game-content';
-import { type BufferGeometry, InstancedMesh, Scene } from 'three';
+import { type BufferGeometry, InstancedMesh, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { FACE_SHEET } from '../../face-sheet';
 import { Drapery } from './drapery';
 import { COSTUMES, Model } from './model';
 import { LegPose, Motion, turnDelta } from './motion';
@@ -144,6 +145,69 @@ describe('city movement', () => {
       expect(scene.children).toHaveLength(0);
     }
     expect(poses.size).toBe(Object.values(content.characters).filter((c) => c.playable).length);
+  });
+
+  it('keeps both hands on the pole through the stride, attack and spin', () => {
+    const hand = new Vector3();
+    for (const key of ['char-guan-yu', 'char-zhang-fei']) {
+      const model = new Model(new Scene(), key, 1);
+      const move = new Motion();
+      const pole = model.pole!;
+      for (const spin of [false, true]) {
+        for (let frame = 0; frame < 64; frame++) {
+          const t = frame / 100;
+          move.gait = frame < 1 ? 0 : 1;
+          move.stride = t * 19;
+          move.yaw = t * 3;
+          pose(model, move, t, false, t, -0.6, spin, true);
+          model.flush();
+          for (const [index, arm] of model.arms.entries()) {
+            pole.worldToLocal(arm.wrist.getWorldPosition(hand));
+            expect(Math.hypot(hand.x, hand.z)).toBeLessThan(0.001);
+            expect(hand.y * (index === 0 ? -1 : 1)).toBeGreaterThan(11);
+          }
+        }
+      }
+      model.dispose();
+    }
+  });
+
+  it('assigns a distinct portrait cell to every playable general and the boss', () => {
+    const cast = [...Object.values(content.characters).filter((c) => c.playable), ...Object.values(content.enemies).filter((e) => e.boss)];
+    const keys = FACE_SHEET.map(([sprite]) => sprite);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.sort()).toEqual(cast.map((unit) => unit.sprite).sort());
+  });
+
+  it('keeps the solar wheel and fabric still while the boss is paused', () => {
+    const model = new Model(new Scene(), 'boss-zhang-jiao', 1);
+    const move = new Motion();
+    const sample = (time: number) => {
+      pose(model, move, time, false, Infinity, 0, false, false);
+      model.flush();
+      return [model.halo!.rotation.z, ...model.drapery!.cape.weights];
+    };
+    const first = sample(0);
+    const later = sample(0.1);
+    expect(later[0]).not.toBe(first[0]);
+    expect(sample(0.1)).toEqual(later);
+    model.dispose();
+  });
+
+  it('shares each bandit rig while keeping its turban knot pose independent for every enemy', () => {
+    for (const enemy of Object.values(content.enemies)) {
+      if (enemy.boss) continue;
+      const scene = new Scene();
+      const model = new Model(scene, enemy.sprite, 2);
+      const move = new Motion();
+      pose(model, move, 0, false, Infinity, 0, false, false);
+      const first = model.headTie!.rotation.y;
+      pose(model, move, 0.3, false, Infinity, 0, false, false);
+      model.flush();
+      expect(model.headTie!.rotation.y).not.toBeCloseTo(first);
+      expect(scene.children.every((m) => m instanceof InstancedMesh && m.count === 2 && !m.morphTexture)).toBe(true);
+      model.dispose();
+    }
   });
 
   it('poses each shipped model and clears its instances on the next empty frame', () => {

@@ -1,12 +1,10 @@
 import { ART } from '@tks/game-assets';
 import type { CharacterDef, ContentDB, PlayerStats, Simulation, UpgradeChoice } from '@tks/game-core';
 import type { Avatar, IconRef, LoadoutItem, MenuCharacter } from '@tks/game-ui';
-
-// Positions in the painted sheet stay fixed even if the playable roster is reordered.
-const faces = ['guan-yu', 'zhang-fei', 'liu-bei', 'zhao-yun', 'ma-chao', 'huang-zhong', 'zhuge-liang', 'zhang-jiao'];
+import { FACE_SHEET } from './face-sheet';
 
 export function avatarFor(def: CharacterDef): Avatar {
-  const index = faces.indexOf(def.id);
+  const index = FACE_SHEET.findIndex(([sprite]) => sprite === def.sprite);
   const sheet = ART['general-faces'];
   return index >= 0 && sheet ? { sheet, index } : { still: ART[def.sprite] };
 }

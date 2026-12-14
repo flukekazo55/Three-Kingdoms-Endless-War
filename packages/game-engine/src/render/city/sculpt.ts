@@ -17,7 +17,7 @@ export const steel = 0xc5e4fa;
 export class Sculpt {
   private readonly parts: BufferGeometry[] = [];
 
-  constructor(private readonly kind: 'solid' | 'strands' = 'solid') {}
+  constructor(private readonly kind: 'solid' | 'strands' | 'crowd' = 'solid') {}
 
   take(): BufferGeometry {
     const mesh = mergeGeometries(this.parts);
@@ -40,12 +40,31 @@ export class Sculpt {
     this.parts.push(mesh.setAttribute('color', colors));
   }
 
-  oval(color: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, angle = 0, segments = 12): void {
-    this.add(new SphereGeometry(1, segments, Math.max(5, segments / 2)).scale(rx, ry, rz).rotateZ(angle).translate(x, y, z), color);
+  oval(
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    angle = 0,
+    segments = this.kind === 'crowd' ? 6 : 12,
+  ): void {
+    this.add(
+      new SphereGeometry(1, segments, Math.max(this.kind === 'crowd' ? 3 : 5, segments / 2))
+        .scale(rx, ry, rz)
+        .rotateZ(angle)
+        .translate(x, y, z),
+      color,
+    );
   }
 
   band(color: number, x: number, y: number, z: number, top: number, base: number, height: number, depth = 1): void {
-    this.add(new CylinderGeometry(top, base, height, top + base > 18 ? 32 : 14).scale(1, 1, depth).translate(x, y, z), color);
+    this.add(
+      new CylinderGeometry(top, base, height, this.kind === 'crowd' ? 8 : top + base > 18 ? 32 : 14).scale(1, 1, depth).translate(x, y, z),
+      color,
+    );
   }
 
   /** A curved sheet for folds, inlays and facial features. */
@@ -76,9 +95,10 @@ export class Sculpt {
   }
 
   /** Radius is specified along the centreline, so hair and silk can taper to a point. */
-  lock(color: number, knots: Knot[], depth = 1, sides = 7): void {
+  lock(color: number, knots: Knot[], depth = 1, sides = this.kind === 'crowd' ? 4 : 7): void {
     const line = new CatmullRomCurve3(knots.map(([x, y, z]) => new Vector3(x, y, z)));
-    const sections = (knots.length - 1) * 4;
+    const steps = this.kind === 'crowd' ? 2 : 4;
+    const sections = (knots.length - 1) * steps;
     const p = new Vector3(),
       tangent = new Vector3();
     const across = new Vector3(),
@@ -86,7 +106,7 @@ export class Sculpt {
     if (Math.abs(line.getTangent(0).z) > 0.94) out.set(0, 1, 0);
     const rings: Point[][] = [];
     for (let i = 0; i <= sections; i++) {
-      const f = i / 4;
+      const f = i / steps;
       const k = Math.min(knots.length - 2, Math.floor(f));
       const r = Math.max(0.018, knots[k]![3] * (1 - f + k) + knots[k + 1]![3] * (f - k));
       line.getPoint(i / sections, p);

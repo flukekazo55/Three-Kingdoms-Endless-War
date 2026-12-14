@@ -21,20 +21,8 @@ Create the original ultra-polished 16:9 widescreen painted background for a Chin
 
 ## general-faces.webp
 
-The built-in ImageGen tool used `war-at-dusk.webp` as its reference for this 1774 × 887 WebP.
-The roster and battle HUD share the first seven portraits. The eighth cell is reserved for
-Zhang Jiao. Keep the four-column layout in sync with `avatarFor` in `game-engine/src/ui-model.ts`.
-
-```text
-Use case: stylized-concept. Adapt the provided original game key art into ONE landscape 2:1 portrait sprite atlas for the game's HUD. Replace the full scene with an EXACT four-column by two-row grid. Eight equal square head-and-shoulders portraits, each is edge to edge with sharp straight invisible cuts, no gaps, no border, no captions, no type or logos. Every cell must work as a tiny circular avatar with eyes horizontally centered at 49% height of its own cell. Every character looks slightly left, clear three-quarter view, dynamic close up, very distinct faces, oversized heads as in the reference. Warm sunset rim light, vivid hair, defined eyebrows, brilliant jewel eyes, gilded ornate armor and expressive storybook brushstrokes. Rich fantasy chibi illustrated feature-film rendering faithful to the reference's original Guan Yu with painterly gradients, luminous skin, crisp dark outlines. Gorgeous but simple painterly bokeh background in an accent color specific to each tile. Keep each face, hair and costume inside its own cell. Use the full 2:1 landscape canvas, exactly 4 squares across and 2 down, no empty margins.
-Top row from left to right:
-1 Guan Yu exactly like the source hero with deep copper cheeks, magnificent black flowing beard and long moustache, fierce brows, emerald green and gold winged warrior cap with round green jewel, crimson plume, green cloak, amber sunset behind.
-2 Zhang Fei, broad and boisterous with unruly mane of spiky black hair, thick short curly black beard and turned-up mustache, fierce confident laughing expression, dark red warrior headband and bronze tiger crest, black and bronze armor, red background.
-3 Liu Bei, kind handsome warm smile, groomed black hair in high golden royal topknot with jade pin, clean jaw, chartreuse green embroidered imperial robe and gold collar, sunlit spring green background.
-4 Zhao Yun, young courageous male with sharp clear blue eyes, no facial hair, windblown raven hair, elegant swept silver and cobalt winged helmet with sapphire and blue plume, ice blue scarf, pale blue background.
-Bottom row from left to right:
-5 Ma Chao, resolute young prince with thick silvery white mane, formidable white lion headdress with tiny gold ears, gold trim and red ruby, crimson scarf, clean jaw, white and gold plates, coral sunset background.
-6 Huang Zhong, stern suntanned elderly archer with flowing silver-white beard, thick white arched eyebrows, gold and oxblood elaborate helmet, orange scale armor, amber background.
-7 Zhuge Liang, handsome wise strategist, thoughtful expression, slender moustache and neat short black goatee, tall navy pleated scholar cap with turquoise gem, ivory white and teal robes, edge of white feather fan, teal background.
-8 Zhang Jiao, adult mystic antagonist with long pale grey hair and beard, yellow and ocher Taoist crown, gold glowing eyes, dark purple storm background. No other characters.
-```
+The roster and battle HUD use the same 1024 × 512 WebP. Run `pnpm portraits` to render it
+from the 3D rigs with the terrace camera. The exporter adds a coloured sky and small flecks of
+light behind each face. `packages/game-engine/src/face-sheet.ts` defines the eight sprite keys,
+cell order and sky colours. The first seven cells are the playable generals. Zhang Jiao occupies
+the last cell. The crop keeps the eyes visible within the round HUD mask.

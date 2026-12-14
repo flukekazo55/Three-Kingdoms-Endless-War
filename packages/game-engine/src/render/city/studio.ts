@@ -3,6 +3,7 @@ import { OrthographicCamera, Scene, WebGLRenderer } from 'three';
 import { CRYSTALS, Crystals, crystalHeight } from './crystals';
 import { ELEVATION } from './motion';
 export { Portrait, COSTUMES } from './portrait';
+export { FACE_SHEET } from '../../face-sheet';
 
 export function crystalStills(): Record<string, string> {
   const renderer = new WebGLRenderer({ alpha: true, antialias: true });

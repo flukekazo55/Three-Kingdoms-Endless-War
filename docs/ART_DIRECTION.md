@@ -21,36 +21,38 @@ at the player's feet keep their movement readable in a crowd.
 | Trait       | Rule                                                                                              |
 | ----------- | ------------------------------------------------------------------------------------------------- |
 | Proportions | About 2.5 heads tall with a large face, compact torso and short limbs.                            |
-| Face        | Sculpted brows and bright eyes. Match each general's expression and hair to the painted portrait. |
+| Face        | Paint tapered brows, shaded irises, catchlights and expression lines on the rounded head. |
 | Shapes      | Curved crests, flowing plumes and overlapping plates that stay legible from above.                |
 | Costume     | Layered robes, lamellar armour, coloured gems and gilt cloud motifs.                              |
 | Materials   | Warm edge light catches metal trim, hair strands and folds in the cloth.                          |
-| Pose        | Left-facing three-quarter view on the terrace. Each general has a distinct stance and arm pose.   |
+| Pose        | Turn each general toward the viewer enough to show the eyes and the full prop silhouette.   |
 
 **Signature colour per general**, which is also their faction read:
 
 | General     | Main colour           | Accent       | Signature weapon            |
 | ----------- | --------------------- | ------------ | --------------------------- |
 | Guan Yu     | Jade green            | Gold, red    | Green Dragon Crescent Blade |
-| Zhang Fei   | Charcoal/black        | Bronze       | Serpent Spear               |
-| Liu Bei     | Imperial yellow-green | Gold         | Phoenix Twin Swords         |
-| Zhao Yun    | Silver-white          | Sky blue     | Silver Dragon Spear         |
+| Zhang Fei   | Deep teal             | Crimson       | Serpent Spear               |
+| Liu Bei     | Emerald green         | Gold         | Phoenix Twin Swords         |
+| Zhao Yun    | Azure blue            | Aqua     | Silver Dragon Spear         |
 | Ma Chao     | Ivory                 | Gold, red    | White Lion Spear            |
 | Huang Zhong | Amber                 | Bronze       | Heavenly Falcon Bow         |
-| Zhuge Liang | White, navy           | Feather grey | White Feather Fan           |
+| Zhuge Liang | Ivory, navy           | Jade | White Feather Fan           |
 
-**Enemies** have simpler silhouettes, less trim and fewer colours, and are smaller than heroes (72 px versus
-100 px body height):
+**Yellow Turban rebels** are human bandits. Bright, layered yellow turbans cover the crown
+of the head so the faction is clear from above, even when facing away. The soldier has a scar,
+a broken tooth and a sabre. The faster zealot wears a face covering and carries paired short blades.
+The armoured captain wears blue plates and has a moustache, a jewelled headband and a broad axe.
 
-- **Yellow Turbans:** yellow headbands, earth-brown cloth, rough wooden or iron weapons. Goofy, not menacing.
-- **Elites:** grey or iron armour plus one faction accent.
-- **Bosses:** about 2× scale, with a unique silhouette element (Zhang Jiao: tall hat, taiji staff, yellow aura).
+**Zhang Jiao** wears a garnet crown, ochre robes and prayer beads. A rotating gold wheel with
+paper seals frames his head. The open centre keeps the ground effects visible.
 
 ## Weapons
 
 Fantasy weapons with soft, readable shapes: oversized heads, thick hafts, rounded tips and gold fittings. Each
 must read as a silhouette at 64 px. Gemstones and dragon or phoenix ornaments are welcome, but not at the cost
-of shape clarity.
+of shape clarity. Guan Yu and Zhang Fei carry their long props diagonally across the chest.
+Zhao Yun rests his spear point down to distinguish his silhouette from Ma Chao's upright pose.
 
 ## World
 
@@ -195,6 +197,6 @@ The loading and title screens share `assets/ui/war-at-dusk.webp`. The wordmark, 
 controls are live elements so they can move below Guan Yu in portrait mode. The roster uses
 `assets/ui/terrace.webp`. Its podium centre lies 31.25% across the image and 68.5% down. Align
 the model's feet to the podium. Match the costume colours, headdress and expression across the
-live model, the fallback still and the painted faces in `assets/ui/general-faces.webp`.
+live model, the fallback still and the faces in `assets/ui/general-faces.webp`.
 
 See [the artwork prompts](MENU_ART.md) and [the asset pipeline](ASSET_PIPELINE.md).

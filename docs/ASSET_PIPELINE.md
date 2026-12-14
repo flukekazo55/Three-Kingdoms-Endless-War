@@ -56,25 +56,33 @@ canvas placeholder in `props.ts`.
 `packages/game-engine/src/render/city/model.ts` builds a joint hierarchy for each entry in
 `COSTUMES`. Use the same sprite key as the content definition. In `general.ts`, each playable
 general has a palette, crest, stance and resting arm angles. `visage.ts` and `regalia.ts` use
-the geometry helpers in `sculpt.ts` to build the face, headdress and outfit. Meshes on the
+the geometry helpers in `sculpt.ts` to build hair, headwear and signature props.
+`face-paint.ts` draws the eyes, brows and expression once per model onto an sRGB canvas
+texture. The curved face has its own UVs and material. All instances of a given enemy type
+share the texture, and switching costumes releases it. Meshes on the
 same joint are merged by material and motion. The model test checks every shipped unit.
 `motion.ts` interpolates position and solves leg angles, and `pose.ts` coordinates
-the remaining joints. The menu uses the same model and pose functions for the selected general.
+the remaining joints. For Guan Yu and Zhang Fei, `grip.ts` finds the two hand positions on a
+shared pole and solves each elbow in torso space. Keep both grips within the combined arm length.
+The menu uses the same model and pose functions for the selected general.
 It releases its WebGL2 context on exit, before the battle creates the city.
 
-For playable generals, `drapery.ts` bakes four relative morph targets and their lighting
+For the playable generals and Zhang Jiao, `drapery.ts` bakes four relative morph targets and their lighting
 normals per flexible mesh. Two control lift and sideways motion. The other two combine
 to carry a wave out to the edge. Use `new Sculpt('strands')` for locks and streamers,
 with the first knot at the anchor. The coat, cuffs and cape use local coordinates so
 trim follows the surface beneath it. Keep rigid headwear on the solid head mesh.
 The game clock drives both the motion weights and the damped response to turns and
-stops. Pausing holds the weights steady. Enemies keep their joint-only animation.
+stops. Pausing holds the weights steady.
+The boss also has an independently rotating solar wheel and eight seals in `oracle.ts`.
+The three Yellow Turban bandits in `rebels.ts` share the walk cycle. Tie the loose
+ends of the turban to the head with the `headTie` joint. The crowd version of `Sculpt` uses fewer segments on small details.
 
-### Painted portraits and fallback characters
+### Roster portraits and fallback characters
 
 The character cards and battle HUD use the same 4 × 2 sheet in `assets/ui/general-faces.webp`.
-`avatarFor` in `game-engine/src/ui-model.ts` maps character IDs to fixed cells. The DOM loads
-the sheet directly. See [Menu artwork](MENU_ART.md) for the reference and prompt.
+The exporter and `avatarFor` use the sprite order in `game-engine/src/face-sheet.ts` to
+keep the cells aligned. See [Menu artwork](MENU_ART.md) for the framing and colour settings.
 
 Run `pnpm portraits` after changing a costume or its pose. The exporter bundles the roster
 preview in memory with Vite and renders each costume once in Playwright Chromium with WebGL2.
