@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+    <title>Three Kingdoms · Endless War</title>
+    <style>
+      * {
+        margin: 0;
+      }
+      body {
+        background: #09101c;
+        display: grid;
+        height: 100dvh;
+        place-items: center;
+        color: #ffdf9b;
+        font: 20px Georgia;
+        touch-action: none;
+        overflow: hidden;
+        user-select: none;
+      }
+      main {
+        position: relative;
+        width: min(100vw, 177.7778dvh);
+        aspect-ratio: 16/9;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #status {
+        position: absolute;
+        pointer-events: none;
+        text-align: center;
+      }
+      #stick {
+        position: absolute;
+        border: 2px solid #ffecaacc;
+        border-radius: 50%;
+        width: 106px;
+        height: 106px;
+        pointer-events: none;
+        background: #15274177;
+      }
+      i {
+        position: absolute;
+        width: 40px;
+        height: 40px;
+        background: #8ef4cd;
+        left: 33px;
+        top: 33px;
+        border-radius: 50%;
+      }
+      @media (orientation: portrait) {
+        main {
+          transform: rotate(90deg);
+          width: min(100dvh, 177.7778vw);
+          position: absolute;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas id="world"></canvas
+      ><canvas
+        id="ui"
+        width="1280"
+        height="720"
+        aria-label="Three Kingdoms Endless War. Choose with arrows. Return to begin, WASD to move, Space for ultimate, P to pause."
+      ></canvas>
+      <div id="stick" hidden><i></i></div>
+    </main>
+    <p id="status">Lighting the lanterns…</p>
+    <script type="module" src="./play.js"></script>
+  </body>
+</html>

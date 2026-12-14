@@ -1,0 +1,259 @@
+#include "WorldArt.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "GameFramework/Actor.h"
+#include "ImageUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "MeshDescription.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "StaticMeshAttributes.h"
+
+static FString RuntimeFile(const FString &Name)
+{
+    return FPaths::ProjectContentDir() / TEXT("Runtime") / Name;
+}
+FWorldArt::FWorldArt(AActor &InOwner)
+    : Owner(InOwner), Material(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/M_EW.M_EW")))
+{
+}
+UTexture2D *FWorldArt::Texture(const FString &Key)
+{
+    auto &Cached = Textures.FindOrAdd(Key);
+    if (!Cached.IsValid())
+    {
+        TArray<uint8> Data;
+        if (FFileHelper::LoadFileToArray(Data, *RuntimeFile(Key + TEXT(".png"))))
+            Cached.Reset(FImageUtils::ImportBufferAsTexture2D(Data));
+    }
+    return Cached.Get();
+}
+
+// EWM v1: 5 float header, 11 floats per vertex, triangle indices and 10 floats per pose.
+FWorldArt::FBatch *FWorldArt::Load(const FString &Key, const FString &MeshName, const FString &Image)
+{
+    if (auto *Existing = Batches.Find(Key))
+        return Existing->Get();
+    if (!Ready())
+        return nullptr;
+    TArray<uint8> Bytes;
+    if (!FFileHelper::LoadFileToArray(Bytes, *RuntimeFile(MeshName + TEXT(".ewm"))) || Bytes.Num() < 20)
+        return nullptr;
+    const float *Data = reinterpret_cast<const float *>(Bytes.GetData());
+    if (Data[0] != 0x4557)
+        return nullptr;
+    const int32 N = int32(Data[1]), I = int32(Data[2]), P = int32(Data[3]);
+    if (N <= 0 || N > 500000 || I < 3 || I > 1500000 || I % 3 || (P != 0 && P != 48) ||
+        Bytes.Num() != 4 * (5 + 11 * N + I + 10 * P))
+        return nullptr;
+    FMeshDescription Desc;
+    FStaticMeshAttributes Attr(Desc);
+    Attr.Register();
+    auto Positions = Attr.GetVertexPositions();
+    auto Normals = Attr.GetVertexInstanceNormals();
+    auto Colors = Attr.GetVertexInstanceColors();
+    auto UVs = Attr.GetVertexInstanceUVs();
+    UVs.SetNumChannels(1);
+    auto Tangents = Attr.GetVertexInstanceTangents();
+    auto Signs = Attr.GetVertexInstanceBinormalSigns();
+    FPolygonGroupID Section = Desc.CreatePolygonGroup();
+    Attr.GetPolygonGroupMaterialSlotNames()[Section] = FName(TEXT("Surface"));
+    TArray<FVertexInstanceID> Vertices;
+    Vertices.Reserve(N);
+    for (int32 V = 0; V < N; ++V)
+    {
+        const float *A = Data + 5 + 11 * V;
+        FVertexID Id = Desc.CreateVertex();
+        Positions[Id] = FVector3f(A[0], A[1], A[2]);
+        FVertexInstanceID Inst = Desc.CreateVertexInstance(Id);
+        Vertices.Add(Inst);
+        Normals[Inst] = FVector3f(A[3], A[4], A[5]);
+        FVector3f Normal = Normals[Inst], Tangent, Other;
+        Normal.FindBestAxisVectors(Tangent, Other);
+        Tangents[Inst] = Tangent;
+        Signs[Inst] = 1.f;
+        UVs.Set(Inst, 0, FVector2f(A[6], A[7]));
+        Colors[Inst] = FVector4f(A[8], A[9], A[10], 1);
+    }
+    const float *Indices = Data + 5 + 11 * N;
+    TArray<FVertexInstanceID> Tri;
+    Tri.Reserve(3);
+    for (int32 J = 0; J < I; J += 3)
+    {
+        Tri.Reset();
+        for (int32 K = 0; K < 3; ++K)
+        {
+            int32 Index = int32(Indices[J + K]);
+            if (!Vertices.IsValidIndex(Index))
+                return nullptr;
+            Tri.Add(Vertices[Index]);
+        }
+        if (Tri[0] != Tri[1] && Tri[0] != Tri[2] && Tri[1] != Tri[2])
+            Desc.CreateTriangle(Section, Tri);
+    }
+    UStaticMesh *Mesh = NewObject<UStaticMesh>(&Owner);
+    Mesh->GetStaticMaterials().Add(FStaticMaterial(Material.Get(), FName(TEXT("Surface"))));
+    TArray<const FMeshDescription *> Sources{&Desc};
+    UStaticMesh::FBuildMeshDescriptionsParams Params;
+    Params.bBuildSimpleCollision = false;
+    Params.bFastBuild = true;
+    if (!Mesh->BuildFromMeshDescriptions(Sources, Params))
+        return nullptr;
+    auto Batch = MakeShared<FBatch>();
+    auto *Component = NewObject<UInstancedStaticMeshComponent>(&Owner);
+    Owner.AddInstanceComponent(Component);
+    Component->SetMobility(EComponentMobility::Movable);
+    Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Component->SetCanEverAffectNavigation(false);
+    Component->SetCastShadow(false);
+    Component->SetStaticMesh(Mesh);
+    Batch->bHasFace = P && Data[4] != 0;
+    if (!Image.IsEmpty() && Data[4] != 0)
+    {
+        auto *MID = UMaterialInstanceDynamic::Create(Material.Get(), Component);
+        MID->SetTextureParameterValue(TEXT("Albedo"), Texture(Image));
+        Component->SetMaterial(0, MID);
+    }
+    Component->RegisterComponent();
+    Batch->Mesh = Component;
+    for (int32 J = 0; J < P; J++)
+    {
+        const float *A = Indices + I + 10 * J;
+        Batch->Poses.Emplace(FQuat(A[3], A[4], A[5], A[6]).GetNormalized(), FVector(A[0], A[1], A[2]),
+                             FVector(A[7], A[8], A[9]));
+    }
+    Batches.Add(Key, Batch);
+    return Batch.Get();
+}
+void FWorldArt::Begin()
+{
+    for (auto &Pair : Batches)
+        Pair.Value->Instances.Reset();
+}
+void FWorldArt::Place(const FString &Key, const FString &Mesh, const FString &Image, FTransform Transform)
+{
+    if (auto *B = Load(Key, Mesh, Image))
+        B->Instances.Add(Transform);
+}
+void FWorldArt::Unit(const FString &Key, int32 Clip, double Phase, FTransform Root, bool bSmile)
+{
+    auto &Parts = Rigs.FindOrAdd(Key);
+    if (Parts.IsEmpty())
+    {
+        for (int32 I = 0; I < 32; I++)
+        {
+            FString Part = Key + FString::Printf(TEXT("-%d"), I);
+            auto *Batch = Load(Part, Part, Key + TEXT("-face0"));
+            if (!Batch || Batch->Poses.Num() != 48)
+                break;
+            Parts.Add(Batch);
+        }
+    }
+    double Frame = FMath::Frac(Phase) * 16;
+    int32 A = FMath::FloorToInt(Frame), B = Clip == 2 ? FMath::Min(A + 1, 15) : (A + 1) % 16;
+    for (auto *Batch : Parts)
+    {
+        FTransform Pose;
+        Pose.Blend(Batch->Poses[Clip * 16 + A], Batch->Poses[Clip * 16 + B], float(Frame - A));
+        Batch->Instances.Add(Pose * Root);
+        if (Batch->bHasFace && Batch->bSmile != bSmile)
+        {
+            Batch->bSmile = bSmile;
+            if (auto *MID = Cast<UMaterialInstanceDynamic>(Batch->Mesh->GetMaterial(0)))
+                MID->SetTextureParameterValue(TEXT("Albedo"),
+                                              Texture(Key + (bSmile ? TEXT("-face1") : TEXT("-face0"))));
+        }
+    }
+}
+void FWorldArt::Menu(const char *Key, double Time)
+{
+    FRotator Camera(-46.8, 0, 0);
+    FVector Up = Camera.RotateVector(FVector::UpVector);
+    Place(TEXT("terrace"), TEXT("floor"), TEXT("terrace"),
+          FTransform(FRotator(43.2, 0, 0), Camera.Vector() * 600, FVector(600, 1280 / 1.2, 1)));
+    double T = FMath::Fmod(Time, 4.5), Nod = T < .68 ? FMath::Sin(T * ew::pi / .68) : 0;
+    FRotator Facing(-42 + 4 * Nod, 9 - 7 * FMath::Sin(Time * 1.6), 2 * Nod);
+    Unit(UTF8_TO_TCHAR(Key), 0, Time * .52,
+         FTransform(Facing, FVector(0, -235, 0) - Up * (126 - 6 * Nod), FVector(2.10)),
+         (T > 2.4 && T < 3.04) || (T > 4 && T < 4.12));
+}
+void FWorldArt::Stage(const ew::Game &G)
+{
+    auto Pos = [&](double X, double Y, double Z = 0) { return FVector(G.p.y - Y, X - G.p.x, Z); };
+    auto Visible = [&](double X, double Y) { return FMath::Abs(X - G.p.x) < 850 && FMath::Abs(Y - G.p.y) < 900; };
+    int32 CX = FMath::FloorToInt(G.p.x / 1024), CY = FMath::FloorToInt(G.p.y / 1024);
+    for (int32 I = CX - 1; I <= CX + 1; ++I)
+        for (int32 J = CY - 1; J <= CY + 1; ++J)
+        {
+            bool Inside = I >= -2 && I < 2 && J >= -2 && J < 2;
+            FString K = Inside ? FString::Printf(TEXT("terrain-taoyuan-%d-%d"), I, J) : TEXT("meadow");
+            Place(K, TEXT("floor"), K,
+                  FTransform(FQuat::Identity, Pos((I + .5) * 1024, (J + .5) * 1024), FVector(1024, 1024, 1)));
+            if (!Inside)
+            {
+                FRandomStream Stream(int32(uint32(I) * 73856093u ^ uint32(J) * 19349663u));
+                for (int K2 = 0; K2 < 5; K2++)
+                {
+                    const TCHAR *Tree = K2 % 2 ? TEXT("pine") : TEXT("peach");
+                    double X = I * 1024 + Stream.FRandRange(80, 940), Y = J * 1024 + Stream.FRandRange(80, 940);
+                    if (Visible(X, Y))
+                        Place(Tree, Tree, TEXT(""), FTransform(FQuat::Identity, Pos(X, Y), FVector(50)));
+                }
+            }
+        }
+    if (Visible(0, 0))
+        Place(TEXT("plaza"), TEXT("floor"), TEXT("plaza"),
+              FTransform(FQuat::Identity, Pos(0, 0, .4), FVector(640, 1024, 1)));
+    for (const auto &L : ew::data::landmarks)
+    {
+        if (!Visible(L.x, L.y))
+            continue;
+        FString K = UTF8_TO_TCHAR(L.key);
+        FVector P = Pos(L.x, L.y);
+        if (FMath::Abs(P.Y) < 125 && P.X < 0 && P.X > -185)
+            continue;
+        Place(K, K, TEXT(""), FTransform(FQuat::Identity, P, FVector(50, L.flip ? -50 : 50, 50)));
+    }
+    for (int32 I = 0; I < int32(std::size(G.inns)); I++)
+    {
+        auto Q = ew::data::pads[I];
+        FVector P = Pos(Q.x, Q.y - 46);
+        if (Visible(Q.x, Q.y) && !(FMath::Abs(P.Y) < 130 && P.X < 0 && P.X > -210))
+            Place(TEXT("inn"), TEXT("inn"), TEXT(""),
+                  FTransform(FQuat::Identity, P, FVector(50, 50, G.inns[I].rebuild > 0 ? 12 : 50)));
+    }
+    for (const auto &E : G.enemies)
+    {
+        FVector P = Pos(E.p.x, E.p.y);
+        if (FMath::Abs(P.X) > 540 || FMath::Abs(P.Y) > 640)
+            continue;
+        const auto &Def = ew::data::foes[E.type];
+        double Yaw = FMath::RadiansToDegrees(FMath::Atan2(P.Y, P.X));
+        Unit(UTF8_TO_TCHAR(Def.sprite), 1, G.elapsed * Def.speed / 72 + E.slot * .27,
+             FTransform(FRotator(0, Yaw, 0), P, FVector(E.flash > 0 ? 1.06 : 1.)), false);
+    }
+    int32 Clip = G.attackAge < .52 ? 2 : G.moving ? 1 : 0;
+    double Phase = Clip == 2 ? G.attackAge / .52 : G.elapsed * (G.moving ? G.stats.moveSpeed / 72 : .52);
+    Unit(UTF8_TO_TCHAR(G.hero.sprite), Clip, Phase,
+         FTransform(FRotator(0, FMath::RadiansToDegrees(G.heading) - 90, 0), FVector::ZeroVector),
+         FMath::Fmod(G.elapsed, 4.5) < .12);
+}
+void FWorldArt::Flush()
+{
+    for (auto &Pair : Batches)
+    {
+        auto &B = *Pair.Value;
+        int32 Count = B.Instances.Num();
+        if (Count == 0 && B.Mesh->GetInstanceCount() == 0)
+            continue;
+        if (B.Mesh->GetInstanceCount() != Count)
+        {
+            B.Mesh->ClearInstances();
+            if (Count)
+                B.Mesh->AddInstances(B.Instances, false, true, false);
+        }
+        else
+            B.Mesh->BatchUpdateInstancesTransforms(0, B.Instances, true, true, true);
+    }
+}

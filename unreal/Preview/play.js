@@ -1,0 +1,396 @@
+import * as T from 'three';
+import { Streets } from '../../packages/game-engine/src/render/city/streets';
+import { loadCityKit } from '../../packages/game-engine/src/render/city/city-kit';
+import { Motion, ELEVATION } from '../../packages/game-engine/src/render/city/motion';
+import { pose } from './guan/general';
+import { ART, MUSIC } from '../../packages/game-assets/src/art';
+import { actor, light, portrait, portraitCamera } from './actors';
+import wasm from './game.wasm?url';
+
+const ui = document.querySelector('#ui'),
+  ctx = ui.getContext('2d'),
+  status = document.querySelector('#status');
+const stick = document.querySelector('#stick'),
+  stickDot = stick.firstElementChild;
+const profileKey = 'endless-war-campaign-v1';
+const pics = {},
+  keys = new Set(),
+  decoder = new TextDecoder();
+let api,
+  bytes,
+  world,
+  drag,
+  volume = 0.6,
+  sfx = 0.8,
+  soundtrack,
+  context,
+  theme = '',
+  oldState = 0;
+let gameTime = 0,
+  selection = '',
+  selectedAt = 0,
+  now = 0,
+  lastKills = 0;
+const music = { battle: new Audio(MUSIC.battle), boss: new Audio(MUSIC.boss) };
+function save(...p) {
+  volume = p[4] / 10;
+  sfx = p[5] / 10;
+  if (soundtrack) soundtrack.volume = volume;
+  try {
+    localStorage.setItem(profileKey, JSON.stringify(p));
+  } catch {
+    /* private browser */
+  }
+}
+function playMusic(key) {
+  if (theme === key) return;
+  soundtrack?.pause();
+  theme = key;
+  soundtrack = music[key];
+  if (soundtrack) {
+    soundtrack.loop = true;
+    soundtrack.volume = volume;
+    soundtrack.currentTime = 0;
+    soundtrack.play().catch(() => {});
+  }
+}
+function tone(hz) {
+  if (!context || !sfx) return;
+  const src = context.createOscillator(),
+    gain = context.createGain(),
+    t = context.currentTime;
+  src.frequency.value = hz;
+  src.frequency.exponentialRampToValueAtTime(hz * 1.45, t + 0.12);
+  gain.gain.value = 0.085 * sfx;
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.21);
+  src.connect(gain).connect(context.destination);
+  src.start();
+  src.stop(t + 0.22);
+}
+function input() {
+  context ??= new AudioContext();
+  if (context.state === 'suspended') context.resume();
+}
+function string(p) {
+  if (bytes.buffer !== api.memory.buffer) bytes = new Uint8Array(api.memory.buffer);
+  return decoder.decode(bytes.subarray(p, bytes.indexOf(0, p)));
+}
+const colors = new Map();
+function color(code) {
+  if (!colors.has(code)) colors.set(code, '#' + code.toString(16).padStart(6, '0'));
+  return colors.get(code);
+}
+const models = new Map(),
+  motions = Array.from({ length: 601 }, () => new Motion()),
+  sim = { player: {}, stage: { taverns: { radius: 56 } }, taverns: [] };
+const group = new T.Group(),
+  studio = new T.Scene(),
+  scene = new T.Scene();
+const camera = new T.OrthographicCamera(-1280 / 2.4, 1280 / 2.4, 300, -300, 1, 12000);
+const close = portraitCamera();
+let turn = 0,
+  spinning;
+camera.rotation.x = -ELEVATION;
+const shade = new T.InstancedMesh(
+  new T.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
+  new T.MeshBasicMaterial({ color: 0x1c1231, transparent: true, opacity: 0.32, depthWrite: false }),
+  601,
+);
+const mat = new T.Matrix4();
+let streets,
+  previous = 0,
+  delta = 0;
+light(scene);
+light(studio);
+shade.frustumCulled = false;
+scene.add(group, shade);
+function getModel(key) {
+  if (!models.has(key)) models.set(key, actor(group, key, key.startsWith('enemy') ? 600 : 1));
+  return models.get(key);
+}
+function flush() {
+  for (const a of models.values()) a.model.flush();
+}
+function showPortrait(key, x, y, w, h) {
+  const shadow = ctx.createRadialGradient(368, 491, 1, 368, 491, 80);
+  shadow.addColorStop(0, '#140920a6');
+  shadow.addColorStop(1, '#14092000');
+  ctx.save();
+  ctx.translate(368, 491);
+  ctx.scale(1.3, 0.27);
+  ctx.translate(-368, -491);
+  ctx.fillStyle = shadow;
+  ctx.fillRect(288, 411, 160, 160);
+  ctx.restore();
+  if (!world) return false;
+  if (key !== selection) {
+    selection = key;
+    selectedAt = now;
+    turn = 0;
+    spinning = null;
+  }
+  studio.add(group);
+  flush();
+  const { model, emote } = getModel(key);
+  portrait(close, model, emote, now - selectedAt, turn);
+  world.render(studio, close);
+  ctx.drawImage(world.domElement, x, y, w, h);
+  return true;
+}
+const game = {
+  box(x, y, w, h, col, a) {
+    ctx.globalAlpha = a;
+    ctx.fillStyle = color(col);
+    ctx.fillRect(x, y, w, h);
+  },
+  image(x, y, w, h, p, a) {
+    ctx.globalAlpha = a;
+    const k = string(p);
+    if (w > 600 && k.startsWith('char') && showPortrait(k, x, y, w, h)) return;
+    ctx.drawImage(pics[k], x, y, w, h);
+  },
+  text(x, y, size, col, p, center) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color(col);
+    ctx.font = size >= 34 ? 'bold ' + size + 'px Georgia,serif' : '600 ' + size + 'px system-ui';
+    ctx.textAlign = center ? 'center' : 'left';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#09101ccc';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
+    ctx.fillText(string(p), x, y, x === 744 ? 500 : size === 22 ? 348 : 1100);
+    ctx.shadowBlur = ctx.shadowOffsetY = 0;
+  },
+  line(x, y, u, v, col, w, a) {
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = color(col);
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(u, v);
+    ctx.stroke();
+  },
+  inn(i, x, y, hp, rebuild) {
+    sim.taverns[i] = { x, y, hp, rebuild };
+  },
+  world(x, y, t, boss) {
+    playMusic(boss ? 'boss' : 'battle');
+    sim.player = { x, y };
+    gameTime = t;
+    if (!world) {
+      ctx.fillStyle = '#527c63';
+      ctx.globalAlpha = 1;
+      ctx.fillRect(0, 0, 1280, 720);
+      return;
+    }
+    if (group.parent !== scene) {
+      scene.add(group);
+      for (const m of motions) m.initialized = false;
+    }
+    if (!streets) streets = new Streets(scene, kit, sim, 7, { get: (k) => ({ getSourceImage: () => pics[k] }) });
+    delta = Math.min(0.1, Math.max(0, t - previous));
+    previous = t;
+    streets.update(x, y, t, { left: x - 534, right: x + 534, top: y - 420, bottom: y + 420 });
+    camera.position.set(x, 6000 * Math.sin(ELEVATION), y + 6000 * Math.cos(ELEVATION));
+    shade.count = 0;
+  },
+  actor(p, slot, x, z, heading, hit, age, spin) {
+    const k = string(p);
+    if (!world) {
+      ctx.drawImage(pics[k], 640 + (x - sim.player.x) * 1.2 - 80, 360 + (z - sim.player.y) * 0.875 - 86, 160, 100);
+      return;
+    }
+    const { model, emote, hero } = getModel(k),
+      move = motions[slot];
+    const scale = model.costume.scale;
+    move.snapshot(move.x, move.z);
+    move.update(delta, 1, x, z, heading, scale, slot);
+    if (emote) emote(gameTime % 4.5 > 0.6 && gameTime % 4.5 < 0.72);
+    pose(model, move, gameTime + slot * 0.71, !!hit, age, heading, !!spin, hero);
+    shade.setMatrixAt(shade.count++, mat.makeScale(22 * scale, 1, 18 * scale).setPosition(x, 1, z));
+  },
+  render() {
+    if (world) {
+      shade.instanceMatrix.needsUpdate = true;
+      flush();
+      world.render(scene, camera);
+    }
+  },
+  save,
+};
+let kit;
+async function load() {
+  const portraits = import.meta.glob(['../Content/Runtime/char-*.png', '!../Content/Runtime/*-face*.png'], {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  });
+  const sprites = { ...ART };
+  for (const [path, url] of Object.entries(portraits)) sprites[path.split('/').at(-1).slice(0, -4)] = url;
+  const files = Object.entries(sprites).filter(
+    ([k]) =>
+      k.startsWith('char-') ||
+      k.startsWith('terrain-') ||
+      k.startsWith('enemy-') ||
+      k.startsWith('boss-') ||
+      ['terrace', 'valley-meadow', 'decal-heal', 'decal-heal-runes'].includes(k),
+  );
+  await Promise.all(
+    files.map(async ([k, url]) => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      pics[k] = img;
+    }),
+  );
+  kit = await loadCityKit();
+  if (kit)
+    try {
+      world = new T.WebGLRenderer({ canvas: document.querySelector('#world'), antialias: true, alpha: true });
+      world.setSize(1280, 720, false);
+    } catch {
+      world = null;
+    }
+  const module = await WebAssembly.instantiate(await (await fetch(wasm)).arrayBuffer(), {
+    game,
+    wasi_snapshot_preview1: { fd_close: () => 8, fd_seek: () => 8, fd_write: () => 8 },
+  });
+  api = module.instance.exports;
+  api._initialize();
+  bytes = new Uint8Array(api.memory.buffer);
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(profileKey));
+  } catch {
+    /* Discard unreadable settings. */
+  }
+  if (
+    !Array.isArray(saved) ||
+    saved.length !== 6 ||
+    !saved.every((n) => Number.isInteger(n) && n >= 0 && n <= 2147483647) ||
+    saved[4] > 10 ||
+    saved[5] > 10
+  )
+    saved = [0, 0, 0, 0, 6, 8];
+  volume = saved[4] / 10;
+  sfx = saved[5] / 10;
+  api.init(...saved, crypto.getRandomValues(new Uint32Array(1))[0]);
+  status.hidden = true;
+  if (location.search.includes('debug')) window.endless = { ...api, portraitAngle: () => turn };
+  requestAnimationFrame(loop);
+}
+function loop(ms) {
+  const elapsed = ms / 1000 - now;
+  now = ms / 1000;
+  ctx.clearRect(0, 0, 1280, 720);
+  const down = (a, b) => Number(keys.has(a) || keys.has(b));
+  api.frame(
+    elapsed,
+    drag?.dx ?? down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'),
+    drag?.dy ?? down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp'),
+  );
+  const state = api.state();
+  if (state !== oldState) {
+    if (!state) {
+      playMusic('');
+      selection = '';
+      previous = 0;
+    }
+    if (state === 2 || state === 4) tone(720);
+    if (state === 5) tone(125);
+    if (state !== 1) {
+      drag = null;
+      stick.hidden = true;
+    }
+    spinning = null;
+    oldState = state;
+    if (state === 1 && soundtrack?.paused) soundtrack.play().catch(() => {});
+    if (state === 3 || state === 4 || state === 5) soundtrack?.pause();
+  }
+  if (api.kills() > lastKills) tone(355);
+  lastKills = api.kills();
+  requestAnimationFrame(loop);
+}
+addEventListener('keydown', (event) => {
+  if (!api) return;
+  input();
+  const k = event.code;
+  keys.add(k);
+  if (event.repeat) return;
+  let a = { Enter: api.state() === 3 ? 3 : 1, Escape: 3, KeyP: 3, Space: 4, ArrowLeft: 5, ArrowRight: 6 }[k];
+  if (/^Digit[1-7]$/.test(k)) a = (api.state() ? 9 : 19) + Number(k.at(-1));
+  if (a) {
+    event.preventDefault();
+    api.action(a);
+  }
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+function pause() {
+  keys.clear();
+  spinning = null;
+  drag = null;
+  stick.hidden = true;
+  if (api?.state() === 1) api.action(3);
+}
+addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pause();
+    soundtrack?.pause();
+  } else if (api?.state() === 1) soundtrack?.play().catch(() => {});
+});
+function point(e) {
+  const b = ui.getBoundingClientRect(),
+    u = (e.clientX - b.left) / b.width,
+    v = (e.clientY - b.top) / b.height;
+  return matchMedia('(orientation:portrait)').matches ? [v * 1280, (1 - u) * 720] : [u * 1280, v * 720];
+}
+ui.onpointerdown = (e) => {
+  if (!api) return;
+  input();
+  const [x, y] = point(e);
+  if (api.tap(x, y)) {
+    tone(480);
+    return;
+  }
+  if (!api.state() && world && x > 45 && x < 672 && y > 130 && y < 550 && !spinning) {
+    ui.setPointerCapture(e.pointerId);
+    spinning = { id: e.pointerId, x, start: turn };
+    return;
+  }
+  if (api.state() !== 1 || drag) return;
+  ui.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, x, y, dx: 0, dy: 0 };
+  stick.hidden = false;
+  stick.style.left = x / 12.8 + '%';
+  stick.style.top = y / 7.2 + '%';
+  stick.style.transform = 'translate(-50%,-50%)';
+};
+ui.onpointermove = (e) => {
+  if (spinning?.id === e.pointerId) {
+    turn = spinning.start + ((point(e)[0] - spinning.x) * Math.PI) / 210;
+    return;
+  }
+  if (drag?.id !== e.pointerId) return;
+  const [x, y] = point(e),
+    dx = x - drag.x,
+    dy = y - drag.y,
+    len = Math.max(65, Math.hypot(dx, dy));
+  drag.dx = dx / len;
+  drag.dy = dy / len;
+  stickDot.style.transform = 'translate(' + drag.dx * 34 + 'px,' + drag.dy * 34 + 'px)';
+};
+ui.onpointerup =
+  ui.onpointercancel =
+  ui.onlostpointercapture =
+    (e) => {
+      if (spinning?.id === e.pointerId) spinning = null;
+      if (drag?.id === e.pointerId) {
+        drag = null;
+        stick.hidden = true;
+      }
+    };
+load().catch((e) => {
+  status.innerText = 'Startup failed: ' + e.message;
+  console.error(e);
+});
