@@ -1,3 +1,5 @@
+import { activeArt } from '../../roster.mjs';
+
 // Small studio softboxes give the raised gilt, lacquer and fabric different highlight widths.
 export function finish(model) {
   model.material.onBeforeCompile = (shader) => {
@@ -30,17 +32,33 @@ export function finish(model) {
   };
 }
 
-const baked = import.meta.glob('../../Content/Runtime/guan-ao.bin', { eager: true, query: '?url&inline', import: 'default' });
-export function shade(model, bytes) {
-  const cached = Object.values(baked)[0];
-  if (!bytes && cached?.startsWith('data:')) bytes = Uint8Array.from(atob(cached.split(',')[1]), (c) => c.charCodeAt(0));
+const baked = import.meta.glob('../../Content/Runtime/*-ao.bin', { eager: true, query: '?url', import: 'default' });
+const shadows = new Map();
+export async function preloadShadows() {
+  await Promise.all(
+    Object.entries(baked).map(async ([file, url]) => {
+      const key = file.split('/').at(-1).slice(0, -7);
+      if (!activeArt(key)) return;
+      try {
+        const response = await fetch(url);
+        if (response.ok) shadows.set(file, new Uint8Array(await response.arrayBuffer()));
+      } catch {
+        // A missing shadow map leaves the hero's original vertex colours intact.
+      }
+    }),
+  );
+}
+
+export function shade(model, bytes, key) {
+  const jade = key === 'char-guan-yu';
+  bytes ??= shadows.get('../../Content/Runtime/' + (jade ? 'guan' : key) + '-ao.bin');
   if (!bytes || bytes.length !== model.parts.reduce((sum, g) => sum + g.attributes.position.count, 0)) return;
   let i = 0;
   for (const g of model.parts) {
     const { color } = g.attributes;
     if (g === model.parts.at(-1)) break;
     for (let j = 0; j < color.count; j++) {
-      const w = bytes[i++] / 255;
+      const w = (bytes[i++] / 255) ** (model.portraitRig?.shadow ?? 0.53);
       color.setXYZ(j, color.getX(j) * w ** 0.88, color.getY(j) * w, color.getZ(j) * w);
     }
   }

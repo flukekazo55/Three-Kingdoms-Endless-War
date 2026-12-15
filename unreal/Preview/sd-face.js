@@ -1,17 +1,20 @@
 // A separate expression atlas per general. Co-ordinates are in the 400 x 360 face projection.
 import { BufferAttribute, CanvasTexture, MeshBasicMaterial, SphereGeometry, SRGBColorSpace } from 'three';
+import { liuFace } from './liu/face';
+import { zhaoFace } from './zhao/portrait';
+import { zhangFace } from './zhang/portrait';
 import { guanFace } from './guan/portrait';
 import { createFace as baseFace } from '../../packages/game-engine/src/render/city/face-paint';
 
 // iris, reflected light, ink, brow slope, eye height, skin, cheek shadow
 const paint = {
   jade: ['#137570', '#b8fa9e', '#25243a', 16, 0.88, '#ffceb1', '#d97c73'],
-  tiger: ['#ba4724', '#ffd25a', '#602332', 22, 0.93, '#ffc797', '#cf6855'],
+  tiger: ['#ba4724', '#ffd25a', '#602332', 24, 0.85, '#ffc797', '#cf6855'],
   imperial: ['#328d52', '#e2ff87', '#702c39', 3, 1.04, '#ffe1bd', '#e08976'],
   sky: ['#087fab', '#73fffa', '#23233c', 14, 0.99, '#ffdbb9', '#dc8680'],
   lion: ['#bd5e17', '#ffec75', '#804646', 8, 1.06, '#ffe0c3', '#e68f79'],
   archer: ['#9c4b31', '#ffca56', '#985744', 6, 0.83, '#ffcfab', '#cd7963'],
-  scholar: ['#1b888a', '#baffe6', '#2b263b', -2, 0.92, '#ffe5c8', '#de8b7a'],
+  scholar: ['#1b888a', '#baffe6', '#2b263b', 1, 0.87, '#ffe5c8', '#de8b7a'],
 };
 
 function expression(role, happy) {
@@ -62,6 +65,7 @@ function expression(role, happy) {
     const a = 135 - tilt;
     const b = 117 + tilt * 0.6;
     path(brow, `M23 ${b} Q65 ${a - 24} 129 ${a - 7} Q91 ${a - 12} 53 ${b + 3} Q30 ${b + 10} 23 ${b}`);
+    if (role === 'tiger') path(brow, 'M18 136 Q43 128 69 111 L61 110 Q93 95 140 99 Q85 105 46 137 Q25 149 18 136');
     if (role === 'archer') path('#fff6dc', 'M17 117 Q68 72 136 119 Q76 104 55 125 L58 118 Q30 131 17 117');
     if (happy) {
       path(ink, 'M30 206 Q69 135 130 195 L143 194 Q132 209 120 203 Q74 174 30 211');
@@ -90,8 +94,9 @@ function expression(role, happy) {
       path('#823647', 'M37 218 Q73 246 112 212 Q84 251 37 218');
     }
     p.restore();
-    if (role === 'jade' || role === 'archer') {
-      path(role === 'jade' ? brow : '#fff3df', 'M16 268 Q38 244 62 257 Q85 271 98 258 Q80 289 56 271 Q35 257 16 268');
+    if (role === 'tiger') path('#a44327aa', 'M113 236 L137 221 L130 233 Z M123 244 L144 230 L136 242 Z');
+    if (role === 'archer') {
+      path('#fff3df', 'M16 268 Q38 244 62 257 Q85 271 98 258 Q80 289 56 271 Q35 257 16 268');
     }
     p.restore();
   }
@@ -102,6 +107,8 @@ function expression(role, happy) {
     path('#ff8583', 'M180 274 Q197 263 219 274 Q199 295 180 274');
     path('#fff9e4', 'M173 256 Q200 263 227 255 L223 262 Q200 269 176 262');
     if (role === 'tiger') path('#fff9e4', 'M179 259 L184 271 L190 260');
+  } else if (role === 'sky') {
+    path('#783343', 'M172 256 Q193 263 232 245 Q205 270 172 256');
   } else if (role === 'lion') {
     path('#783343', 'M168 253 Q183 270 199 253 Q213 269 231 251 Q217 275 199 260 Q178 275 168 253');
   } else {
@@ -113,7 +120,10 @@ function expression(role, happy) {
 }
 
 export function createFace(costume) {
+  if (costume.crest === 'tiger') return zhangFace();
   if (costume.crest === 'jade') return guanFace();
+  if (costume.crest === 'sky') return zhaoFace();
+  if (costume.crest === 'imperial') return liuFace();
   if (!paint[costume.crest]) return baseFace(costume);
   const geometry = new SphereGeometry(1, 48, 32);
   const { position, uv } = geometry.attributes;

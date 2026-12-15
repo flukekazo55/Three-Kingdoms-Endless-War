@@ -1,6 +1,6 @@
 import { curve, gold, light, red, wine, mix } from './forms';
 
-export function regalia(s) {
+export function grip(s) {
   // Keep the painted diagonal continuous between the two palms.
   function shaft(a, b, r, c) {
     const at = (x, w) => [x, 1210 - 0.881 * x, 253, w];
@@ -29,7 +29,11 @@ export function regalia(s) {
   }
   shaft(164, 193, 49, gold);
   shaft(240, 266, 46, gold);
+  return shaft;
+}
 
+export function regalia(s) {
+  const shaft = grip(s);
   // Cross sections follow the two hooks of the crescent.
   const inner = [
     [798, 397],

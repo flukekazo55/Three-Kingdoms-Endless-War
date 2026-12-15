@@ -11,7 +11,7 @@ export function ambient(model) {
   model.parts.forEach((g, i) => {
     const { position, normal } = g.attributes;
     positions.set(position.clone().applyMatrix4(model.joints[i].matrixWorld).array, vertex * 3);
-    normals.set(normal.array, vertex * 3);
+    normals.set(normal.clone().transformDirection(model.joints[i].matrixWorld).array, vertex * 3);
     for (const v of g.index.array) triangles[index++] = vertex + v;
     vertex += position.count;
   });

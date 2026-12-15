@@ -277,11 +277,89 @@ function knot(s, c, y) {
   for (const d of sides) s.jewel(14 * d, y - 3.6 + 1.4 * d, -4, 1.92, c.jewel);
 }
 
+// Side silhouettes and crest colours stay visible in the small roster portraits.
+function ornaments(s, c) {
+  for (const side of sides) {
+    const tuft = (color, points) => s.lock(color, mirrored(side, points), 0.58, 10);
+    switch (c.crest) {
+      case 'tiger':
+        tuft(gold, [
+          [1, 35, 15, 1],
+          [5, 36.5, 15.5, 1.7],
+          [8, 40, 11, 1.2],
+          [9, 43, 8, 0],
+        ]);
+        tuft(0xb6371f, [
+          [2, 34, 15, 1],
+          [6, 34, 16, 1.4],
+          [10, 37, 12, 0],
+        ]);
+        s.oval(glint, 5 * side, 34.7, 16.8, 0.68, 0.68, 0.5);
+        break;
+      case 'imperial':
+        tuft(gold, [
+          [9, 33, 14, 0.5],
+          [15, 35, 12, 1.2],
+          [21, 36, 7, 0.75],
+          [22, 35, 5, 0],
+        ]);
+        s.jewel(side * 18, 35, 9, 1.75, 0x1cd7a1);
+        for (let i = 0; i < 3; i++) s.oval(i === 2 ? 0x2bca94 : gold, 19 * side, 33 - i * 1.9, 9, 0.71, 1, 0.71);
+        break;
+      case 'sky':
+        for (let k = 0; k < 2; k++)
+          tuft(k ? c.scarf : steel, [
+            [13, 26, 16, 1],
+            [17, 27 + k * 2, 14, 2],
+            [21, 29 + k * 3, 11, 1.6],
+            [24 - k, 33 + k * 4, 4, 0],
+          ]);
+        s.jewel(16 * side, 26, 15, 1.84, c.jewel, steel);
+        break;
+      case 'lion':
+        tuft(gold, [
+          [2, 26, 23, 0.6],
+          [6, 30, 20, 1.7],
+          [10, 31, 18, 1.7],
+          [12, 34, 16, 0],
+        ]);
+        s.oval(bronze, 7 * side, 30, 21, 2, 1.27, 0.88, 0.35 * side);
+        s.oval(ivory, 6.7 * side, 30.1, 22, 0.78, 0.68, 0.47);
+        break;
+      case 'archer':
+        for (let k = 0; k < 3; k++)
+          tuft([gold, 0xe66122, ivory][k], [
+            [15, 23, 14, 1],
+            [19, 25 + k * 2, 11, 2.1],
+            [23, 26 + k * 2, 7, 1.6],
+            [26 - k, 29 + k * 4, 3, 0],
+          ]);
+        s.jewel(17 * side, 25, 15, 2.2, c.jewel);
+        break;
+      case 'scholar':
+        tuft(gold, [
+          [2, 33, 15, 0.8],
+          [6, 35, 13, 1],
+          [9, 39, 9, 0.7],
+          [9, 42, 6, 0],
+        ]);
+        tuft(c.scarf, [
+          [4, 34, 14, 0.4],
+          [10, 36, 10, 1.3],
+          [17, 40, 5, 0],
+        ]);
+        s.oval(ivory, 7 * side, 36.5, 13, 0.95, 1.15, 0.85);
+        break;
+    }
+  }
+}
+
 export function headdress(s, c, loose) {
   const { crest, scarf } = c;
   const palette = hair[crest];
   if (!palette) return classic.headdress(s, c, loose);
   fringe(loose, crest);
+  ornaments(s, c);
   if (crest === 'jade') {
     s.oval(0x10504a, 0, 25, -2, 22.65, 13, 21.9, 0, 36);
     s.oval(0x138565, 0, 29, -3, 21.7, 11.4, 20.8, 0.08, 36);

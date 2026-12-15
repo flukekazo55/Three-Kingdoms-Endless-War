@@ -17,7 +17,8 @@ struct Canvas
     virtual ~Canvas() = default;
     virtual void box(Rect r, int color, double opacity) = 0;
     virtual void image(Rect r, const char *key, double opacity) = 0;
-    virtual void label(double x, double y, double size, int color, const char *text, bool center) = 0;
+    virtual void label(double x, double y, double size, int color, const char *text, bool center,
+                       double maxWidth = 1100) = 0;
     virtual void line(double x, double y, double endX, double endY, int color, double width, double alpha) = 0;
     virtual void scene(const Game &g, int selected) = 0;
 };
@@ -32,7 +33,8 @@ enum class Action
     Music,
     Sound,
     Pick = 10,
-    Select = 20
+    Select = 20,
+    Tab = 30
 };
 class Campaign
 {
@@ -44,12 +46,16 @@ class Campaign
     Button buttons[24]{};
     int count = 0;
     bool cast = false;
-    double bank = 0;
+    double bank = 0, gardenTime = 0;
     void hud(Canvas &c);
+    void menu(Canvas &c);
+    void overlay(Canvas &c);
     void button(Canvas &c, Rect r, const char *title, int action, bool primary = false);
 
   public:
-    int selected = 0;
+    int selected = 0, tab = 0;
+    double showcase = 1;
+    int target(double x, double y) const;
     uint32_t nextSeed = 7;
     Profile profile;
     bool dirty = false;
@@ -59,5 +65,7 @@ class Campaign
     void tick(double seconds, double dx, double dy);
     void draw(Canvas &c);
 };
+// Visual scale only. The garden, collision radii and attack ranges use their original units.
+constexpr double battleHeroScale = .62;
 constexpr double viewWidth = 1280, viewHeight = 720, zoom = 1.2;
 } // namespace ew

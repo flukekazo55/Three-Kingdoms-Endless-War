@@ -3,9 +3,11 @@ import { Streets } from '../../packages/game-engine/src/render/city/streets';
 import { loadCityKit } from '../../packages/game-engine/src/render/city/city-kit';
 import { Motion, ELEVATION } from '../../packages/game-engine/src/render/city/motion';
 import { pose } from './guan/general';
+import { preloadShadows } from './guan/finish';
 import { ART, MUSIC } from '../../packages/game-assets/src/art';
 import { actor, light, portrait, portraitCamera } from './actors';
 import wasm from './game.wasm?url';
+import { activeArt, roster } from '../roster.mjs';
 
 const ui = document.querySelector('#ui'),
   ctx = ui.getContext('2d'),
@@ -112,15 +114,15 @@ function flush() {
   for (const a of models.values()) a.model.flush();
 }
 function showPortrait(key, x, y, w, h) {
-  const shadow = ctx.createRadialGradient(368, 491, 1, 368, 491, 80);
+  const shadow = ctx.createRadialGradient(369, 523, 1, 369, 523, 80);
   shadow.addColorStop(0, '#140920a6');
   shadow.addColorStop(1, '#14092000');
   ctx.save();
-  ctx.translate(368, 491);
+  ctx.translate(369, 523);
   ctx.scale(1.3, 0.27);
-  ctx.translate(-368, -491);
+  ctx.translate(-369, -523);
   ctx.fillStyle = shadow;
-  ctx.fillRect(288, 411, 160, 160);
+  ctx.fillRect(289, 443, 160, 160);
   ctx.restore();
   if (!world) return false;
   if (key !== selection) {
@@ -132,11 +134,14 @@ function showPortrait(key, x, y, w, h) {
   studio.add(group);
   flush();
   const { model, emote } = getModel(key);
-  portrait(close, model, emote, now - selectedAt, turn);
+  model.root.scale.setScalar(model.costume.scale);
+  portrait(close, model, emote, now - selectedAt, turn, api.showcase());
   world.render(studio, close);
   ctx.drawImage(world.domElement, x, y, w, h);
   return true;
 }
+let pointer;
+const controls = new Set(['ui-left', 'ui-right', 'ui-tab', 'ui-active', 'ui-action', 'ui-confirm', 'ui-small', 'ui-blessing', 'ui-muted']);
 const game = {
   box(x, y, w, h, col, a) {
     ctx.globalAlpha = a;
@@ -147,18 +152,28 @@ const game = {
     ctx.globalAlpha = a;
     const k = string(p);
     if (w > 600 && k.startsWith('char') && showPortrait(k, x, y, w, h)) return;
+    const hovered =
+      pointer &&
+      (controls.has(k) || (k.startsWith('ui-face-') && !api.state())) &&
+      pointer[0] >= x &&
+      pointer[0] <= x + w &&
+      pointer[1] >= y &&
+      pointer[1] <= y + h;
+    if (hovered) ctx.filter = 'brightness(113%)';
     ctx.drawImage(pics[k], x, y, w, h);
+    if (hovered) ctx.filter = 'none';
   },
-  text(x, y, size, col, p, center) {
+  text(x, y, size, col, p, center, maxWidth) {
     ctx.globalAlpha = 1;
     ctx.fillStyle = color(col);
-    ctx.font = size >= 34 ? 'bold ' + size + 'px Georgia,serif' : '600 ' + size + 'px system-ui';
+    const lit = col === 0xfff2d8 || col === 0xffd791 || col === 0x74edc5;
+    ctx.font = size >= 26 ? 'bold ' + size + 'px Georgia,serif' : '700 ' + size + 'px system-ui,sans-serif';
     ctx.textAlign = center ? 'center' : 'left';
     ctx.textBaseline = 'middle';
-    ctx.shadowColor = '#09101ccc';
-    ctx.shadowBlur = 4;
+    ctx.shadowColor = lit ? '#371e17b3' : 'transparent';
+    ctx.shadowBlur = lit ? 2 : 0;
     ctx.shadowOffsetY = 2;
-    ctx.fillText(string(p), x, y, x === 744 ? 500 : size === 22 ? 348 : 1100);
+    ctx.fillText(string(p), x, y, maxWidth);
     ctx.shadowBlur = ctx.shadowOffsetY = 0;
   },
   line(x, y, u, v, col, w, a) {
@@ -194,15 +209,22 @@ const game = {
     camera.position.set(x, 6000 * Math.sin(ELEVATION), y + 6000 * Math.cos(ELEVATION));
     shade.count = 0;
   },
-  actor(p, slot, x, z, heading, hit, age, spin) {
+  actor(p, slot, x, z, heading, hit, age, spin, size) {
     const k = string(p);
     if (!world) {
-      ctx.drawImage(pics[k], 640 + (x - sim.player.x) * 1.2 - 80, 360 + (z - sim.player.y) * 0.875 - 86, 160, 100);
+      ctx.drawImage(
+        pics[k],
+        640 + (x - sim.player.x) * 1.2 - 80 * size,
+        360 + (z - sim.player.y) * 0.875 - 86 * size,
+        160 * size,
+        100 * size,
+      );
       return;
     }
     const { model, emote, hero } = getModel(k),
       move = motions[slot];
-    const scale = model.costume.scale;
+    const scale = model.costume.scale * size;
+    model.root.scale.setScalar(scale);
     move.snapshot(move.x, move.z);
     move.update(delta, 1, x, z, heading, scale, slot);
     if (emote) emote(gameTime % 4.5 > 0.6 && gameTime % 4.5 < 0.72);
@@ -220,29 +242,36 @@ const game = {
 };
 let kit;
 async function load() {
-  const portraits = import.meta.glob(['../Content/Runtime/char-*.png', '!../Content/Runtime/*-face*.png'], {
-    eager: true,
-    query: '?url',
-    import: 'default',
-  });
+  const portraits = import.meta.glob(
+    ['../Content/Runtime/char-*.png', '../Content/Runtime/ui-*.png', '!../Content/Runtime/char-*-face*.png'],
+    {
+      eager: true,
+      query: '?url',
+      import: 'default',
+    },
+  );
   const sprites = { ...ART };
   for (const [path, url] of Object.entries(portraits)) sprites[path.split('/').at(-1).slice(0, -4)] = url;
   const files = Object.entries(sprites).filter(
     ([k]) =>
-      k.startsWith('char-') ||
-      k.startsWith('terrain-') ||
-      k.startsWith('enemy-') ||
-      k.startsWith('boss-') ||
-      ['terrace', 'valley-meadow', 'decal-heal', 'decal-heal-runes'].includes(k),
+      activeArt(k) &&
+      (k.startsWith('ui-') ||
+        k.startsWith('icon-') ||
+        k.startsWith('char-') ||
+        k.startsWith('terrain-') ||
+        k.startsWith('enemy-') ||
+        k.startsWith('boss-') ||
+        ['valley-meadow', 'decal-heal', 'decal-heal-runes'].includes(k)),
   );
-  await Promise.all(
-    files.map(async ([k, url]) => {
+  await Promise.all([
+    preloadShadows(),
+    ...files.map(async ([k, url]) => {
       const img = new Image();
       img.src = url;
       await img.decode();
       pics[k] = img;
     }),
-  );
+  ]);
   kit = await loadCityKit();
   if (kit)
     try {
@@ -318,7 +347,11 @@ addEventListener('keydown', (event) => {
   keys.add(k);
   if (event.repeat) return;
   let a = { Enter: api.state() === 3 ? 3 : 1, Escape: 3, KeyP: 3, Space: 4, ArrowLeft: 5, ArrowRight: 6 }[k];
-  if (/^Digit[1-7]$/.test(k)) a = (api.state() ? 9 : 19) + Number(k.at(-1));
+  if (!api.state() && k === 'Tab') a = 30 + ((api.tab() + (event.shiftKey ? 2 : 1)) % 3);
+  if (/^Digit[1-9]$/.test(k)) {
+    const slot = Number(k.at(-1));
+    if (slot <= (api.state() ? 3 : roster.length)) a = (api.state() ? 9 : 19) + slot;
+  }
   if (a) {
     event.preventDefault();
     api.action(a);
@@ -353,7 +386,7 @@ ui.onpointerdown = (e) => {
     tone(480);
     return;
   }
-  if (!api.state() && world && x > 45 && x < 672 && y > 130 && y < 550 && !spinning) {
+  if (!api.state() && world && x > 45 && x < 672 && y > 82 && y < 536 && !spinning) {
     ui.setPointerCapture(e.pointerId);
     spinning = { id: e.pointerId, x, start: turn };
     return;
@@ -366,7 +399,22 @@ ui.onpointerdown = (e) => {
   stick.style.top = y / 7.2 + '%';
   stick.style.transform = 'translate(-50%,-50%)';
 };
+ui.onpointerleave = () => {
+  pointer = null;
+  ui.style.cursor = '';
+};
 ui.onpointermove = (e) => {
+  if (api && e.pointerType === 'mouse') {
+    pointer = point(e);
+    const [x, y] = pointer;
+    ui.style.cursor = api.target(x, y)
+      ? 'pointer'
+      : !api.state() && world && x > 45 && x < 672 && y > 82 && y < 536
+        ? spinning
+          ? 'grabbing'
+          : 'grab'
+        : '';
+  }
   if (spinning?.id === e.pointerId) {
     turn = spinning.start + ((point(e)[0] - spinning.x) * Math.PI) / 210;
     return;

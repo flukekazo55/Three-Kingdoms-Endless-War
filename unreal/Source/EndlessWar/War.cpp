@@ -1,7 +1,17 @@
 #include "War.h"
+#include <string_view>
 namespace ew
 {
 using namespace data;
+Spirit Hero::spirit() const
+{
+    const std::string_view key(sprite);
+    if (key == "char-guan-yu")
+        return Spirit::JadeDragon;
+    if (key == "char-zhang-fei")
+        return Spirit::Imugi;
+    return Spirit::None;
+}
 static double sq(double x)
 {
     return x * x;
@@ -369,8 +379,45 @@ void Game::sweep(double r, double arc, double damage, double force, double angle
     }
     fx(p, kind, r, angle, arc, id);
 }
+const Enemy *Game::nearest(double range) const
+{
+    const Enemy *closest = nullptr;
+    double best = 1e30;
+    for (const auto &e : enemies)
+        if (e.alive)
+        {
+            double dd = dist2(p, e.p);
+            if (dd < best && dd <= sq(range + foes[e.type].radius))
+            {
+                best = dd;
+                closest = &e;
+            }
+        }
+    return closest;
+}
 void Game::fire()
 {
+    // Keep the animation and simulation on the same release frame, even with cooldown boosts.
+    if (pendingCast && (safe || attackAge >= (pendingCast->kind == ShotKind::Dragon ? dragonRelease : crossRelease)))
+    {
+        const auto cast = *pendingCast;
+        pendingCast.reset();
+        if (auto *wave = safe ? nullptr : shots.add())
+        {
+            const bool dragon = cast.kind == ShotKind::Dragon;
+            const double speed = dragon ? dragonSpeed : 560;
+            wave->kind = cast.kind;
+            wave->type = cast.id;
+            wave->p = p;
+            wave->vx = speed * std::cos(poseHeading());
+            wave->vy = speed * std::sin(poseHeading());
+            wave->life = dragon ? dragonLifetime : crossLifetime;
+            wave->r = cast.radius;
+            wave->damage = cast.damage;
+            wave->force = cast.force;
+            wave->left = int(std::size(wave->hits));
+        }
+    }
     for (int i = 0; i < gearCount; i++)
     {
         Slot &slot = gear[i];
@@ -379,6 +426,10 @@ void Game::fire()
             continue;
         const auto &w = weapons[slot.id];
         const auto &a = w.levels[slot.level - 1];
+        const std::string_view sprite(hero.sprite);
+        // Evolution can move the primary item to the end of the gear array.
+        const bool primary = slot.id == hero.first || slot.id == weapons[hero.first].evolution;
+        double aim = heading;
         double r = a.area * stats.area, damage = a.damage, force = a.force;
         if ((hero.trait == Trait::movingDamage && moving) || (hero.trait == Trait::stillDamage && !moving) ||
             (hero.trait == Trait::crowdDamage && countNear(w.melee ? r : 160) >= hero.threshold))
@@ -386,37 +437,37 @@ void Game::fire()
         if (hero.trait == Trait::knockback)
             force *= hero.bonus;
         damage = std::max(1., damage * stats.might);
-        if (w.melee)
+        const bool hasSpirit = hero.spirit() != Spirit::None;
+        const bool dragon = primary && hasSpirit;
+        if (dragon)
+        {
+            if (!moving)
+                if (const auto *target = nearest(dragonSpeed * dragonLifetime + .36 * r))
+                    aim = std::atan2(target->p.y - p.y, target->p.x - p.x);
+            pendingCast = Cast{ShotKind::Dragon, slot.id, damage, force, .36 * r};
+        }
+        else if (primary && sprite == "char-liu-bei")
+            pendingCast = Cast{ShotKind::Phoenix, slot.id, damage, force, .40 * r};
+        else if (w.melee)
         {
             for (int c = 0; c < a.count; c++)
                 sweep(r, a.arc, damage, force, heading + c * pi * 2 / a.count, Effect::Sweep, slot.id);
         }
         else
         {
-            const Enemy *closest = nullptr;
-            double best = 1e30;
-            for (const auto &e : enemies)
-                if (e.alive)
-                {
-                    double dd = dist2(p, e.p);
-                    if (dd < best && dd <= sq(a.speed * a.lifetime + r + foes[e.type].radius))
-                    {
-                        best = dd;
-                        closest = &e;
-                    }
-                }
+            const auto *closest = nearest(a.speed * a.lifetime + r);
             if (!closest)
             {
                 slot.timer = 0;
                 continue;
             }
-            double base = std::atan2(closest->p.y - p.y, closest->p.x - p.x);
+            aim = std::atan2(closest->p.y - p.y, closest->p.x - p.x);
             for (int c = 0; c < a.count; c++)
             {
                 auto *s = shots.add();
                 if (!s)
                     break;
-                double angle = base + (c - (a.count - 1) * .5) * .18;
+                double angle = aim + (c - (a.count - 1) * .5) * .18;
                 s->p = p;
                 s->vx = std::cos(angle) * a.speed;
                 s->vy = std::sin(angle) * a.speed;
@@ -428,8 +479,17 @@ void Game::fire()
                 s->left = std::max(1, a.pierce);
             }
         }
-        attackAge = 0;
         slot.timer = std::max(.1, a.cooldown * stats.cooldown);
+        // Secondary gear must not restart a combo or turn a throw mid-flight.
+        const bool signature = hasSpirit || sprite == "char-liu-bei" || sprite == "char-zhao-yun";
+        if (!signature || primary)
+        {
+            attackAge = 0;
+            aimLocked = sprite == "char-zhao-yun" || (dragon && !moving);
+            aimHeading = aim;
+            const double interval = hero.trait == Trait::movingCooldown ? slot.timer * hero.bonus : slot.timer;
+            attackRate = signature ? std::max(1., .52 / interval) : 1;
+        }
     }
 }
 void Game::moveShots()
@@ -453,8 +513,13 @@ void Game::moveShots()
             double speed = std::hypot(s.vx, s.vy);
             if (!speed)
                 speed = 1;
+            // A broad hit circle must not reach behind the origin at release.
+            const double lifetime = s.kind == ShotKind::Dragon ? dragonLifetime : crossLifetime;
+            if (s.kind != ShotKind::Regular &&
+                (e.p.x - s.p.x) * s.vx + (e.p.y - s.p.y) * s.vy < -sq(speed) * (lifetime - s.life))
+                continue;
             hit(e, s.damage, s.vx / speed, s.vy / speed, s.force);
-            if (s.count < 16)
+            if (s.count < int(std::size(s.hits)))
                 s.hits[s.count++] = e.slot;
             if (!--s.left)
                 s.alive = false;
@@ -479,7 +544,7 @@ void Game::step(double dx, double dy, bool ultimate)
     if (state != State::Playing)
         return;
     elapsed += dt;
-    attackAge += dt;
+    attackAge += dt * attackRate;
     for (int i = effectCount - 1; i >= 0; --i)
         if ((effects[i].age += dt) > .4)
             effects[i] = effects[--effectCount];
@@ -492,6 +557,8 @@ void Game::step(double dx, double dy, bool ultimate)
         slide(p, 14, 0);
         moving = std::abs(p.x - old.x) + std::abs(p.y - old.y) > 1e-6;
         heading = std::atan2(dy, dx);
+        if (moving && pendingCast)
+            aimLocked = false;
     }
     decay(guard);
     safe = false;
@@ -536,7 +603,12 @@ void Game::step(double dx, double dy, bool ultimate)
         if (u.magnet)
             for (auto &g : gems)
                 g.magnet = true;
-        attackAge = 0;
+        if (!pendingCast)
+        {
+            aimLocked = false;
+            attackRate = 1;
+            attackAge = 0;
+        }
     }
     moveEnemies();
     tickInns();

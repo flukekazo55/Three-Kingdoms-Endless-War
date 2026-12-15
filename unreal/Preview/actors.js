@@ -9,7 +9,7 @@ function styleHero(model) {
   const open = face.map,
     smile = face.userData.smile;
   if (!smile) throw Error('Missing SD expression');
-  if (model.costume.crest === 'jade')
+  if (model.portraitRig)
     return (happy) => {
       face.map = happy ? smile : open;
     };
@@ -28,9 +28,9 @@ function styleHero(model) {
     );
   };
   // Keep the feet and wrists on the campaign skeleton. Only the head socket and boots change.
-  model.head.scale.setScalar(model.costume.crest === 'tiger' ? 1.26 : 1.36);
+  model.head.scale.setScalar(1.36);
   model.head.position.y = 23.6;
-  if (model.costume.crest === 'sky' || model.costume.crest === 'archer') model.plume.scale.set(0.8, 0.82, 0.78);
+  if (model.costume.crest === 'archer') model.plume.scale.set(0.8, 0.82, 0.78);
   for (const { boot } of model.legs) boot.scale.set(1.13, 1.08, 1.1);
   return (happy) => {
     face.map = happy ? smile : open;
@@ -38,8 +38,14 @@ function styleHero(model) {
 }
 export function actor(scene, key, capacity, bakeShadow) {
   const model = new Model(scene, key, capacity);
-  if (model.costume.crest === 'jade') shade(model, bakeShadow?.(model));
   const hero = key.startsWith('char-');
+  if (hero) {
+    if (bakeShadow && model.costume.crest !== 'jade') {
+      pose(model, new Motion(), 0, false, 10, 0, false, true, true);
+      model.flush();
+    }
+    shade(model, bakeShadow?.(model), key);
+  }
   const emote = hero ? styleHero(model) : null;
   return { model, emote, hero };
 }
@@ -57,23 +63,26 @@ export function portraitCamera() {
   camera.position.z = 299;
   return camera;
 }
-export function portrait(camera, model, emote, clock, turn = 0) {
+export function portrait(camera, model, emote, clock, turn = 0, attackAge = 1) {
   // Keep the boots on the platform and leave room for the hair during a hop.
-  const guan = model.costume.crest === 'jade';
-  camera.rotation.x = guan ? 0 : -0.083;
-  const flowing = model.costume.crest === 'sky' || model.costume.crest === 'archer';
+  const custom = model.portraitRig;
+  camera.rotation.x = custom ? 0 : -0.083;
+  const flowing = model.costume.crest === 'archer';
   camera.zoom = (flowing ? 0.865 : 0.907) / model.costume.scale;
   camera.position.y = 24.8 + 49 / camera.zoom;
-  if (guan) {
-    camera.zoom = 0.98 / model.costume.scale;
+  if (custom) {
+    camera.zoom = custom.zoom / model.costume.scale;
     camera.position.y = 49 / camera.zoom;
   }
   camera.updateProjectionMatrix();
   const m = new Motion();
   m.yaw = -0.18 + 0.14 * Math.sin(clock * 1.6);
-  if (guan) m.yaw = turn;
-  pose(model, m, clock, false, 10, 0, false, true, true);
-  if (guan) {
+  if (custom) m.yaw = turn;
+  const attack = attackAge < 0.52;
+  const spin = attack && model.costume.style !== 'bow' && model.costume.style !== 'fan';
+  pose(model, m, clock, false, attackAge, m.yaw, spin, true, true);
+  if (custom) {
+    if (custom.blink) emote(clock % 4.5 > 4 && clock % 4.5 < 4.13);
     model.flush();
     return;
   }

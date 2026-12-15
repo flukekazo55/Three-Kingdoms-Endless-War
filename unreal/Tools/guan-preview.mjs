@@ -3,6 +3,8 @@ import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import config from './vite.config.mjs';
 
+const hero = process.argv[2] ?? 'guan-yu';
+if (!['guan-yu', 'zhao-yun', 'liu-bei', 'zhang-fei'].includes(hero)) throw Error('Choose guan-yu, zhao-yun, liu-bei or zhang-fei');
 const vite = await createServer({ ...config, configFile: false, server: { ...config.server, host: '127.0.0.1', port: 0 } });
 await vite.listen();
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
@@ -15,12 +17,12 @@ try {
   await page.goto(vite.resolvedUrls.local[0] + 'bake.html');
   await page.exposeFunction('capture', (key, data) => {
     mkdirSync('unreal/Models', { recursive: true });
-    writeFileSync('unreal/Models/guan-yu-' + key + '.png', Buffer.from(data, 'base64'));
+    writeFileSync('unreal/Models/' + hero + '-' + key + '.png', Buffer.from(data, 'base64'));
   });
-  await page.evaluate(async () => {
+  await page.evaluate(async (name) => {
     const { renderViews } = await import('./guan/studio.js');
-    await renderViews();
-  });
+    await renderViews(name);
+  }, hero);
 } finally {
   await browser.close();
   await vite.close();

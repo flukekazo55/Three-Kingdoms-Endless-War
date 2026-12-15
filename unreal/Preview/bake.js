@@ -1,7 +1,11 @@
 import * as T from 'three';
+import { jadeDragon, bakeDragon } from './guan/dragon';
+import { imugi } from './zhang/imugi';
+import { paintCross } from './liu/wave';
 import { ambient } from './guan/occlusion';
 import { actor, light, portraitCamera, portrait } from './actors';
-import { recordRig, rosterSheet } from './portable';
+import { roster } from '../roster.mjs';
+import { recordRig, rosterSheet, saveProp } from './portable';
 import { COSTUMES } from '../../packages/game-engine/src/render/city/model';
 import { Motion } from '../../packages/game-engine/src/render/city/motion';
 import { pose } from './guan/general';
@@ -9,7 +13,7 @@ import { loadCityKit } from '../../packages/game-engine/src/render/city/city-kit
 import { courtyard } from '../../packages/game-engine/src/render/city/courtyard';
 
 // Local positions + sampled rigid joint transforms keep one mesh per part across the horde.
-async function write(name, geometry, frames, face = false) {
+async function write(name, geometry, frames, face = false, faceLight = 1.35) {
   const data = [
     0x4557,
     geometry.attributes.position.count,
@@ -19,12 +23,7 @@ async function write(name, geometry, frames, face = false) {
   ];
   const { position: p, normal: n, uv, color } = geometry.attributes;
   for (let i = 0; i < p.count; i++) {
-    const lum =
-      face && name.startsWith('char-guan-yu-')
-        ? 1
-        : face
-          ? 1.35
-          : Math.min(1.45, 1.01 + 0.27 * n.getY(i) + 0.16 * n.getZ(i) - 0.18 * n.getX(i));
+    const lum = face ? faceLight : Math.min(1.45, 1.01 + 0.27 * n.getY(i) + 0.16 * n.getZ(i) - 0.18 * n.getX(i));
     data.push(
       -p.getZ(i),
       p.getX(i),
@@ -53,11 +52,17 @@ export async function bake() {
   for (const [key, geo] of kit) await write(key.slice(12), geo, []);
   await write('floor', new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), [], true);
   await window.writeAsset('plaza.png', courtyard().image.toDataURL().split(',')[1]);
-  const names = Object.keys(COSTUMES);
+  const names = [...roster.map((id) => 'char-' + id), ...Object.keys(COSTUMES).filter((key) => !key.startsWith('char-'))];
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(864, 536, false);
   const camera = portraitCamera();
-  const sheet = rosterSheet();
+  const sheet = rosterSheet(roster.length);
+  const dragon = jadeDragon();
+  const serpent = imugi();
+  await bakeDragon(renderer, dragon, 'jade');
+  await bakeDragon(renderer, serpent, 'imugi');
+  const cross = paintCross();
+  await window.writeAsset('ui-phoenix-cross.png', cross.toDataURL().split(',')[1]);
   for (const key of names) {
     const scene = new T.Scene();
     let shadow;
@@ -65,9 +70,17 @@ export async function bake() {
     if (shadow) {
       let data = '';
       for (let i = 0; i < shadow.length; i += 16384) data += String.fromCharCode(...shadow.subarray(i, i + 16384));
-      await window.writeAsset('guan-ao.bin', btoa(data));
+      await window.writeAsset((key === 'char-guan-yu' ? 'guan' : key) + '-ao.bin', btoa(data));
     }
-    const rig = hero ? recordRig(model) : null;
+    const effects =
+      key === 'char-guan-yu'
+        ? { dragon }
+        : key === 'char-zhang-fei'
+          ? { dragon: serpent }
+          : key === 'char-liu-bei'
+            ? { crossArt: cross }
+            : {};
+    const rig = hero ? recordRig(model, effects) : null;
     if (hero) {
       light(scene);
       portrait(camera, model, emote, 1);
@@ -93,7 +106,7 @@ export async function bake() {
           hero,
         );
         model.flush();
-        rig?.sample(clip);
+        rig?.sample(clip, phase);
         model.joints.forEach((j, i) => {
           const p = new T.Vector3(),
             q = new T.Quaternion(),
@@ -104,7 +117,7 @@ export async function bake() {
         });
       }
     for (let i = 0; i < parts.length; i++)
-      await write(key + '-' + i, model.parts[i], parts[i], model.batches[i].material === model.faceMaterial);
+      await write(key + '-' + i, model.parts[i], parts[i], model.batches[i].material === model.faceMaterial, model.portraitRig ? 1 : 1.35);
     for (let i = 0; i < (hero ? 2 : 1); i++) {
       emote?.(i === 1);
       await window.writeAsset(key + '-face' + i + '.png', model.faceMaterial.map.image.toDataURL().split(',')[1]);
@@ -112,6 +125,7 @@ export async function bake() {
     if (hero) {
       emote(false);
       pose(model, new Motion(), 0, false, 10, 0, false, true, true);
+      if (key === 'char-zhang-fei') await saveProp(model, model.pole, 'serpent-spear');
       await rig.save(key);
     }
     model.dispose();

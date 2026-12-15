@@ -1,8 +1,9 @@
 // Export the same local joints, in metres, for inspection in Blender or any glTF viewer.
 import * as T from 'three';
+import { createArmature } from './skeleton';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
-export function recordRig(model) {
+export function recordRig(model, effects) {
   const nodes = [];
   model.root.traverse((node) => nodes.push(node));
   for (const [name, node] of Object.entries(model)) if (node?.isGroup) node.name = name;
@@ -10,60 +11,89 @@ export function recordRig(model) {
     limbs.forEach((limb, i) => {
       for (const [name, node] of Object.entries(limb)) node.name = name + (i ? '_L' : '_R');
     });
-  const channels = nodes.flatMap((node) => ['position', 'quaternion'].map((prop) => ({ node, prop, keys: [[], [], []] })));
+  const armature = model.portraitRig ? createArmature(model, nodes, effects) : null;
+  const transforms = armature ? ['position', 'quaternion', 'scale'] : ['position', 'quaternion'];
+  const channels = (armature?.bones ?? nodes).flatMap((node) => transforms.map((prop) => ({ node, prop, keys: [[], [], []] })));
   return {
-    sample(clip) {
+    sample(clip, phase) {
+      armature?.sample(clip, phase);
       for (const { node, prop, keys } of channels) node[prop].toArray(keys[clip], keys[clip].length);
     },
     async save(key) {
-      const root = new T.Group();
+      const root = armature ? new T.Scene() : new T.Group();
       root.name = key;
-      root.scale.setScalar(0.01);
-      root.add(model.root);
-      root.updateMatrixWorld(true);
+      if (!armature) {
+        root.scale.setScalar(0.01);
+        root.add(model.root);
+      }
+      model.root.updateMatrixWorld(true);
       const face = new T.MeshBasicMaterial({ map: model.faceMaterial.map, vertexColors: true });
       const paint = new T.MeshStandardMaterial({ roughness: 0.8, side: T.DoubleSide, vertexColors: true });
-      model.parts.forEach((part, i) => {
+      const geometries = model.parts.map((part, i) => {
         const isFace = model.batches[i].material === model.faceMaterial;
         const geom = part.clone();
-        // Streaming hair and cloth use the live Three.js rig. Portable meshes keep the rest folds.
+        // Runtime morphs are instancing data. The custom rigs use bones for cloth motion.
         geom.morphAttributes = {};
         const { color, normal } = geom.attributes;
         for (let v = 0; v < color.count; v++) {
-          const gain = isFace && key !== 'char-guan-yu' ? 1.52 : 1;
+          const gain = isFace && !model.portraitRig ? 1.52 : 1;
           color.setXYZ(v, Math.min(1, color.getX(v) * gain), Math.min(1, color.getY(v) * gain), Math.min(1, color.getZ(v) * gain));
           if (!normal.getX(v) && !normal.getY(v) && !normal.getZ(v)) normal.setXYZ(v, 0, 1, 0);
         }
-        const mesh = new T.Mesh(geom, isFace ? face : paint);
-        mesh.name = isFace ? 'expression' : 'piece_' + i;
-        model.joints[i].add(mesh);
+        return geom;
       });
+      if (armature) armature.bind(root, geometries, paint, face, key);
+      else
+        geometries.forEach((geom, i) => {
+          const isFace = model.batches[i].material === model.faceMaterial;
+          const mesh = new T.Mesh(geom, isFace ? face : paint);
+          mesh.name = isFace ? 'expression' : 'piece_' + i;
+          model.joints[i].add(mesh);
+        });
       const animations = ['Idle', 'Run', 'Attack'].map((name, i) => {
         const duration = [(2 * Math.PI) / 3.2, 0.56, 0.52][i];
         const times = Array.from({ length: 17 }, (_, frame) => (duration * frame) / 16);
         const tracks = channels.flatMap(({ node, prop, keys }) => {
           const width = node[prop].toArray().length;
           const values = keys[i];
-          const Track = prop === 'position' ? T.VectorKeyframeTrack : T.QuaternionKeyframeTrack;
+          const Track = prop === 'quaternion' ? T.QuaternionKeyframeTrack : T.VectorKeyframeTrack;
           if (keys.every((k) => k.every((x, j) => x === keys[0][j % width]))) return [];
           return [new Track(node.name + '.' + prop, times, values.concat(values.slice(0, width)))];
         });
         return new T.AnimationClip(name, duration, tracks);
       });
-      const asset = await new GLTFExporter().parseAsync(root, { binary: true, animations });
-      let raw = '';
-      const data = new Uint8Array(asset);
-      for (let i = 0; i < data.length; i += 16384) raw += String.fromCharCode(...data.subarray(i, i + 16384));
-      await window.writeAsset(key + '.glb', btoa(raw));
-      root.traverse((node) => node.geometry?.dispose());
+      await saveGlb(root, key, animations);
+      root.traverse((node) => {
+        node.geometry?.dispose();
+        node.skeleton?.dispose();
+      });
       paint.dispose();
       face.dispose();
     },
   };
 }
 
+async function saveGlb(root, key, animations = []) {
+  const asset = await new GLTFExporter().parseAsync(root, { binary: true, animations });
+  let raw = '';
+  const data = new Uint8Array(asset);
+  for (let i = 0; i < data.length; i += 16384) raw += String.fromCharCode(...data.subarray(i, i + 16384));
+  await window.writeAsset(key + '.glb', btoa(raw));
+}
+
+// Export the same artwork, with its origin at the animated grip and units in metres.
+export async function saveProp(model, joint, name) {
+  const geometry = model.parts[model.joints.indexOf(joint)];
+  const material = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.65 });
+  const prop = new T.Mesh(geometry, material);
+  prop.name = name;
+  prop.scale.setScalar(model.root.scale.x * 0.01);
+  await saveGlb(prop, name);
+  material.dispose();
+}
+
 // Draw the inspection sheet directly from rendered geometry at export time.
-export function rosterSheet() {
+export function rosterSheet(count) {
   const paper = document.createElement('canvas');
   paper.width = 2048;
   paper.height = 1180;
@@ -86,8 +116,11 @@ export function rosterSheet() {
   let i = 0;
   return {
     add(key, canvas) {
-      const x = i < 4 ? 277 + i * 498 : 510 + (i - 4) * 514;
-      const y = i < 4 ? 549 : 1054;
+      const firstRow = Math.ceil(count / 2);
+      const top = i < firstRow;
+      const n = top ? firstRow : count - firstRow;
+      const x = 1024 + ((top ? i : i - firstRow) - (n - 1) / 2) * Math.min(570, 1992 / n);
+      const y = top ? 549 : 1054;
       i++;
       const halo = p.createRadialGradient(x, y - 222, 30, x, y - 222, 247);
       halo.addColorStop(0, '#ffdea242');

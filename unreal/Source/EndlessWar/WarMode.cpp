@@ -36,7 +36,8 @@ struct FWarView final : ew::Canvas
     FDelegateHandle Background, Inactive;
     bool BossMusic = false, WasDown = false;
     FVector2D Origin = FVector2D::ZeroVector;
-    double Scale = 1, Left = 0, Top = 0, MenuTime = 0;
+    double Scale = 1, Left = 0, Top = 0, MenuTime = 0, MenuYaw = 0, DragYaw = 0;
+    bool Turning = false;
     int32 LastSelected = -1, LastKills = 0;
     explicit FWarView(AWarHUD &InHud) : Hud(InHud), Art(InHud)
     {
@@ -77,27 +78,28 @@ struct FWarView final : ew::Canvas
     void image(ew::Rect R, const char *Key, double A) override
     {
         FString Name = UTF8_TO_TCHAR(Key);
-        if (Art.Ready() && Name == TEXT("terrace"))
+        if (Art.Ready() && Name == TEXT("ui-garden"))
             return;
         if (Art.Ready() && R.w > 600 && Name.StartsWith(TEXT("char-")))
         {
-            Art.Menu(Key, MenuTime);
+            Art.Menu(Key, MenuTime, Game.showcase, MenuYaw);
             return;
         }
         if (auto *Tex = Art.Texture(Name))
             Hud.DrawTexture(Tex, Left + R.x * Scale, Top + R.y * Scale, R.w * Scale, R.h * Scale, 0, 0, 1, 1,
                             Tint(0xffffff, A));
     }
-    void label(double X, double Y, double Size, int C, const char *Text, bool Center) override
+    void label(double X, double Y, double Size, int C, const char *Text, bool Center, double MaxWidth = 1100) override
     {
         FString Str = UTF8_TO_TCHAR(Text);
         UFont *Font = GEngine->GetLargeFont();
         float W = 0, H = 0;
         Hud.GetTextSize(Str, W, H, Font, 1.f);
-        double MaxWidth = X == 744 ? 500 : Size == 22 ? 348 : 1100;
+
         double S = Scale * FMath::Min(Size / FMath::Max(1.f, H), MaxWidth / FMath::Max(1.f, W));
         float DrawX = float(Left + X * Scale - (Center ? W * S * .5 : 0)), DrawY = float(Top + Y * Scale - H * S * .5);
-        Hud.DrawText(Str, Tint(0x090e1c, .75), DrawX + 1, DrawY + 1, Font, S);
+        if (C == 0xfff2d8 || C == 0xffd791 || C == 0x74edc5)
+            Hud.DrawText(Str, Tint(0x090e1c, .75), DrawX + 1, DrawY + 1, Font, S);
         Hud.DrawText(Str, Tint(C), DrawX, DrawY, Font, S);
     }
     void line(double X, double Y, double U, double V, int C, double Width, double Alpha) override
@@ -117,7 +119,8 @@ struct FWarView final : ew::Canvas
         for (auto &E : G.enemies)
             image({560 + (E.p.x - G.p.x) * ew::zoom, 274 + (E.p.y - G.p.y) * .875, 160, 100},
                   ew::data::foes[E.type].sprite, 1);
-        image({560, 274, 160, 100}, G.hero.sprite, 1);
+        constexpr double size = ew::battleHeroScale;
+        image({640 - 80 * size, 360 - 86 * size, 160 * size, 100 * size}, G.hero.sprite, 1);
         label(640, 171, 18, 0xffffff, "Run the editor asset setup for 3D", true);
     }
     void Sound(const TCHAR *Name)
@@ -171,8 +174,11 @@ struct FWarView final : ew::Canvas
             Game.act(5);
         if (Press(EKeys::Right))
             Game.act(6);
+        if (!Game.run && Press(EKeys::Tab))
+            Game.act(30 + (Game.tab + 1) % 3);
         FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven};
-        for (int32 I = 0; I < 7; I++)
+        static_assert(std::size(ew::data::heroes) <= std::size(Numbers));
+        for (int32 I = 0; I < (Game.run ? 3 : int32(std::size(ew::data::heroes))); I++)
             if (Press(Numbers[I]))
                 Game.act((Game.run ? 10 : 20) + I);
         double DX = (Held(EKeys::D) || Held(EKeys::Right)) - (Held(EKeys::A) || Held(EKeys::Left));
@@ -187,9 +193,17 @@ struct FWarView final : ew::Canvas
             if (!WasDown)
             {
                 Origin = P;
+                Turning = false;
                 if (Game.tap(P.X, P.Y))
                     Sound(TEXT("select"));
+                else if (!Game.run && P.X > 45 && P.X < 672 && P.Y > 82 && P.Y < 536)
+                {
+                    Turning = true;
+                    DragYaw = MenuYaw;
+                }
             }
+            if (Turning && !Game.run)
+                MenuYaw = DragYaw - (P.X - Origin.X) * 180. / 210.;
             FVector2D Stick = ((P - Origin) / 65.).GetClampedToMaxSize(1.);
             if (Stick.Size() > .08)
             {
@@ -218,7 +232,8 @@ struct FWarView final : ew::Canvas
         }
         if (LastSelected != Game.selected || Game.run)
         {
-            MenuTime = 0;
+            MenuTime = MenuYaw = 0;
+            Turning = false;
             LastSelected = Game.selected;
         }
         MenuTime += Delta;
@@ -276,7 +291,7 @@ void AWarHUD::EndPlay(const EEndPlayReason::Type Reason)
 }
 void AWarHUD::SelectGeneral(int32 Index)
 {
-    if (View && Index >= 0 && Index < 7)
+    if (View && Index >= 0 && Index < int32(std::size(ew::data::heroes)))
         View->Game.act(20 + Index);
 }
 void AWarHUD::StartRun()

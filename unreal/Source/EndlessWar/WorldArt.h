@@ -32,7 +32,7 @@ class FWorldArt
     UTexture2D *Texture(const FString &Key);
     bool Ready() const { return Material.IsValid(); }
     void Begin();
-    void Menu(const char *Key, double Time);
+    void Menu(const char *Key, double Time, double AttackAge, double Yaw);
     void Stage(const ew::Game &Game);
     void Flush();
 };

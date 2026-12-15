@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
+#include <optional>
 
 namespace ew
 {
@@ -30,6 +31,12 @@ enum class Trait
     stillDamage,
     knockback
 };
+enum class Spirit
+{
+    None,
+    JadeDragon,
+    Imugi
+};
 struct Hero
 {
     const char *name, *sprite, *description, *ultimate;
@@ -39,6 +46,7 @@ struct Hero
     double bonus;
     int threshold;
     Ultimate skill;
+    Spirit spirit() const;
 };
 struct EnemyDef
 {
@@ -93,6 +101,8 @@ namespace data
 #include "Content.inl"
 }
 constexpr double dt = 1. / 60, pi = 3.141592653589793;
+constexpr double crossRelease = .26, crossLifetime = .52;
+constexpr double dragonRelease = .52 * 7 / 16, dragonLifetime = .9, dragonSpeed = 620;
 enum class State
 {
     Playing,
@@ -129,10 +139,17 @@ struct Enemy : Unit
     int type = 0;
     double hp = 0, total = 0, kx = 0, ky = 0, flash = 0, slam = 0, volley = 0;
 };
+enum class ShotKind
+{
+    Regular,
+    Phoenix,
+    Dragon
+};
 struct Shot : Unit
 {
     double vx = 0, vy = 0, r = 0, damage = 0, force = 0, life = 0;
     int type = 0, left = 0, count = 0, hits[16]{};
+    ShotKind kind = ShotKind::Regular;
 };
 struct Gem : Unit
 {
@@ -199,6 +216,7 @@ struct Game
     void choose(int index);
     void gain(int amount);
     Enemy *spawn(int type, const Point *at = nullptr);
+    double poseHeading() const { return aimLocked && attackAge < .52 ? aimHeading : heading; }
     State state = State::Playing;
     const Hero &hero;
     Stats stats;
@@ -221,6 +239,16 @@ struct Game
     uint32_t seed;
 
   private:
+    struct Cast
+    {
+        ShotKind kind;
+        int id;
+        double damage, force, radius;
+    };
+    std::optional<Cast> pendingCast;
+    const Enemy *nearest(double range) const;
+    bool aimLocked = false;
+    double aimHeading = 0, attackRate = 1;
     double acc[std::size(data::waves)]{};
     int heads[4096]{}, next[600]{}, nearby[600]{};
     uint32_t stamps[600]{}, stamp = 0;

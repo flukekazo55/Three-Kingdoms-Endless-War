@@ -25,11 +25,9 @@ try {
     const { bake } = await import('./bake.js');
     return bake();
   });
+  await import('./interface.mjs');
   console.log('Exported', names.length, 'animated models with 3 clips each');
   for (const key of names) if (!key.startsWith('char-')) copyFileSync(source + '/characters/' + key + '.png', out + '/' + key + '.png');
-  await sharp(source + '/ui/terrace.webp')
-    .png()
-    .toFile(out + '/terrace.png');
   for (let i = -2; i < 2; i++)
     for (let j = -2; j < 2; j++) {
       const key = 'terrain-taoyuan-' + i + '-' + j;

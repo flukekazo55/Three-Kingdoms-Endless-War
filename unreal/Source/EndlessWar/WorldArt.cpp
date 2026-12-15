@@ -1,4 +1,5 @@
 #include "WorldArt.h"
+#include "Campaign.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -166,16 +167,21 @@ void FWorldArt::Unit(const FString &Key, int32 Clip, double Phase, FTransform Ro
         }
     }
 }
-void FWorldArt::Menu(const char *Key, double Time)
+void FWorldArt::Menu(const char *Key, double Time, double AttackAge, double Yaw)
 {
     FRotator Camera(-46.8, 0, 0);
     FVector Up = Camera.RotateVector(FVector::UpVector);
-    Place(TEXT("terrace"), TEXT("floor"), TEXT("terrace"),
+    Place(TEXT("ui-garden"), TEXT("floor"), TEXT("ui-garden"),
           FTransform(FRotator(43.2, 0, 0), Camera.Vector() * 600, FVector(600, 1280 / 1.2, 1)));
     double T = FMath::Fmod(Time, 4.5), Nod = T < .68 ? FMath::Sin(T * ew::pi / .68) : 0;
-    FRotator Facing(-42 + 4 * Nod, 9 - 7 * FMath::Sin(Time * 1.6), 2 * Nod);
-    Unit(UTF8_TO_TCHAR(Key), 0, Time * .52,
-         FTransform(Facing, FVector(0, -235, 0) - Up * (126 - 6 * Nod), FVector(2.10)),
+    FRotator Facing(-42 + 4 * Nod, Yaw + 9 - 7 * FMath::Sin(Time * 1.6), 2 * Nod);
+    if (AttackAge < .52 && FCStringAnsi::Strcmp(Key, "char-zhao-yun") == 0)
+    {
+        double Frame = AttackAge * 16 / .52;
+        Facing.Yaw -= 47 * (FMath::SmoothStep(0., 4., Frame) - FMath::SmoothStep(12., 15., Frame));
+    }
+    Unit(UTF8_TO_TCHAR(Key), AttackAge < .52 ? 2 : 0, AttackAge < .52 ? AttackAge / .52 : Time * .52,
+         FTransform(Facing, FVector(0, -226, 0) - Up * (134 - 6 * Nod), FVector(2.48)),
          (T > 2.4 && T < 3.04) || (T > 4 && T < 4.12));
 }
 void FWorldArt::Stage(const ew::Game &G)
@@ -234,9 +240,10 @@ void FWorldArt::Stage(const ew::Game &G)
              FTransform(FRotator(0, Yaw, 0), P, FVector(E.flash > 0 ? 1.06 : 1.)), false);
     }
     int32 Clip = G.attackAge < .52 ? 2 : G.moving ? 1 : 0;
-    double Phase = Clip == 2 ? G.attackAge / .52 : G.elapsed * (G.moving ? G.stats.moveSpeed / 72 : .52);
+    double Phase = Clip == 2 ? G.attackAge / .52 : G.elapsed * (G.moving ? G.stats.moveSpeed / (72 * ew::battleHeroScale) : .52);
     Unit(UTF8_TO_TCHAR(G.hero.sprite), Clip, Phase,
-         FTransform(FRotator(0, FMath::RadiansToDegrees(G.heading) - 90, 0), FVector::ZeroVector),
+         FTransform(FRotator(0, FMath::RadiansToDegrees(G.poseHeading()) - 90, 0), FVector::ZeroVector,
+                    FVector(ew::battleHeroScale)),
          FMath::Fmod(G.elapsed, 4.5) < .12);
 }
 void FWorldArt::Flush()

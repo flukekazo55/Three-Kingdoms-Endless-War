@@ -6,10 +6,10 @@ extern "C"
 {
     HOST(box) void fill(double, double, double, double, int, double);
     HOST(image) void picture(double, double, double, double, const char *, double);
-    HOST(text) void textAt(double, double, double, int, const char *, int);
+    HOST(text) void textAt(double, double, double, int, const char *, int, double);
     HOST(line) void stroke(double, double, double, double, int, double, double);
     HOST(world) void world(double, double, double, int);
-    HOST(actor) void actor(const char *, int, double, double, double, int, double, int);
+    HOST(actor) void actor(const char *, int, double, double, double, int, double, int, double);
     HOST(inn) void inn(int, double, double, double, double);
     HOST(render) void render();
     HOST(save) void save(int, int, int, int, int, int);
@@ -18,9 +18,9 @@ struct WebCanvas final : Canvas
 {
     void box(Rect r, int c, double a) override { fill(r.x, r.y, r.w, r.h, c, a); }
     void image(Rect r, const char *k, double a) override { picture(r.x, r.y, r.w, r.h, k, a); }
-    void label(double x, double y, double s, int c, const char *t, bool center) override
+    void label(double x, double y, double s, int c, const char *t, bool center, double maxWidth) override
     {
-        textAt(x, y, s, c, t, center);
+        textAt(x, y, s, c, t, center, maxWidth);
     }
     void line(double x, double y, double x1, double y1, int c, double w, double a) override
     {
@@ -35,10 +35,10 @@ struct WebCanvas final : Canvas
         {
             double x = g.p.x - e.p.x, y = g.p.y - e.p.y;
             if (std::abs(x) < 640 && std::abs(y) < 560)
-                actor(data::foes[e.type].sprite, e.slot, e.p.x, e.p.y, std::atan2(x, y), e.flash > 0, 10, 0);
+                actor(data::foes[e.type].sprite, e.slot, e.p.x, e.p.y, std::atan2(x, y), e.flash > 0, 10, 0, 1);
         }
-        actor(g.hero.sprite, 600, g.p.x, g.p.y, pi / 2 - g.heading, g.guard > 0 && std::sin(g.elapsed * 21) > 0,
-              g.attackAge, data::weapons[g.hero.first].melee);
+        actor(g.hero.sprite, 600, g.p.x, g.p.y, pi / 2 - g.poseHeading(), g.guard > 0 && std::sin(g.elapsed * 21) > 0,
+              g.attackAge, data::weapons[g.hero.first].melee, battleHeroScale);
         render();
     }
 };
@@ -58,6 +58,18 @@ extern "C"
     API(tap) int tap(double x, double y)
     {
         return app.tap(x, y);
+    }
+    API(target) int target(double x, double y)
+    {
+        return app.target(x, y);
+    }
+    API(tab) int tab()
+    {
+        return app.tab;
+    }
+    API(showcase) double showcase()
+    {
+        return app.showcase;
     }
     API(state) int state()
     {

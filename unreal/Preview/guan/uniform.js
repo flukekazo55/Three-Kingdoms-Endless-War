@@ -344,13 +344,13 @@ export function sleeve(s, d) {
     );
   }
 }
-export function hand(s, d) {
+export function hand(s, d, lining = leaf) {
   const x = d < 0 ? 321 : 638,
     y = d < 0 ? 932 : 647;
   const u = d < 0 ? -0.53 : 0.7,
     v = d < 0 ? -0.85 : 0.714;
-  s.oval(leaf, x + u * 94, y + v * 94, 205, 58, 60, 61, -0.75, 24);
-  s.oval(leaf, x + u * 78, y + v * 78, 229, 52, 52, 52, 0, 22);
+  s.oval(lining, x + u * 94, y + v * 94, 205, 58, 60, 61, -0.75, 24);
+  s.oval(lining, x + u * 78, y + v * 78, 229, 52, 52, 52, 0, 22);
   s.oval(skin, x + u * 24, y + v * 24, 247, 47, 49, 45, -0.7, 22);
   for (const [a, b, c] of [
     [87, 62, gold],
