@@ -75,7 +75,7 @@ struct FWarView final : ew::Canvas
     {
         Hud.DrawRect(Tint(C, A), Left + R.x * Scale, Top + R.y * Scale, R.w * Scale, R.h * Scale);
     }
-    void image(ew::Rect R, const char *Key, double A) override
+    void image(ew::Rect R, const char *Key, double A, double Radians = 0) override
     {
         FString Name = UTF8_TO_TCHAR(Key);
         if (Art.Ready() && Name == TEXT("ui-garden"))
@@ -87,7 +87,8 @@ struct FWarView final : ew::Canvas
         }
         if (auto *Tex = Art.Texture(Name))
             Hud.DrawTexture(Tex, Left + R.x * Scale, Top + R.y * Scale, R.w * Scale, R.h * Scale, 0, 0, 1, 1,
-                            Tint(0xffffff, A));
+                            Tint(0xffffff, A), BLEND_Translucent, 1, false, FMath::RadiansToDegrees(Radians),
+                            FVector2D(.5, .5));
     }
     void label(double X, double Y, double Size, int C, const char *Text, bool Center, double MaxWidth = 1100) override
     {
@@ -118,9 +119,21 @@ struct FWarView final : ew::Canvas
         box({0, 0, 1280, 720}, 0x426553, 1);
         for (auto &E : G.enemies)
             image({560 + (E.p.x - G.p.x) * ew::zoom, 274 + (E.p.y - G.p.y) * .875, 160, 100},
-                  ew::data::foes[E.type].sprite, 1);
+                  E.golden() ? "ui-gold-boss-zhang-jiao" : ew::data::foes[E.type].sprite, 1);
         constexpr double size = ew::battleHeroScale;
-        image({640 - 80 * size, 360 - 86 * size, 160 * size, 100 * size}, G.hero.sprite, 1);
+        const FString Sprite = G.signatureEvolved() ? FString(TEXT("ui-gold-")) + UTF8_TO_TCHAR(G.hero.sprite)
+                                                    : FString(UTF8_TO_TCHAR(G.hero.sprite));
+        image({640 - 80 * size, 360 - 86 * size, 160 * size, 100 * size}, TCHAR_TO_UTF8(*Sprite), 1);
+        for (const auto &S : G.shots)
+            if (S.kind == ew::ShotKind::Spear)
+                if (auto *Tex = Art.Texture(TEXT("weapon-silver-dragon-spear")))
+                {
+                    const double X = 640 + (S.p.x - G.p.x) * ew::zoom, Y = 360 + (S.p.y - G.p.y) * .875 - 31 * size;
+                    Hud.DrawTexture(Tex, Left + (X - 64 * size) * Scale, Top + (Y - 18 * size) * Scale,
+                                    128 * size * Scale, 36 * size * Scale, 0, 0, 1, 1, FLinearColor::White,
+                                    BLEND_Translucent, 1, false, FMath::RadiansToDegrees(FMath::Atan2(S.vy * .729, S.vx)),
+                                    FVector2D(.5, .5));
+                }
         label(640, 171, 18, 0xffffff, "Run the editor asset setup for 3D", true);
     }
     void Sound(const TCHAR *Name)
@@ -215,10 +228,13 @@ struct FWarView final : ew::Canvas
         if (PC.WasInputKeyJustPressed(EKeys::Touch2))
             Game.act(4);
         bool Playing = Game.run && Game.run->state == ew::State::Playing;
+        const double PreviousItemCd = Game.run ? Game.run->itemCd : 0;
         Game.tick(Delta, DX, DY);
         if (Playing && Game.run)
         {
             const auto &G = *Game.run;
+            if (G.itemCd > PreviousItemCd)
+                Sound(TEXT("smoke"));
             if (G.state == ew::State::Choice)
             {
                 Sound(TEXT("reward"));

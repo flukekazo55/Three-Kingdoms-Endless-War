@@ -39,15 +39,43 @@ function styleHero(model) {
 export function actor(scene, key, capacity, bakeShadow) {
   const model = new Model(scene, key, capacity);
   const hero = key.startsWith('char-');
-  if (hero) {
-    if (bakeShadow && model.costume.crest !== 'jade') {
+  const rigged = hero || key === 'boss-zhang-jiao';
+  if (rigged) {
+    // Bake the court costumes with open sleeves so a bent elbow won't paint the belt's shadow onto his hands.
+    if (
+      bakeShadow &&
+      model.costume.crest !== 'jade' &&
+      model.costume.crest !== 'scholar' &&
+      model.costume.crest !== 'wei' &&
+      model.costume.crest !== 'wu'
+    ) {
       pose(model, new Motion(), 0, false, 10, 0, false, true, true);
       model.flush();
     }
     shade(model, bakeShadow?.(model), key);
   }
-  const emote = hero ? styleHero(model) : null;
+  const emote = rigged ? styleHero(model) : null;
   return { model, emote, hero };
+}
+
+// Only change colours on transitions. The original channels already include
+// the baked shadows and the hand-painted streaks along each lock.
+export function setGoldenHair(model, golden) {
+  if (!model.hairParts || !!model.goldenHair === golden) return;
+  model.goldenHair = golden;
+  for (const part of model.hairParts) {
+    const color = part.geometry.attributes.color;
+    if (!part.original) part.original = color.array.slice();
+    if (golden) {
+      for (const { first, end, red } of part.ranges) {
+        for (let i = first; i < end; i++) {
+          const v = part.original[i * 3] / red;
+          color.setXYZ(i, 1.08 * v, 0.61 * v ** 1.5, 0.052 * v ** 3);
+        }
+      }
+    } else color.array.set(part.original);
+    color.needsUpdate = true;
+  }
 }
 export function light(target) {
   const key = new T.DirectionalLight(0xffdfbc, 1.88);

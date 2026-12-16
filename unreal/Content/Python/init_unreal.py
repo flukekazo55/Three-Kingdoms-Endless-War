@@ -32,7 +32,7 @@ def make_material():
 
 
 def audio():
-    for name in ("battle", "boss", "select", "reward", "hit"):
+    for name in ("battle", "boss", "select", "reward", "hit", "smoke"):
         path = root + "/" + name
         source = ue.Paths.convert_relative_path_to_full(os.path.join(ue.Paths.project_content_dir(), "Runtime", name + ".wav"))
         if assets.does_asset_exist(path) or not os.path.isfile(source):

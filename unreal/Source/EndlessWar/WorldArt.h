@@ -23,9 +23,9 @@ class FWorldArt
     TMap<FString, TStrongObjectPtr<UTexture2D>> Textures;
     TMap<FString, TSharedPtr<FBatch>> Batches;
     TMap<FString, TArray<FBatch *>> Rigs;
-    FBatch *Load(const FString &Key, const FString &MeshName, const FString &Image);
+    FBatch *Load(const FString &Key, const FString &MeshName, const FString &Image, const TArray<uint8> *Palette = nullptr);
     void Place(const FString &Key, const FString &Mesh, const FString &Image, FTransform Transform);
-    void Unit(const FString &Key, int32 Clip, double Phase, FTransform Root, bool bSmile);
+    void Unit(const FString &Key, int32 Clip, double Phase, FTransform Root, bool bSmile, bool bGolden = false);
 
   public:
     explicit FWorldArt(AActor &InOwner);

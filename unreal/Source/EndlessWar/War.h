@@ -31,12 +31,27 @@ enum class Trait
     stillDamage,
     knockback
 };
-enum class Spirit
+enum class ShotKind
 {
-    None,
-    JadeDragon,
-    Imugi
+    Regular,
+    Spear,
+    Phoenix,
+    Dragon,
+    Imugi,
+    Wind,
+    AzurePhoenix,
+    RedTiger,
+    TigerPack,
+    Talisman,
+    GoldenTalisman
 };
+constexpr bool isVolley(ShotKind kind)
+{
+    return kind == ShotKind::Spear || kind == ShotKind::Wind || kind == ShotKind::AzurePhoenix ||
+           kind == ShotKind::RedTiger;
+}
+constexpr bool isSpirit(ShotKind kind) { return kind == ShotKind::Dragon || kind == ShotKind::Imugi; }
+constexpr bool isWave(ShotKind kind) { return isSpirit(kind) || kind == ShotKind::Phoenix; }
 struct Hero
 {
     const char *name, *sprite, *description, *ultimate;
@@ -46,7 +61,6 @@ struct Hero
     double bonus;
     int threshold;
     Ultimate skill;
-    Spirit spirit() const;
 };
 struct EnemyDef
 {
@@ -71,7 +85,8 @@ struct Attack
 };
 struct Weapon
 {
-    const char *name, *effect;
+    const char *name;
+    ShotKind shot;
     bool melee, available;
     int requiresId, evolution, limit;
     Attack levels[8];
@@ -101,7 +116,12 @@ namespace data
 #include "Content.inl"
 }
 constexpr double dt = 1. / 60, pi = 3.141592653589793;
-constexpr double crossRelease = .26, crossLifetime = .52;
+constexpr double crossRelease = .26, crossLifetime = .52, crossSpeed = 560;
+constexpr double throwDuration = .52, talismanRelease = throwDuration * 8 / 16;
+constexpr double windRelease = .52 * 8 / 16, saberRelease = .52 * 8 / 16;
+constexpr int tigerCount = 5;
+constexpr double tigerChargeTime = .95;
+constexpr double spearRelease = .52 * 6 / 16, spearReturn = .52 * 13 / 16;
 constexpr double dragonRelease = .52 * 7 / 16, dragonLifetime = .9, dragonSpeed = 620;
 enum class State
 {
@@ -115,6 +135,7 @@ enum class Effect
 {
     Sweep,
     Ultimate,
+    PhoenixRise,
     Smoke,
     Shock,
     Hit,
@@ -127,6 +148,12 @@ struct Fx
     Effect kind;
     double size, angle, arc, age;
     int value;
+    double duration() const
+    {
+        if (kind == Effect::PhoenixRise)
+            return .9;
+        return kind == Effect::Smoke ? 1.35 : kind == Effect::Ultimate ? 1.25 : .4;
+    }
 };
 struct Unit
 {
@@ -137,13 +164,11 @@ struct Unit
 struct Enemy : Unit
 {
     int type = 0;
-    double hp = 0, total = 0, kx = 0, ky = 0, flash = 0, slam = 0, volley = 0;
-};
-enum class ShotKind
-{
-    Regular,
-    Phoenix,
-    Dragon
+    double hp = 0, total = 0, kx = 0, ky = 0, flash = 0, volley = 0, castAge = 10;
+    bool paired = false;
+    bool golden() const { return type == data::bossType && hp * 2 < total; }
+    bool rightHand() const { return paired && castAge >= throwDuration && castAge < 2 * throwDuration; }
+    double throwAge() const { return rightHand() ? castAge - throwDuration : castAge; }
 };
 struct Shot : Unit
 {
@@ -216,7 +241,20 @@ struct Game
     void choose(int index);
     void gain(int amount);
     Enemy *spawn(int type, const Point *at = nullptr);
+    bool signatureEvolved() const
+    {
+        const int evolved = data::weapons[hero.first].evolution;
+        for (int i = 0; i < gearCount; ++i)
+            if (gear[i].id == evolved)
+                return true;
+        return false;
+    }
     double poseHeading() const { return aimLocked && attackAge < .52 ? aimHeading : heading; }
+    bool spearReleased() const
+    {
+        return data::weapons[hero.first].shot == ShotKind::Spear && aimLocked && attackAge >= spearRelease &&
+               attackAge < spearReturn;
+    }
     State state = State::Playing;
     const Hero &hero;
     Stats stats;
@@ -244,9 +282,22 @@ struct Game
         ShotKind kind;
         int id;
         double damage, force, radius;
+        int level = 1, targetSlot = -1;
+        double release() const
+        {
+            if (kind == ShotKind::AzurePhoenix || kind == ShotKind::RedTiger || kind == ShotKind::TigerPack)
+                return saberRelease;
+            if (kind == ShotKind::Wind)
+                return windRelease;
+            return kind == ShotKind::Spear ? spearRelease : isSpirit(kind) ? dragonRelease : crossRelease;
+        }
+        double waveSpeed() const { return isSpirit(kind) ? dragonSpeed : crossSpeed; }
+        double waveLifetime() const { return isSpirit(kind) ? dragonLifetime : crossLifetime; }
+        double waveRange() const { return waveSpeed() * waveLifetime() + radius; }
     };
     std::optional<Cast> pendingCast;
-    const Enemy *nearest(double range) const;
+    const Enemy *nearest(double range, int preferredSlot = -1) const;
+    void aimCross(Cast &cast);
     bool aimLocked = false;
     double aimHeading = 0, attackRate = 1;
     double acc[std::size(data::waves)]{};
@@ -259,11 +310,14 @@ struct Game
     int query(Point center, double r);
     int countNear(double r);
     void moveEnemies();
+    void throwTalismans(const Enemy &boss, bool right);
     void tickInns();
     void hurt(double amount);
     void hit(Enemy &e, double damage, double nx, double ny, double force);
     void sweep(double r, double arc, double damage, double force, double angle, Effect kind, int id);
     void fire();
+    void launchWave(const Cast &cast, double aim);
+    void volley(const Cast &cast, double aim);
     void moveShots();
     void fx(Point center, Effect kind, double size, double angle = 0, double arc = 360, int value = 0);
 };

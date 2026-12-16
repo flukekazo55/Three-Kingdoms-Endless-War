@@ -5,8 +5,9 @@ import { Motion, ELEVATION } from '../../packages/game-engine/src/render/city/mo
 import { pose } from './guan/general';
 import { preloadShadows } from './guan/finish';
 import { ART, MUSIC } from '../../packages/game-assets/src/art';
-import { actor, light, portrait, portraitCamera } from './actors';
+import { actor, light, portrait, portraitCamera, setGoldenHair } from './actors';
 import wasm from './game.wasm?url';
+import smokeCue from '../Content/Runtime/smoke.wav?url';
 import { activeArt, roster } from '../roster.mjs';
 
 const ui = document.querySelector('#ui'),
@@ -34,6 +35,8 @@ let gameTime = 0,
   now = 0,
   lastKills = 0;
 const music = { battle: new Audio(MUSIC.battle), boss: new Audio(MUSIC.boss) };
+const smokeSound = new Audio(smokeCue);
+let lastItemCd = 0;
 function save(...p) {
   volume = p[4] / 10;
   sfx = p[5] / 10;
@@ -99,6 +102,10 @@ const shade = new T.InstancedMesh(
   601,
 );
 const mat = new T.Matrix4();
+// Turn the diagonal grip into a forward-facing model, with the jade ornament facing the camera.
+const flight = new T.Matrix4().makeRotationX(-Math.PI / 2).multiply(new T.Matrix4().makeRotationZ(1.263));
+const spearScale = new T.Vector3();
+let spears;
 let streets,
   previous = 0,
   delta = 0;
@@ -134,6 +141,7 @@ function showPortrait(key, x, y, w, h) {
   studio.add(group);
   flush();
   const { model, emote } = getModel(key);
+  setGoldenHair(model, false);
   model.root.scale.setScalar(model.costume.scale);
   portrait(close, model, emote, now - selectedAt, turn, api.showcase());
   world.render(studio, close);
@@ -148,9 +156,17 @@ const game = {
     ctx.fillStyle = color(col);
     ctx.fillRect(x, y, w, h);
   },
-  image(x, y, w, h, p, a) {
+  image(x, y, w, h, p, a, radians) {
     ctx.globalAlpha = a;
     const k = string(p);
+    if (radians) {
+      ctx.save();
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.rotate(radians);
+      ctx.drawImage(pics[k], -w / 2, -h / 2, w, h);
+      ctx.restore();
+      return;
+    }
     if (w > 600 && k.startsWith('char') && showPortrait(k, x, y, w, h)) return;
     const hovered =
       pointer &&
@@ -188,8 +204,14 @@ const game = {
   inn(i, x, y, hp, rebuild) {
     sim.taverns[i] = { x, y, hp, rebuild };
   },
-  world(x, y, t, boss) {
+  world(x, y, t, boss, itemCd) {
     playMusic(boss ? 'boss' : 'battle');
+    if (itemCd > lastItemCd && sfx) {
+      smokeSound.volume = sfx;
+      smokeSound.currentTime = 0;
+      smokeSound.play().catch(() => {});
+    }
+    lastItemCd = itemCd;
     sim.player = { x, y };
     gameTime = t;
     if (!world) {
@@ -208,12 +230,13 @@ const game = {
     streets.update(x, y, t, { left: x - 534, right: x + 534, top: y - 420, bottom: y + 420 });
     camera.position.set(x, 6000 * Math.sin(ELEVATION), y + 6000 * Math.cos(ELEVATION));
     shade.count = 0;
+    if (spears) spears.count = 0;
   },
-  actor(p, slot, x, z, heading, hit, age, spin, size) {
+  actor(p, slot, x, z, heading, hit, age, spin, size, released, evolved) {
     const k = string(p);
     if (!world) {
       ctx.drawImage(
-        pics[k],
+        pics[evolved ? 'ui-gold-' + k : k],
         640 + (x - sim.player.x) * 1.2 - 80 * size,
         360 + (z - sim.player.y) * 0.875 - 86 * size,
         160 * size,
@@ -223,17 +246,44 @@ const game = {
     }
     const { model, emote, hero } = getModel(k),
       move = motions[slot];
+    if (model.hairParts) setGoldenHair(model, !!evolved);
     const scale = model.costume.scale * size;
     model.root.scale.setScalar(scale);
     move.snapshot(move.x, move.z);
     move.update(delta, 1, x, z, heading, scale, slot);
     if (emote) emote(gameTime % 4.5 > 0.6 && gameTime % 4.5 < 0.72);
     pose(model, move, gameTime + slot * 0.71, !!hit, age, heading, !!spin, hero);
+    // Only suppress the battle rig's baked flight. The garden still plays its full attack clip.
+    if (released) model.batches[model.joints.indexOf(model.pole)].setMatrixAt(0, mat.makeScale(0, 0, 0));
     shade.setMatrixAt(shade.count++, mat.makeScale(22 * scale, 1, 18 * scale).setPosition(x, 1, z));
+  },
+  spear(x, z, angle, size) {
+    if (!world) {
+      ctx.save();
+      ctx.translate(640 + (x - sim.player.x) * 1.2, 360 + (z - sim.player.y) * 0.875 - 31 * size);
+      ctx.rotate(Math.atan2(Math.sin(angle) * 0.729, Math.cos(angle)));
+      ctx.drawImage(pics['weapon-silver-dragon-spear'], -64 * size, -18 * size, 128 * size, 36 * size);
+      ctx.restore();
+      return;
+    }
+    const { model } = getModel('char-zhao-yun');
+    if (!spears) {
+      const held = model.batches[model.joints.indexOf(model.pole)];
+      spears = new T.InstancedMesh(held.geometry, held.material, 300);
+      spears.count = 0;
+      spears.frustumCulled = false;
+      scene.add(spears);
+    }
+    mat
+      .makeRotationY(-angle)
+      .multiply(flight)
+      .scale(spearScale.setScalar(model.costume.scale * size));
+    spears.setMatrixAt(spears.count++, mat.setPosition(x, 61 * size, z));
   },
   render() {
     if (world) {
       shade.instanceMatrix.needsUpdate = true;
+      if (spears?.count) spears.instanceMatrix.needsUpdate = true;
       flush();
       world.render(scene, camera);
     }
@@ -243,7 +293,18 @@ const game = {
 let kit;
 async function load() {
   const portraits = import.meta.glob(
-    ['../Content/Runtime/char-*.png', '../Content/Runtime/ui-*.png', '!../Content/Runtime/char-*-face*.png'],
+    [
+      '../Content/Runtime/char-*.png',
+      '../Content/Runtime/boss-zhang-jiao.png',
+      '../Content/Runtime/ui-*.png',
+      '../Content/Runtime/icon-celestial-phoenix.png',
+      '../Content/Runtime/icon-ultimate-cao-cao.png',
+      '../Content/Runtime/icon-seven-star-sword.png',
+      '../Content/Runtime/icon-ultimate-sun-jian.png',
+      '../Content/Runtime/icon-tiger-saber.png',
+      '../Content/Runtime/icon-blazing-tiger.png',
+      '!../Content/Runtime/char-*-face*.png',
+    ],
     {
       eager: true,
       query: '?url',
@@ -261,7 +322,7 @@ async function load() {
         k.startsWith('terrain-') ||
         k.startsWith('enemy-') ||
         k.startsWith('boss-') ||
-        ['valley-meadow', 'decal-heal', 'decal-heal-runes'].includes(k)),
+        ['valley-meadow', 'decal-heal', 'decal-heal-runes', 'weapon-silver-dragon-spear'].includes(k)),
   );
   await Promise.all([
     preloadShadows(),

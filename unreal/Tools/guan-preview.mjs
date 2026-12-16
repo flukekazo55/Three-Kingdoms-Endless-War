@@ -1,10 +1,12 @@
 import { createServer } from 'vite';
 import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { roster } from '../roster.mjs';
 import config from './vite.config.mjs';
 
 const hero = process.argv[2] ?? 'guan-yu';
-if (!['guan-yu', 'zhao-yun', 'liu-bei', 'zhang-fei'].includes(hero)) throw Error('Choose guan-yu, zhao-yun, liu-bei or zhang-fei');
+const subjects = [...roster, 'zhang-jiao'];
+if (!subjects.includes(hero)) throw Error('Choose one of ' + subjects.join(', '));
 const vite = await createServer({ ...config, configFile: false, server: { ...config.server, host: '127.0.0.1', port: 0 } });
 await vite.listen();
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });

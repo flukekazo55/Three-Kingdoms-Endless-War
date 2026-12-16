@@ -154,6 +154,7 @@ function lock(s, c, points, depth = 0.76) {
   }
 }
 export function mane(s) {
+  s.hair = true;
   s.oval(base, 545, 415, -52, 218, 239, 166, 0, 40);
   s.oval(brown, 545, 287, -2, 187, 132, 141, 0, 36);
   for (const d of [-1, 1]) {
@@ -200,8 +201,10 @@ export function mane(s) {
       ]);
     }
     // Raised brows taper into a double point at each temple.
+    s.hair = false;
     lock(s, brown, [p(26, 462, 205, 5), p(41, 450, 200, 14), p(88, 420, 183, 21), p(134, 384, 142, 13), p(167, 337, 81, 0.1)]);
     lock(s, 0x804026, [p(40, 455, 208, 0.3), p(88, 415, 195, 14), p(113, 385, 169, 10), p(123, 343, 138, 0.1)]);
+    s.hair = true;
     lock(s, 0x662b19, [p(20, 536, 211, 0.3), p(61, 530, 202, 12), p(98, 524, 177, 13), p(142, 517, 152, 7), p(181, 509, 106, 0.1)], 0.7);
   }
   lock(s, auburn, [
@@ -219,6 +222,7 @@ export function mane(s) {
   ]);
 }
 export function topknot(s) {
+  s.hair = true;
   for (let i = -4; i <= 4; i++) {
     const a = i * 0.42,
       x = Math.sin(a),
@@ -231,6 +235,7 @@ export function topknot(s) {
       [548 + 35 * y + x * r, 195 - y * r, -2, 0.1],
     ]);
   }
+  s.hair = false;
   s.loft(
     gold,
     [
@@ -257,6 +262,7 @@ export function topknot(s) {
   s.oval(gold, 545, 128, 147, 15, 13, 9);
 }
 export function beard(s) {
+  s.hair = true;
   s.oval(base, 545, 618, 39, 164, 81, 110, 0, 28);
   for (const d of [-1, 1]) {
     const p = (x, y, z, r) => [545 + d * x, y, z, r];

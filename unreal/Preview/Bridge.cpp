@@ -5,11 +5,12 @@ using namespace ew;
 extern "C"
 {
     HOST(box) void fill(double, double, double, double, int, double);
-    HOST(image) void picture(double, double, double, double, const char *, double);
+    HOST(image) void picture(double, double, double, double, const char *, double, double);
     HOST(text) void textAt(double, double, double, int, const char *, int, double);
     HOST(line) void stroke(double, double, double, double, int, double, double);
-    HOST(world) void world(double, double, double, int);
-    HOST(actor) void actor(const char *, int, double, double, double, int, double, int, double);
+    HOST(world) void world(double, double, double, int, double);
+    HOST(actor) void actor(const char *, int, double, double, double, int, double, int, double, int, int);
+    HOST(spear) void spear(double, double, double, double);
     HOST(inn) void inn(int, double, double, double, double);
     HOST(render) void render();
     HOST(save) void save(int, int, int, int, int, int);
@@ -17,7 +18,7 @@ extern "C"
 struct WebCanvas final : Canvas
 {
     void box(Rect r, int c, double a) override { fill(r.x, r.y, r.w, r.h, c, a); }
-    void image(Rect r, const char *k, double a) override { picture(r.x, r.y, r.w, r.h, k, a); }
+    void image(Rect r, const char *k, double a, double radians) override { picture(r.x, r.y, r.w, r.h, k, a, radians); }
     void label(double x, double y, double s, int c, const char *t, bool center, double maxWidth) override
     {
         textAt(x, y, s, c, t, center, maxWidth);
@@ -30,15 +31,19 @@ struct WebCanvas final : Canvas
     {
         for (int i = 0; i < int(std::size(data::pads)); i++)
             inn(i, data::pads[i].x, data::pads[i].y, g.inns[i].hp, g.inns[i].rebuild);
-        world(g.p.x, g.p.y, g.elapsed, g.bossSpawned);
+        world(g.p.x, g.p.y, g.elapsed, g.bossSpawned, g.itemCd);
         for (auto &e : g.enemies)
         {
             double x = g.p.x - e.p.x, y = g.p.y - e.p.y;
             if (std::abs(x) < 640 && std::abs(y) < 560)
-                actor(data::foes[e.type].sprite, e.slot, e.p.x, e.p.y, std::atan2(x, y), e.flash > 0, 10, 0, 1);
+                actor(data::foes[e.type].sprite, e.slot, e.p.x, e.p.y, std::atan2(x, y), e.flash > 0, e.throwAge(),
+                      e.rightHand(), 1, 0, e.golden());
         }
         actor(g.hero.sprite, 600, g.p.x, g.p.y, pi / 2 - g.poseHeading(), g.guard > 0 && std::sin(g.elapsed * 21) > 0,
-              g.attackAge, data::weapons[g.hero.first].melee, battleHeroScale);
+              g.attackAge, data::weapons[g.hero.first].melee, battleHeroScale, g.spearReleased(), g.signatureEvolved());
+        for (const auto &s : g.shots)
+            if (s.kind == ShotKind::Spear)
+                spear(s.p.x, s.p.y, std::atan2(s.vy, s.vx), battleHeroScale);
         render();
     }
 };

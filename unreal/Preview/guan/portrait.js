@@ -211,13 +211,16 @@ function coronet(s) {
 }
 
 export function head(s) {
+  s.hair = true;
   s.oval(ink, 509, 441, -19, 176, 158, 139, 0, 36);
   for (const d of [-1, 1]) {
+    s.hair = false;
     const x = 518 + 149 * d,
       y = 515 - 9 * d;
     s.oval(skin, x, y, 64, 31, 44, 31, d * 0.32, 26);
     s.oval(0xce6848, x + d * 4, y, 87, 18, 29, 11, d * 0.29);
     s.oval(0xe88968, x - d * 3, y + 9, 94, 7, 14, 5, d * 0.29);
+    s.hair = true;
     for (let i = 0; i < 4; i++) {
       s.stroke(
         ink,
@@ -246,6 +249,7 @@ export function head(s) {
     );
   }
   // Three gathered layers of olive silk over a tied bun.
+  s.hair = false;
   s.oval(leaf, 509, 208, -48, 135, 107, 129, 0, 40);
   const folds = [
     [184, 498, 1, -23, 1],
@@ -315,6 +319,7 @@ export function plume(s) {
   );
 }
 export function beard(s) {
+  s.hair = true;
   const locks = [
     [
       [407, 559, 100, 20],

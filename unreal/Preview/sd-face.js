@@ -1,5 +1,9 @@
 // A separate expression atlas per general. Co-ordinates are in the 400 x 360 face projection.
 import { BufferAttribute, CanvasTexture, MeshBasicMaterial, SphereGeometry, SRGBColorSpace } from 'three';
+import { jiaoFace } from './jiao/portrait';
+import { sunFace } from './sun/portrait';
+import { caoFace } from './cao/portrait';
+import { zhugeFace } from './zhuge/portrait';
 import { liuFace } from './liu/face';
 import { zhaoFace } from './zhao/portrait';
 import { zhangFace } from './zhang/portrait';
@@ -123,6 +127,10 @@ export function createFace(costume) {
   if (costume.crest === 'tiger') return zhangFace();
   if (costume.crest === 'jade') return guanFace();
   if (costume.crest === 'sky') return zhaoFace();
+  if (costume.crest === 'oracle') return jiaoFace();
+  if (costume.crest === 'wu') return sunFace();
+  if (costume.crest === 'wei') return caoFace();
+  if (costume.crest === 'scholar') return zhugeFace();
   if (costume.crest === 'imperial') return liuFace();
   if (!paint[costume.crest]) return baseFace(costume);
   const geometry = new SphereGeometry(1, 48, 32);

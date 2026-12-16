@@ -3,7 +3,7 @@ import * as T from 'three';
 import { createArmature } from './skeleton';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
-export function recordRig(model, effects) {
+export function recordRig(model, effects, restOnly = false) {
   const nodes = [];
   model.root.traverse((node) => nodes.push(node));
   for (const [name, node] of Object.entries(model)) if (node?.isGroup) node.name = name;
@@ -13,7 +13,8 @@ export function recordRig(model, effects) {
     });
   const armature = model.portraitRig ? createArmature(model, nodes, effects) : null;
   const transforms = armature ? ['position', 'quaternion', 'scale'] : ['position', 'quaternion'];
-  const channels = (armature?.bones ?? nodes).flatMap((node) => transforms.map((prop) => ({ node, prop, keys: [[], [], []] })));
+  const clips = restOnly ? [] : model.costume.crest === 'oracle' ? ['Idle', 'Run', 'ThrowLeft', 'ThrowRight'] : ['Idle', 'Run', 'Attack'];
+  const channels = (armature?.bones ?? nodes).flatMap((node) => transforms.map((prop) => ({ node, prop, keys: clips.map(() => []) })));
   return {
     sample(clip, phase) {
       armature?.sample(clip, phase);
@@ -50,8 +51,8 @@ export function recordRig(model, effects) {
           mesh.name = isFace ? 'expression' : 'piece_' + i;
           model.joints[i].add(mesh);
         });
-      const animations = ['Idle', 'Run', 'Attack'].map((name, i) => {
-        const duration = [(2 * Math.PI) / 3.2, 0.56, 0.52][i];
+      const animations = clips.map((name, i) => {
+        const duration = i >= 2 ? 0.52 : i === 1 ? 0.56 : (2 * Math.PI) / 3.2;
         const times = Array.from({ length: 17 }, (_, frame) => (duration * frame) / 16);
         const tracks = channels.flatMap(({ node, prop, keys }) => {
           const width = node[prop].toArray().length;
@@ -71,6 +72,19 @@ export function recordRig(model, effects) {
       face.dispose();
     },
   };
+}
+
+// Exclude the held prop before constructing the skin, keeping the joint, material
+// and geometry indices in sync. The artist's file contains no baked attack effect.
+export async function saveUnarmedRig(model, prop, name) {
+  const keep = (_, i) => model.joints[i] !== prop;
+  const unarmed = {
+    ...model,
+    joints: model.joints.filter(keep),
+    parts: model.parts.filter(keep),
+    batches: model.batches.filter(keep),
+  };
+  await recordRig(unarmed, {}, true).save(name);
 }
 
 async function saveGlb(root, key, animations = []) {

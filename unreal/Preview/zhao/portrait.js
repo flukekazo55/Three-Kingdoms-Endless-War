@@ -252,6 +252,7 @@ function lock(s, c, points) {
 }
 
 export function crown(s) {
+  s.hair = true;
   s.oval(umber, 593, 335, -32, 234, 222, 215, 0, 48);
   s.oval(auburn, 582, 274, -25, 217, 172, 193, 0, 36);
   for (const d of [-1, 1])
@@ -262,6 +263,7 @@ export function crown(s) {
       [581 + d * 216, 271, -128, 1],
     ]);
   s.oval(umber, 596, 486, -72, 190, 160, 137, 0, 32);
+  s.hair = false;
   for (const d of [-1, 1]) {
     s.oval(0xf5a278, 614 + 183 * d, 527, 36, 31, 52, 30, d * 0.36);
     s.oval(0xc4694e, 614 + 190 * d, 528, 55, 17, 29, 18, d * 0.36);
@@ -279,6 +281,7 @@ export function crown(s) {
     );
   }
   // Layered locks behind the head wrap around the nape.
+  s.hair = true;
   for (let i = -4; i <= 4; i++) {
     const a = i * 0.33,
       sn = Math.sin(a),
@@ -352,7 +355,9 @@ export function crown(s) {
     [826, 455, 91, 52],
     [909, 506, 102, 0.1],
   ]);
+  s.hair = false;
   diadem(s);
+  s.hair = true;
   lock(s, 0x974227, [
     [589, 343, 101, 45],
     [576, 220, 122, 79],
@@ -400,6 +405,7 @@ export function crown(s) {
   ]);
 }
 export function bangs(s) {
+  s.hair = true;
   lock(s, 0xa94b25, [
     [610, 344, 192, 18],
     [552, 290, 237, 42],

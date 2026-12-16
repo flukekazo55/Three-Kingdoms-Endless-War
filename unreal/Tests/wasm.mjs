@@ -1,23 +1,59 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const binary = readFileSync(new URL('../Preview/game.wasm', import.meta.url));
-for (const hero of [0, 2, 'cross', 1, 3]) {
+for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3, 5, 6, 4, 'tempest']) {
+  const tempest = scenario === 'tempest';
+  const hero = scenario === 'evolved' ? 2 : tempest ? 4 : scenario;
+  const victory = scenario === 'evolved' || tempest;
+  let leftGold = false;
+  let rightGold = false;
+  const evolve = scenario === 'evolved' || hero === 4;
   const noop = () => 0;
   const profiles = [];
   const images = new Set();
+  const spriteSizes = new Map();
+  const spears = [];
+  const stamps = [];
+  let released = false;
+  let age = 0;
   let heroSize = 0;
+  let heroYaw = 0;
   let ticks = 0;
+  let elapsed = 0;
   const {
     instance: { exports: g },
   } = await WebAssembly.instantiate(binary, {
     game: {
       box: noop,
-      image: (_x, _y, _w, _h, key) => images.add(key),
-      line: noop,
+      image: (x, y, w, h, key, alpha, rotation) => {
+        images.add(key);
+        if (hero === 2 && !evolve && w === h) spriteSizes.set(key, w);
+        if (scenario === 'ultimates') stamps.push({ x, y, w, h, key, alpha, rotation });
+      },
+      line: (_x, _y, _u, _v, col, width) => {
+        if (hero === 4) assert.ok(col !== 0x81ffe2 || width !== 7, 'generic streak over the fan gust');
+        if (hero === 3) assert.ok(col !== 0x5cdaff || width !== 7, 'generic streak over Zhao Yun’s throw');
+      },
       text: noop,
-      actor: (_key, slot, _x, _z, _yaw, _hit, _age, _spin, size) => {
-        if (slot === 600) heroSize = size;
-        else assert.equal(size, 1);
+      actor: (_key, slot, _x, _z, yaw, _hit, time, right, size, empty, golden) => {
+        if (slot === 600) {
+          heroSize = size;
+          heroYaw = yaw;
+          age = time;
+          released = !!empty;
+        } else {
+          assert.equal(size, 1);
+          if (golden && time >= 0.26 && time < 0.52) {
+            assert.equal(imageName(_key), 'boss-zhang-jiao');
+            if (right) rightGold = true;
+            else leftGold = true;
+          }
+        }
+      },
+      spear: (x, z, angle, size) => {
+        if (hero !== 3) return;
+        assert.equal(size, heroSize);
+        spears.push({ x, z, angle, age, released });
       },
       world: noop,
       inn: noop,
@@ -28,10 +64,93 @@ for (const hero of [0, 2, 'cross', 1, 3]) {
   });
   g._initialize();
   g.init(3, 40, 1, 355, 6, 8, 7);
-  const drawn = () => {
+  const imageName = (key) => {
     const memory = Buffer.from(g.memory.buffer);
-    return Array.from(images, (key) => memory.toString('utf8', key, memory.indexOf(0, key)));
+    return memory.toString('utf8', key, memory.indexOf(0, key));
   };
+  const drawn = () => Array.from(images, imageName);
+  const axis = (value) => (hero ? Math.round(value * 511) / 512 : 0);
+  if (scenario === 'ultimates') {
+    const effects = ['ui-ult-jade', 'ui-ult-roar', 'ui-ult-petal', 'ui-ult-lance', 'ui-ult-vortex', 'ui-azure-', 'ui-tiger-'];
+    for (const [id, effect] of effects.entries()) {
+      g.action(20 + id);
+      g.action(1);
+      g.action(4);
+      for (let i = 0; i < 5; ++i) {
+        stamps.length = 0;
+        images.clear();
+        g.frame(5 / 60, 0, -1);
+      }
+      const match = (key) => (key.startsWith('ui-tiger-') ? 'ui-tiger-' : key.startsWith('ui-azure-') ? 'ui-azure-' : key);
+      assert.deepEqual(
+        [
+          ...new Set(
+            drawn()
+              .map(match)
+              .filter((k) => effects.includes(k)),
+          ),
+        ],
+        [effect],
+      );
+      const parts = stamps.filter((s) => match(imageName(s.key)) === effect);
+      if (id === 6) {
+        assert.equal(parts.length, 5);
+        assert.ok(parts.every((s) => s.y + s.h / 2 < 310));
+        assert.equal(parts[2].x + parts[2].w / 2, 640);
+        assert.equal(new Set(parts.map((s) => Math.round(s.x + s.w / 2))).size, 5);
+      }
+      if (id === 5) {
+        assert.equal(parts.length, 7);
+        assert.ok(parts.some((s) => s.x < 450) && parts.some((s) => s.x > 650));
+      }
+      assert.ok(parts.every((s) => s.w > 0 && s.h > 0 && s.alpha > 0 && s.alpha <= 1 && Number.isFinite(s.rotation)));
+      if (id === 0) assert.equal(parts.length, 2);
+      if (id === 4) {
+        assert.equal(parts.length, 5);
+        assert.equal(drawn().filter((key) => key.startsWith('ui-ult-gate-')).length, 8);
+        assert.ok(drawn().includes('ui-wind-leaf'));
+      }
+      if (id === 3) {
+        assert.equal(parts.length, 7);
+        assert.ok(parts.every((s) => Math.abs(s.rotation + Math.PI / 2) < 0.8));
+      }
+      for (let i = 0; i < 12; ++i) {
+        images.clear();
+        g.frame(5 / 60, 1, 0);
+      }
+      assert.ok(!drawn().some((k) => k.startsWith('ui-ult-')));
+      g.action(3);
+      g.action(2);
+    }
+    console.log('Seven distinct ultimate effects, five charging tigers, seven directional lances and cleanup passed');
+    continue;
+  }
+  if (scenario === 'borrowed') {
+    // Seed 1 offers Zhang Fei's spear in the first slot at level 2.
+    g.init(0, 0, 0, 0, 0, 0, 1);
+    g.action(22);
+    g.action(1);
+    for (let i = 0; i < 600 && g.state() === 1; ++i) {
+      const a = (i / 60) * 0.8;
+      g.frame(1 / 60, axis(Math.cos(a)), axis(Math.sin(a)));
+    }
+    assert.equal(g.state(), 2);
+    assert.deepEqual(
+      drawn().filter((name) => name.startsWith('ui-choice-')),
+      ['ui-choice-serpent-spear', 'ui-choice-war-drum', 'ui-choice-phoenix-twin-swords'],
+    );
+    assert.ok(!drawn().includes('ui-imugi-coil'));
+    assert.equal(g.tap(250, 312), 1);
+    assert.equal(g.state(), 1);
+    images.clear();
+    for (let i = 0; i < 90; ++i) g.frame(1 / 60, 1, 0);
+    assert.equal(g.hero(), 2);
+    assert.ok(drawn().includes('ui-phoenix-cross') && drawn().includes('ui-imugi-coil'));
+    assert.ok(drawn().some((key) => /^ui-imugi-[0-7]$/.test(key)));
+    assert.ok(!drawn().includes('ui-jade-coil'));
+    console.log('Liu Bei fires both his X wave and the Imugi after choosing Serpent Spear');
+    continue;
+  }
   if (hero === 1) {
     g.action(21);
     g.action(4);
@@ -54,6 +173,64 @@ for (const hero of [0, 2, 'cross', 1, 3]) {
     assert.equal(heroSize, 0.62);
     assert.ok(drawn().includes('ui-face-zhao-yun'));
     assert.ok(drawn().includes('icon-ultimate-zhao-yun'));
+    for (let i = 0; i < 68; i++) g.frame(1 / 60, 1, 0);
+    assert.ok(spears.length > 12);
+    const first = spears[0];
+    assert.ok(first.released && first.age >= 0.195 && first.age < 0.195 + 1 / 60);
+    const last = spears.at(-1);
+    assert.ok(!last.released && last.angle === first.angle);
+    assert.ok(Math.hypot(last.x - first.x, last.z - first.z) > 160);
+    console.log('Zhao Yun releases the spear at frame 6 and the flight continues through recovery');
+    continue;
+  }
+  if (hero === 5 || hero === 6) {
+    const tiger = hero === 6;
+    const name = tiger ? 'sun-jian' : 'cao-cao';
+    const projectile = (key) => (tiger ? /^ui-tiger-(?:left-)?[0-7]$/.test(key) : /^ui-azure-[0-7]$/.test(key));
+    g.action(20 + hero);
+    g.action(4);
+    g.frame(0.405, 0, 0);
+    assert.ok(drawn().some(projectile));
+    g.action(1);
+    images.clear();
+    for (let i = 1; i <= 60; ++i) {
+      g.frame(1 / 60, 1, 0);
+      assert.equal(drawn().some(projectile), i >= 47);
+      if (i === 47) assert.ok(age >= 0.26 && age < 0.26 + 1 / 60);
+    }
+    assert.ok(drawn().filter(projectile).length >= 5);
+    assert.ok(!drawn().includes('ui-phoenix-cross'));
+    assert.ok(drawn().includes('ui-face-' + name) && drawn().includes('icon-ultimate-' + name));
+    // Evolve through the regular level-up choices, then check the next run resets the palette.
+    g.action(3);
+    g.action(2);
+    g.init(0, 0, 0, 0, 0, 0, tiger ? 15 : 72);
+    g.action(1);
+    const choices = tiger ? '002220201102022011002' : '00102211111002220202';
+    const evolutionTick = tiger ? 19300 : 18997;
+    images.clear();
+    for (let i = 0; i < evolutionTick; ++i) {
+      const a = (i / 60) * 0.8;
+      if (i % 1801 === 0) g.action(4);
+      g.frame(1 / 60, axis(Math.cos(a)), axis(Math.sin(a)));
+      while (g.state() === 2) g.action(10 + Number(choices[g.level()] ?? 0));
+    }
+    assert.equal(g.level(), tiger ? 20 : 19);
+    assert.ok(
+      drawn().includes(tiger ? 'ui-choice-tiger-saber' : 'ui-choice-seven-star-sword') && !drawn().includes('ui-gold-face-' + name),
+    );
+    images.clear();
+    g.frame(1 / 60, 0, 0);
+    assert.ok(drawn().includes('ui-gold-face-' + name));
+    g.action(3);
+    g.frame(0, 0, 0);
+    assert.ok(drawn().includes(tiger ? 'icon-blazing-tiger' : 'icon-celestial-phoenix'));
+    g.action(2);
+    g.action(1);
+    images.clear();
+    g.frame(1 / 60, 0, 0);
+    assert.ok(drawn().includes('ui-face-' + name) && !drawn().includes('ui-gold-face-' + name));
+    console.log(name, 'releases on frame 8, evolves through blessings and resets hair on restart');
     continue;
   }
   if (hero === 'cross') {
@@ -64,18 +241,23 @@ for (const hero of [0, 2, 'cross', 1, 3]) {
     assert.ok(drawn().includes(cross));
     g.action(1);
     images.clear();
-    for (let i = 0; i < 45; i++) g.frame(1 / 60, 0, 0);
+    // Approach the left patrol, then run right before the wave leaves the swords.
+    for (let i = 0; i < 42; i++) g.frame(1 / 60, -1, 0);
+    for (let i = 0; i < 3; i++) g.frame(1 / 60, 1, 0);
     assert.ok(!drawn().includes(cross));
-    for (let i = 0; i < 3; i++) g.frame(1 / 60, 0, 0);
+    for (let i = 0; i < 3; i++) g.frame(1 / 60, 1, 0);
     assert.ok(drawn().includes(cross));
-    console.log('Liu Bei crossed swords and delayed wave passed');
+    assert.ok(Math.sin(heroYaw) < -0.9, 'Liu Bei faces left while running right');
+    for (let i = 0; i < 72; i++) g.frame(1 / 60, 1, 0);
+    assert.equal(g.kills(), 1);
+    console.log('Liu Bei turns, releases the delayed cross and hits the patrol while retreating');
     continue;
   }
   if (hero === 0) {
-    const active = ['guan-yu', 'zhang-fei', 'liu-bei', 'zhao-yun'];
+    const active = ['guan-yu', 'zhang-fei', 'liu-bei', 'zhao-yun', 'zhuge-liang', 'cao-cao', 'sun-jian'];
     for (let i = 0; i < active.length; ++i) {
       g.frame(0, 0, 0);
-      assert.equal(g.tap(224 + i * 94, 648), 1);
+      assert.equal(g.tap(84 + i * 94, 648), 1);
       assert.equal(g.hero(), i);
       for (let tab = 0; tab < 3; tab++) {
         g.frame(0, 0, 0);
@@ -93,9 +275,8 @@ for (const hero of [0, 2, 'cross', 1, 3]) {
     }
     g.action(6);
     assert.equal(g.hero(), 0);
-    g.action(24);
-    g.action(25);
-    g.action(26);
+    g.action(27);
+    g.action(28);
     assert.equal(g.hero(), 0);
     g.action(30);
     g.action(20);
@@ -107,28 +288,83 @@ for (const hero of [0, 2, 'cross', 1, 3]) {
   images.clear();
   g.action(20 + hero);
   g.action(1);
-  const axis = (value) => (hero ? Math.round(value * 511) / 512 : 0);
+  // Seed 7. Prioritize the fan for Zhuge Liang and mirror smoke.cpp for Liu Bei.
+  // One zero-based choice per level, indexed by the level shown in the HUD.
+  const picks =
+    hero === 4
+      ? '0002112101110002111220202012210002'
+      : evolve
+        ? '00100120022222012120110112210101'
+        : hero === 2
+          ? '000011112012120110111212020220112102'
+          : '';
   while (ticks < 54000 && g.state() === 1) {
-    const a = (ticks / 60) * (ticks < 36000 ? 0.8 : 0.55);
+    // Tighten the circle three seconds into the boss fight to dodge the second volley.
+    const a = tempest && ticks >= 36180 ? 331.65 + ((ticks - 36180) / 60) * 1.18 : (ticks / 60) * (ticks < 36000 ? 0.8 : 0.55);
+    if (tempest && ticks === 36350) g.action(4);
     g.frame(1 / 60, axis(Math.cos(a)), axis(Math.sin(a)));
     ticks++;
-    while (g.state() === 2) g.action(10);
+    // Match the campaign clock at whole-second boundaries, including floating-point accumulation.
+    elapsed += 1 / 60;
+    if (hero === 4 && ticks <= 47) {
+      assert.equal(drawn().includes('ui-wind-gust'), ticks === 47);
+      assert.ok(!released);
+      if (ticks === 47) assert.ok(age >= 0.26 && age < 0.26 + 1 / 60);
+    }
+    while (g.state() === 2) g.action(10 + Number(picks[g.level()] ?? 0));
   }
-  console.log({ hero, ticks, kills: g.kills(), state: g.state(), level: g.level() });
-  assert.equal(g.state(), hero ? 4 : 5);
-  assert.equal(ticks, hero ? 41920 : 5459);
-  assert.equal(g.kills(), hero ? 4115 : 186);
+  console.log({ hero, evolve, ticks, kills: g.kills(), state: g.state(), level: g.level() });
+  assert.equal(g.state(), victory ? 4 : 5);
+  assert.equal(ticks, tempest ? 37483 : hero === 4 ? 37464 : evolve ? 38584 : hero ? 38278 : 5683);
+  assert.equal(g.kills(), victory ? 4115 : hero ? 4114 : 202);
+  if (hero === 2) {
+    assert.equal(drawn().includes('ui-gold-face-liu-bei'), evolve);
+    for (const name of ['ui-phoenix-cross', 'ui-wind-gust', 'ui-jade-coil']) assert.ok(drawn().includes(name));
+  }
   if (hero === 0) {
     assert.ok(drawn().includes('ui-jade-coil'));
     assert.ok(drawn().some((key) => /^ui-jade-[0-7]$/.test(key)));
+    for (const name of ['ui-smoke-flash', 'ui-smoke-puff', 'ui-smoke-wisp']) assert.ok(drawn().includes(name));
   }
   const art = drawn();
-  for (const removed of ['white-lion-spear', 'white-lion-fang', 'falcon-bow', 'sunpiercer-bow', 'feather-fan', 'eight-gates-fan'])
+  if (hero === 4) {
+    assert.ok(leftGold && rightGold, 'both golden throw animations');
+    assert.equal(g.level(), victory ? 38 : 33);
+    assert.ok(art.includes('ui-talisman') && art.includes('ui-talisman-gold'));
+    for (const key of [
+      'ui-face-zhuge-liang',
+      'ui-gold-face-zhuge-liang',
+      'ui-choice-feather-fan',
+      'icon-eight-gates-fan',
+      'icon-ultimate-zhuge-liang',
+      'ui-imugi-coil',
+      'ui-phoenix-cross',
+    ])
+      assert.ok(art.includes(key), key);
+  }
+  if (hero === 2 && !evolve) {
+    const sizes = new Map(Array.from(spriteSizes, ([key, size]) => [imageName(key), size]));
+    assert.deepEqual(
+      ['ui-xp-blue', 'ui-xp-jade', 'ui-xp-violet'].map((key) => sizes.get(key)),
+      [36, 42, 50],
+    );
+  }
+  for (const removed of ['white-lion-spear', 'white-lion-fang', 'falcon-bow', 'sunpiercer-bow'])
     assert.ok(!art.includes('icon-' + removed));
   assert.ok(art.includes('ui-blessing'));
-  assert.ok(drawn().includes(hero ? 'icon-victory' : 'icon-defeat'));
+  assert.ok(drawn().includes(victory ? 'icon-victory' : 'icon-defeat'));
   for (let i = 0; i < 5; i++) g.frame(0.01, 0, 0);
-  assert.deepEqual(profiles, [[4, 40 + g.kills(), hero ? 2 : 1, Math.max(355, Math.floor(ticks / 60)), 6, 8]]);
+  assert.deepEqual(profiles, [[4, 40 + g.kills(), victory ? 2 : 1, Math.max(355, Math.floor(elapsed)), 6, 8]]);
   g.action(2);
   assert.equal(g.state(), 0);
+  if (hero === 4) {
+    images.clear();
+    g.action(4);
+    g.frame(0.45, 0, 0);
+    assert.ok(drawn().includes('ui-wind-gust'));
+    images.clear();
+    g.action(1);
+    g.frame(1 / 60, 0, 0);
+    assert.ok(drawn().includes('ui-face-zhuge-liang') && !drawn().includes('ui-gold-face-zhuge-liang'));
+  }
 }

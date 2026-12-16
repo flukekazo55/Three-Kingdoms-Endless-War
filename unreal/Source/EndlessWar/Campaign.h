@@ -16,7 +16,7 @@ struct Canvas
 {
     virtual ~Canvas() = default;
     virtual void box(Rect r, int color, double opacity) = 0;
-    virtual void image(Rect r, const char *key, double opacity) = 0;
+    virtual void image(Rect r, const char *key, double opacity, double radians = 0) = 0;
     virtual void label(double x, double y, double size, int color, const char *text, bool center,
                        double maxWidth = 1100) = 0;
     virtual void line(double x, double y, double endX, double endY, int color, double width, double alpha) = 0;

@@ -10,9 +10,11 @@ root=Path(__file__).resolve().parents[1] / "Content" / "Runtime"
 source = root.parents[1] / "Source" / "EndlessWar"
 content = (source / "Content.inl").read_text()
 active = re.findall(r'"char-([a-z-]+)"', content)
-assert active == ["guan-yu", "zhang-fei", "liu-bei", "zhao-yun"]
+assert active == ["guan-yu", "zhang-fei", "liu-bei", "zhao-yun", "zhuge-liang", "cao-cao", "sun-jian"]
 heroes = ["char-" + name for name in active]
+boss = "boss-zhang-jiao"
 clips={}
+palettes=set()
 static=set()
 for f in root.glob("*.ewm"):
     # Archived models may still be present after a local roster change.
@@ -21,7 +23,7 @@ for f in root.glob("*.ewm"):
     data=array("f")
     data.frombytes(f.read_bytes())
     tag,n,count,p,face=map(int,data[:5])
-    assert tag==0x4557 and n>0 and count%3==0 and p in (0,48)
+    assert tag==0x4557 and n>0 and count%3==0 and p in (0, 64 if f.stem.startswith(boss) else 48)
     assert len(data)==5+11*n+count+p*10 and all(map(math.isfinite,data)),f
     start=5+11*n
     assert min(data[start:start+count])>=0 and max(data[start:start+count])<n
@@ -29,24 +31,31 @@ for f in root.glob("*.ewm"):
         static.add(f.stem)
         continue
     name,part=f.stem.rsplit("-",1)
+    palette = f.with_suffix(".rgb")
+    if palette.exists():
+        assert not face and (name in heroes or name == boss) and palette.stat().st_size == n * 3, palette
+        rgb = palette.read_bytes()
+        assert any(r > g > b and r > 170 for r, g, b in struct.iter_unpack("BBB", rgb)), palette
+        palettes.add(name)
     clips.setdefault(name,set()).add(int(part))
     for frame in range(start+count,len(data),10):
         assert abs(sum(x*x for x in data[frame+3:frame+7])-1)<0.0001
     if face:
         assert (root/(name+'-face0.png')).is_file()
-        if name.startswith('char-'):
+        if name.startswith('char-') or name == boss:
             assert (root/(name+'-face1.png')).is_file()
-assert len(clips)==8 and len(static)==12
+assert len(clips)==11 and len(static)==12
+assert palettes == set(heroes) | {boss}
 for name,parts in clips.items():
     assert parts==set(range(len(parts))) and (root/(name+".png")).is_file()
 assert len(list(root.glob("terrain-*.png")))==16
-for file in ("boss","battle","reward","hit","select"):
+for file in ("boss","battle","reward","hit","select","smoke"):
     with (root/(file+".wav")).open("rb") as fp:
         assert struct.unpack("4s",fp.read(4))[0]==b"RIFF"
-print("8 rigs, 24 clips, 12 static meshes, 16 ground tiles and 5 sounds verified")
+print("11 rigs, 34 clips, 12 static meshes, 16 ground tiles and 6 sounds verified")
 
 models = root.parents[1] / "Models"
-rigged = {"char-guan-yu", "char-zhang-fei", "char-zhao-yun", "char-liu-bei"}
+rigged = set(heroes)
 
 
 def check_skin(doc, binary):
@@ -57,7 +66,7 @@ def check_skin(doc, binary):
     assert {"root", "hips", "torso", "head", "cape", "hem"} <= names
     for side in ("R", "L"):
         assert {f"{part}_{side}" for part in ("shoulder", "elbow", "wrist", "thigh", "shin", "boot")} <= names
-    assert all(c["target"]["node"] in joints for clip in doc["animations"] for c in clip["channels"])
+    assert all(c["target"]["node"] in joints for clip in doc.get("animations", []) for c in clip["channels"])
     inverse = doc["accessors"][skin["inverseBindMatrices"]]
     assert inverse["type"] == "MAT4" and inverse["count"] == len(joints)
     mesh, = doc["meshes"]
@@ -88,7 +97,7 @@ def check_skin(doc, binary):
         dragon, = effects
         assert dragon["attributes"] == attrs and len(spirit) == 12 and spirit_vertices > 0
         return count - spirit_vertices  # The moving dragon casts no shadow on the idle costume.
-    if "phoenix_cross" in names:
+    if names & {"phoenix_cross", "jade_gust", "azure_phoenix", "red_tiger"}:
         wave, = effects
         assert wave["attributes"] == attrs and doc["accessors"][wave["indices"]]["count"] == 6
         assert doc["materials"][wave["material"]]["alphaMode"] == "BLEND"
@@ -98,12 +107,13 @@ def check_skin(doc, binary):
 
 
 swings = {}
+saber_swings = {}
 
 
-def check_attack(hero, doc, binary):
+def check_attack(hero, doc, binary, action="Attack"):
     nodes = doc["nodes"]
     parents = {nodes[i]["name"]: n["name"] for n in nodes for i in n.get("children", [])}
-    clip = next(a for a in doc["animations"] if a["name"] == "Attack")
+    clip = next(a for a in doc["animations"] if a["name"] == action)
 
     def samples(joint, path):
         channel, = [c for c in clip["channels"] if c["target"]["path"] == path
@@ -118,6 +128,17 @@ def check_attack(hero, doc, binary):
         assert keys[0] == keys[-1]
         return keys
 
+    if hero == boss:
+        side = "L" if action == "ThrowLeft" else "R"
+        other = "R" if side == "L" else "L"
+        assert parents["wrist_" + side] == "elbow_" + side
+        for part in ("fingers", "thumb"):
+            assert parents[part + "_" + side] == "wrist_" + side
+        for part in ("shoulder", "elbow", "wrist", "fingers"):
+            joint = samples(part + "_" + side, "rotation")
+            assert math.dist(joint[4], joint[8]) > .08, (action, part)
+        passive = samples("elbow_" + other, "rotation")
+        assert math.dist(passive[4], passive[8]) < .05
     if hero in ("char-guan-yu", "char-zhang-fei"):
         prefix = "dragon" if hero == "char-guan-yu" else "imugi"
         assert parents["wrist_L"] == parents["wrist_R"] == "pole"
@@ -156,6 +177,58 @@ def check_attack(hero, doc, binary):
         assert flight[10][2] - flight[6][2] > 1
         size = samples("pole", "scale")
         assert min(size[6]) == min(size[16]) == 1 and max(size[12] + size[13]) < .01
+    if hero in ("char-cao-cao", "char-sun-jian"):
+        wave = "red_tiger" if hero == "char-sun-jian" else "azure_phoenix"
+        assert parents["sword_R"] == "wrist_R" and parents[wave] == "root"
+        arm = ("shoulder_R", "elbow_R", "wrist_R")
+        saber_swings[hero] = [samples(joint, "rotation") for joint in arm]
+        for joint, turns in zip(arm, saber_swings[hero]):
+            assert math.dist(turns[4], turns[8]) > .14, joint
+        if hero == "char-cao-cao":
+            turns = samples("sword_R", "rotation")
+            assert math.dist(turns[4], turns[8]) > .14
+        else:
+            # Express the mesh's local tip and silver edge in character space (+Z forward).
+            chain = [samples(joint, "rotation") for joint in
+                     ("sword_R", "wrist_R", "elbow_R", "shoulder_R", "torso", "hips")]
+            def direction(frame, a, b, c):
+                for x, y, z, w in frame:
+                    u, v, t = 2*(y*c-z*b), 2*(z*a-x*c), 2*(x*b-y*a)
+                    a, b, c = a+w*u+y*t-z*v, b+w*v+z*u-x*t, c+w*t+x*v-y*u
+                return a, b, c
+
+            # The grip compensates for the wrist turn. Measure the visible arc of the tip.
+            tips = [direction(frame, -.13, 1, 0) for frame in zip(*chain)]
+            assert math.dist(tips[4], tips[8]) > .6 and tips[8][2] > .7
+            assert min(tip[2] for tip in tips) > .5
+            assert all(direction(frame, 1, 0, 0)[2] > .4 for frame in zip(*chain))
+        scale = samples(wave, "scale")
+        assert max(scale[7] + scale[15]) < .01 and min(scale[8]) > 1
+        flight = samples(wave, "translation")
+        assert flight[13][2] - flight[8][2] > 1
+    if hero == "char-zhuge-liang":
+        assert parents["fan_R"] == "wrist_R" and parents["jade_gust"] == "root"
+        for side in ("R", "L"):
+            for child, parent in (("palm", "wrist"), ("thumb", "palm"), ("fingers", "palm"), ("tips", "fingers")):
+                assert parents[child + "_" + side] == parent + "_" + side
+        # The extended rest arms now bend at the elbow. Measure the wrist's
+        # sweep in torso space so yaw and quaternion sign don't skew the result.
+        shoulder, elbow, wrist = [samples(name + "_R", "rotation") for name in ("shoulder", "elbow", "wrist")]
+
+        def roll(frame):
+            x, y, z, w = shoulder[frame]
+            for a, b, c, d in (elbow[frame], wrist[frame]):
+                x, y, z, w = (w*a + x*d + y*c - z*b, w*b - x*c + y*d + z*a,
+                              w*c + x*b - y*a + z*d, w*d - x*a - y*b - z*c)
+            return 2 * (w*z + x*y)
+
+        assert roll(4) > .4 and roll(8) < -.75
+        assert math.dist(wrist[4], wrist[8]) > .45
+        assert math.dist(samples("fan_R", "rotation")[4], samples("fan_R", "rotation")[10]) > .1
+        flight = samples("jade_gust", "translation")
+        size = samples("jade_gust", "scale")
+        assert flight[6] == flight[8] and flight[13][2] - flight[8][2] > 1
+        assert max(size[6] + size[15]) < .01 and min(size[9]) > 1
     if hero == "char-liu-bei":
         for side, sign in (("R", -1), ("L", 1)):
             assert parents[f"sword_{side}"] == f"wrist_{side}"
@@ -171,6 +244,11 @@ def check_attack(hero, doc, binary):
 
 assert set(heroes) <= clips.keys() and (models / "roster.webp").is_file()
 for hero in heroes:
+    for key in (hero, "face-" + hero[5:]):
+        base = key if key == hero else "ui-" + key
+        normal = (root / (base + ".png")).read_bytes()
+        gold = (root / ("ui-gold-" + key + ".png")).read_bytes()
+        assert gold != normal and gold[16:24] == normal[16:24]
     faces = [(root / f"{hero}-face{i}.png").read_bytes() for i in (0, 1)]
     assert faces[0] != faces[1]
     assert all(struct.unpack_from(">II", f, 16) == (800, 720) for f in faces)
@@ -210,6 +288,46 @@ for hero in heroes:
             assert {"cape", "plume", "wrist_L", "pole"} <= targets
         for sampler in animation["samplers"]:
             assert all(doc["accessors"][sampler[k]]["count"] == 17 for k in ("input", "output"))
+def check_court_variant(hero, variant):
+    glb = (models / f"{hero}-{variant}.glb").read_bytes()
+    length, = struct.unpack_from("<I", glb, 12)
+    doc = json.loads(glb[20:20 + length])
+    binary = memoryview(glb)[28 + length:]
+    count = check_skin(doc, binary)
+    if variant == "gold":
+        assert count == (root / f"{hero}-ao.bin").stat().st_size
+        check_attack(hero, doc, binary)
+    else:
+        assert not doc.get("animations")
+        nodes = {n["name"]: n for n in doc["nodes"] if "name" in n}
+        assert not nodes.keys() & {"fan_R", "jade_gust", "sword_R", "azure_phoenix", "red_tiger"}
+        for side, direction in (("R", -1), ("L", 1)):
+            for part in ("elbow", "wrist", "palm", "fingers", "tips"):
+                node = nodes[part + "_" + side]
+                x, y, z = node.get("translation", [0, 0, 0])
+                assert x * direction >= 0 and abs(y) < .005 and abs(z) < .005
+                assert node.get("rotation", [0, 0, 0, 1]) == [0, 0, 0, 1]
+        pos = doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+        lo, hi = (doc["accessors"][pos][k] for k in ("min", "max"))
+        assert abs(lo[0] + hi[0]) < .01 and .74 < (hi[0] - lo[0]) / (hi[1] - lo[1]) < .77
+for hero in ("char-zhuge-liang", "char-cao-cao", "char-sun-jian"):
+    for variant in ("tpose", "gold"):
+        check_court_variant(hero, variant)
+print("Zhuge Liang, Cao Cao and Sun Jian open-hand T-poses, finger rigs and golden casts verified")
+assert saber_swings["char-cao-cao"] == saber_swings["char-sun-jian"]
+assert boss in clips
+assert (root / f"{boss}.png").read_bytes() != (root / f"ui-gold-{boss}.png").read_bytes()
+assert (root / f"{boss}-face0.png").read_bytes() != (root / f"{boss}-face1.png").read_bytes()
+for variant in (boss, boss + "-gold"):
+    glb = (models / f"{variant}.glb").read_bytes()
+    length, = struct.unpack_from("<I", glb, 12)
+    doc = json.loads(glb[20:20 + length])
+    binary = memoryview(glb)[28 + length:]
+    assert [a["name"] for a in doc["animations"]] == ["Idle", "Run", "ThrowLeft", "ThrowRight"]
+    assert check_skin(doc, binary) == (root / f"{boss}-ao.bin").stat().st_size
+    for action in ("ThrowLeft", "ThrowRight"):
+        check_attack(boss, doc, binary, action)
+print("Zhang Jiao's two palettes, skinned body and separate left/right casts verified")
 guan, zhang = swings["char-guan-yu"], swings["char-zhang-fei"]
 assert guan[:-1] == zhang[:-1]
 # Translation is in metres and incorporates the general's body scale.
@@ -221,11 +339,23 @@ length, = struct.unpack_from("<I", prop, 12)
 spear = json.loads(prop[20:20 + length])
 assert spear["nodes"][0]["name"] == "serpent-spear"
 assert len(spear["meshes"]) == 1 and "COLOR_0" in spear["meshes"][0]["primitives"][0]["attributes"]
-print("4 SD heroes, 4 skinned armatures, 8 expression maps and 12 portable animation clips verified")
+print("7 SD heroes, 7 skinned armatures, 14 expression maps and 21 portable animation clips verified")
 
 interface = " ".join((source / name).read_text() for name in ("Campaign.cpp", "Content.inl"))
 art = set(re.findall(r'"((?:icon|ui)-[a-z0-9-]+)"', interface))
+assert {"ui-talisman", "ui-talisman-gold"} <= art
 assert {"ui-garden", "ui-scroll", "ui-hud", "ui-blessing"} <= art
+assert {"ui-smoke-flash", "ui-smoke-puff", "ui-smoke-wisp"} <= art
+assert {"ui-ult-jade", "ui-ult-roar", "ui-ult-rupture", "ui-ult-petal", "ui-ult-lance"} <= art
+choices = {key for key in art if key.startswith("ui-choice-")}
+assert len(choices) == 16 and {"ui-choice-tiger-saber", "ui-choice-heal", "ui-choice-feather-fan", "ui-choice-seven-star-sword"} <= choices
+assert {"ui-wind-gust", "ui-wind-leaf", "ui-ult-vortex"} <= art
+assert all(f"ui-tiger-{face}{i}" in art for face in ("", "left-") for i in range(8))
+assert all(f"ui-azure-{i}" in art for i in range(8))
+assert all(f"ui-ult-gate-{i}" in art for i in range(8))
+for key in choices:
+    with (root / f"{key}.png").open("rb") as badge:
+        assert struct.unpack(">II", badge.read(24)[16:24]) == (432, 240), key
 for key in art:
     assert (root / f"{key}.png").stat().st_size > 0, key
-print(f"{len(art)} interface images, four portrait buttons and all contact shadows verified")
+print(f"{len(art)} interface images, seven portrait buttons and all contact shadows verified")

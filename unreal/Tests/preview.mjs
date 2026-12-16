@@ -35,7 +35,7 @@ try {
   await page.mouse.click(353, 414);
   assert.ok(await page.evaluate(() => window.endless.showcase() < 1));
   await rendered();
-  await page.mouse.click(239, 485);
+  await page.mouse.click(134, 485);
   await rendered();
   assert.equal(await page.evaluate(() => window.endless.hero()), 1);
   assert.equal(await page.evaluate(() => window.endless.showcase()), 1);
@@ -50,16 +50,23 @@ try {
   assert.ok(Math.abs((await page.evaluate(() => window.endless.portraitAngle())) - Math.PI) < 0.03);
   await snap('back');
   await page.keyboard.press('ArrowLeft');
-  assert.equal(await page.evaluate(() => window.endless.hero()), 3);
+  assert.equal(await page.evaluate(() => window.endless.hero()), 6);
   await page.keyboard.press('ArrowRight');
-  for (const key of ['Digit5', 'Digit6', 'Digit7']) {
+  for (const key of ['Digit8', 'Digit9']) {
     await page.keyboard.press(key);
     assert.equal(await page.evaluate(() => window.endless.hero()), 0);
   }
-  for (let i = 3; i >= 0; --i) {
+  for (let i = 6; i >= 0; --i) {
     await page.keyboard.press('Digit' + (i + 1));
     await rendered();
     assert.equal(await page.evaluate(() => window.endless.hero()), i);
+    if (i === 5 || i === 6) {
+      await snap(i === 5 ? 'cao-cao-menu' : 'sun-jian-menu');
+      await page.keyboard.press('Space');
+      assert.ok(await page.evaluate(() => window.endless.showcase() < 1));
+      await rendered();
+    }
+    if (i === 4) await snap('zhuge-liang-menu');
     assert.equal(await page.evaluate(() => window.endless.portraitAngle()), 0);
   }
   await page.keyboard.press('ArrowRight');
@@ -91,6 +98,10 @@ try {
   await page.reload();
   await page.waitForFunction(() => window.endless && document.querySelector('#status').hidden);
   await rendered();
+  const ui = await page.locator('#ui').boundingBox();
+  await page.mouse.click(ui.x + ui.width * (1 - 648 / 720), ui.y + ui.height * (648 / 1280));
+  await rendered();
+  assert.equal(await page.evaluate(() => window.endless.hero()), 6);
   await snap('mobile');
   await page.mouse.click(72, 595);
   assert.equal(await state(), 1);

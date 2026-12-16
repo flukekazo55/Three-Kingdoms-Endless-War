@@ -1,17 +1,7 @@
 #include "War.h"
-#include <string_view>
 namespace ew
 {
 using namespace data;
-Spirit Hero::spirit() const
-{
-    const std::string_view key(sprite);
-    if (key == "char-guan-yu")
-        return Spirit::JadeDragon;
-    if (key == "char-zhang-fei")
-        return Spirit::Imugi;
-    return Spirit::None;
-}
 static double sq(double x)
 {
     return x * x;
@@ -130,7 +120,10 @@ void Game::choose(int index)
             for (int j = i + 1; j < gearCount; j++)
                 gear[j - 1] = gear[j];
             gear[gearCount - 1] = {w.evolution, 1, slot.timer};
-            fx(p, Effect::Heal, 105);
+            if (slot.id == hero.first && w.shot == ShotKind::AzurePhoenix)
+                fx(p, Effect::PhoenixRise, 158);
+            else
+                fx(p, Effect::Heal, 105);
         }
         else
             ++i;
@@ -163,8 +156,9 @@ Enemy *Game::spawn(int type, const Point *at)
     e->type = type;
     e->total = e->hp = d.hp * (1 + growth * (elapsed / 60));
     e->flash = e->kx = e->ky = 0;
-    e->slam = slam_cooldown * .5;
-    e->volley = volley_cooldown * .5;
+    e->castAge = 10;
+    e->paired = false;
+    e->volley = volley_cooldown * .5 - talismanRelease;
     return e;
 }
 void Game::slide(Point &pos, double r, double chase)
@@ -230,8 +224,18 @@ int Game::countNear(double r)
 }
 void Game::fx(Point q, Effect kind, double size, double angle, double arc, int value)
 {
-    if (effectCount < 256)
+    if (effectCount < int(std::size(effects)))
         effects[effectCount++] = {q, kind, size, angle, arc, 0, value};
+    else if (kind == Effect::Ultimate)
+    {
+        // A crowded cast can fill the pool with hit numbers before the ultimate is drawn.
+        for (auto &effect : effects)
+            if (effect.kind == Effect::Hit)
+            {
+                effect = {q, kind, size, angle, arc, 0, value};
+                break;
+            }
+    }
 }
 void Game::hurt(double amount)
 {
@@ -240,6 +244,29 @@ void Game::hurt(double amount)
     double extra = hero.trait == Trait::lowHealthArmor && hp <= stats.maxHp * .5 ? hero.bonus : 0;
     hp -= std::max(1., amount - stats.armor - extra);
     guard = .45;
+}
+void Game::throwTalismans(const Enemy &boss, bool right)
+{
+    // Project the casting palm onto the ground. At point-blank range keep the origin inside the target.
+    const double dx = p.x - boss.p.x, dy = p.y - boss.p.y;
+    const double scale = 1. / std::max(96., std::hypot(dx, dy));
+    const double side = right ? -28 : 28;
+    const Point origin{boss.p.x + (dx * 38 + dy * side) * scale, boss.p.y + (dy * 38 - dx * side) * scale};
+    const double base = std::atan2(p.y - origin.y, p.x - origin.x);
+    for (int c = 0; c < volley_count; ++c)
+    {
+        auto *b = bolts.add();
+        if (!b)
+            break;
+        const double a = base + (c - (volley_count - 1) * .5) * (volley_spreadDeg * pi / 180 / (volley_count - 1));
+        b->p = origin;
+        b->vx = std::cos(a) * volley_speed;
+        b->vy = std::sin(a) * volley_speed;
+        b->kind = boss.paired ? ShotKind::GoldenTalisman : ShotKind::Talisman;
+        b->damage = boss.paired ? volley_goldDamage : volley_damage;
+        b->r = volley_radius;
+        b->life = volley_lifetime;
+    }
 }
 void Game::moveEnemies()
 {
@@ -272,33 +299,28 @@ void Game::moveEnemies()
         slide(e.p, d.radius, d.speed * dt);
         if (d.boss)
         {
-            if ((e.slam -= dt) <= 0 && dist < slam_radius + 14)
-            {
-                e.slam = slam_cooldown;
-                fx(e.p, Effect::Shock, slam_radius);
-                hurt(slam_damage);
-            }
             if ((e.volley -= dt) <= 0 && dist < volley_range)
             {
                 e.volley = volley_cooldown;
-                double base = std::atan2(p.y - e.p.y, p.x - e.p.x);
-                for (int c = 0; c < volley_count; ++c)
+                e.castAge = 0;
+                e.paired = false;
+            }
+            else if (e.castAge < 2 * throwDuration)
+            {
+                const double previous = e.castAge;
+                e.castAge += dt;
+                if (previous < talismanRelease && e.castAge >= talismanRelease && dist < volley_range)
                 {
-                    auto *b = bolts.add();
-                    if (!b)
-                        break;
-                    double a =
-                        base + (c - (volley_count - 1) * .5) * (volley_spreadDeg * pi / 180 / (volley_count - 1));
-                    b->p = e.p;
-                    b->vx = std::cos(a) * volley_speed;
-                    b->vy = std::sin(a) * volley_speed;
-                    b->damage = volley_damage;
-                    b->r = volley_radius;
-                    b->life = volley_lifetime;
+                    // Decide the pair at release so an earlier red fan never gains a late second cast.
+                    e.paired = e.golden();
+                    throwTalismans(e, false);
                 }
+                const double followUp = throwDuration + talismanRelease;
+                if (e.paired && previous < followUp && e.castAge >= followUp)
+                    throwTalismans(e, true);
             }
         }
-        if (dist < d.radius + 14)
+        else if (dist < d.radius + 14)
             hurt(d.damage);
     }
 }
@@ -379,7 +401,7 @@ void Game::sweep(double r, double arc, double damage, double force, double angle
     }
     fx(p, kind, r, angle, arc, id);
 }
-const Enemy *Game::nearest(double range) const
+const Enemy *Game::nearest(double range, int preferredSlot) const
 {
     const Enemy *closest = nullptr;
     double best = 1e30;
@@ -387,7 +409,11 @@ const Enemy *Game::nearest(double range) const
         if (e.alive)
         {
             double dd = dist2(p, e.p);
-            if (dd < best && dd <= sq(range + foes[e.type].radius))
+            if (dd > sq(range + foes[e.type].radius))
+                continue;
+            if (e.slot == preferredSlot)
+                return &e;
+            if (dd < best)
             {
                 best = dd;
                 closest = &e;
@@ -395,28 +421,91 @@ const Enemy *Game::nearest(double range) const
         }
     return closest;
 }
+void Game::aimCross(Cast &cast)
+{
+    // Keep the same target through the wind-up unless it dies or leaves reach.
+    const auto *target = nearest(cast.waveRange(), cast.targetSlot);
+    cast.targetSlot = target ? target->slot : -1;
+    aimLocked = target != nullptr;
+    if (target)
+        aimHeading = std::atan2(target->p.y - p.y, target->p.x - p.x);
+}
+void Game::launchWave(const Cast &cast, double aim)
+{
+    auto *wave = shots.add();
+    if (!wave)
+        return;
+    wave->kind = cast.kind;
+    wave->type = cast.id;
+    wave->p = p;
+    wave->vx = cast.waveSpeed() * std::cos(aim);
+    wave->vy = cast.waveSpeed() * std::sin(aim);
+    wave->life = cast.waveLifetime();
+    wave->r = cast.radius;
+    wave->damage = cast.damage;
+    wave->force = cast.force;
+    wave->left = int(std::size(wave->hits));
+}
+void Game::volley(const Cast &cast, double aim)
+{
+    const bool pack = cast.kind == ShotKind::TigerPack;
+    auto a = weapons[cast.id].levels[cast.level - 1];
+    if (pack)
+    {
+        a.count = tigerCount;
+        a.lifetime = tigerChargeTime;
+        a.speed = hero.skill.radius / tigerChargeTime;
+        a.pierce = int(std::size(shots.list[0].hits));
+    }
+    for (int c = 0; c < a.count; c++)
+    {
+        auto *s = shots.add();
+        if (!s)
+            break;
+        // Leave room for the evolved phoenix wings on either side of the aimed bird.
+        const double spread = pack ? hero.skill.arc * pi / (180 * (tigerCount - 1)) :
+                              cast.kind == ShotKind::AzurePhoenix ? .38 : .18;
+        double angle = aim + (c - (a.count - 1) * .5) * spread;
+        s->kind = cast.kind;
+        s->p = p;
+        s->vx = std::cos(angle) * a.speed;
+        s->vy = std::sin(angle) * a.speed;
+        s->damage = cast.damage;
+        s->force = cast.force;
+        s->life = a.lifetime;
+        s->type = cast.id;
+        s->r = cast.radius;
+        s->left = std::max(1, a.pierce);
+    }
+}
 void Game::fire()
 {
+    // Follow the original target during the wind-up, even when running sideways.
+    // After release the shot owns its heading.
+    if (pendingCast && pendingCast->kind == ShotKind::Phoenix)
+        aimCross(*pendingCast);
+    else if (pendingCast && isVolley(pendingCast->kind))
+        for (const auto &e : enemies)
+            if (e.slot == pendingCast->targetSlot && e.alive)
+            {
+                aimHeading = std::atan2(e.p.y - p.y, e.p.x - p.x);
+                break;
+            }
     // Keep the animation and simulation on the same release frame, even with cooldown boosts.
-    if (pendingCast && (safe || attackAge >= (pendingCast->kind == ShotKind::Dragon ? dragonRelease : crossRelease)))
+    if (pendingCast && (safe || attackAge >= pendingCast->release()))
     {
         const auto cast = *pendingCast;
         pendingCast.reset();
-        if (auto *wave = safe ? nullptr : shots.add())
+        if (safe)
         {
-            const bool dragon = cast.kind == ShotKind::Dragon;
-            const double speed = dragon ? dragonSpeed : 560;
-            wave->kind = cast.kind;
-            wave->type = cast.id;
-            wave->p = p;
-            wave->vx = speed * std::cos(poseHeading());
-            wave->vy = speed * std::sin(poseHeading());
-            wave->life = dragon ? dragonLifetime : crossLifetime;
-            wave->r = cast.radius;
-            wave->damage = cast.damage;
-            wave->force = cast.force;
-            wave->left = int(std::size(wave->hits));
+            if (cast.kind == ShotKind::TigerPack)
+                ultimateCd = 0;
+            aimLocked = false;
         }
+        else if (isVolley(cast.kind) || cast.kind == ShotKind::TigerPack)
+            volley(cast, aimHeading);
+        else
+            launchWave(cast, poseHeading());
     }
     for (int i = 0; i < gearCount; i++)
     {
@@ -426,7 +515,6 @@ void Game::fire()
             continue;
         const auto &w = weapons[slot.id];
         const auto &a = w.levels[slot.level - 1];
-        const std::string_view sprite(hero.sprite);
         // Evolution can move the primary item to the end of the gear array.
         const bool primary = slot.id == hero.first || slot.id == weapons[hero.first].evolution;
         double aim = heading;
@@ -437,17 +525,18 @@ void Game::fire()
         if (hero.trait == Trait::knockback)
             force *= hero.bonus;
         damage = std::max(1., damage * stats.might);
-        const bool hasSpirit = hero.spirit() != Spirit::None;
-        const bool dragon = primary && hasSpirit;
-        if (dragon)
+        if (isWave(w.shot))
         {
-            if (!moving)
-                if (const auto *target = nearest(dragonSpeed * dragonLifetime + .36 * r))
+            const Cast cast{w.shot, slot.id, damage, force, (isSpirit(w.shot) ? .36 : .40) * r};
+            // Borrowed attacks aim independently and never replace the hero's animation wind-up.
+            if (!primary || (isSpirit(w.shot) && !moving))
+                if (const auto *target = nearest(cast.waveRange()))
                     aim = std::atan2(target->p.y - p.y, target->p.x - p.x);
-            pendingCast = Cast{ShotKind::Dragon, slot.id, damage, force, .36 * r};
+            if (primary)
+                pendingCast = cast;
+            else
+                launchWave(cast, aim);
         }
-        else if (primary && sprite == "char-liu-bei")
-            pendingCast = Cast{ShotKind::Phoenix, slot.id, damage, force, .40 * r};
         else if (w.melee)
         {
             for (int c = 0; c < a.count; c++)
@@ -462,33 +551,23 @@ void Game::fire()
                 continue;
             }
             aim = std::atan2(closest->p.y - p.y, closest->p.x - p.x);
-            for (int c = 0; c < a.count; c++)
-            {
-                auto *s = shots.add();
-                if (!s)
-                    break;
-                double angle = aim + (c - (a.count - 1) * .5) * .18;
-                s->p = p;
-                s->vx = std::cos(angle) * a.speed;
-                s->vy = std::sin(angle) * a.speed;
-                s->damage = damage;
-                s->force = force;
-                s->life = a.lifetime;
-                s->type = slot.id;
-                s->r = r;
-                s->left = std::max(1, a.pierce);
-            }
+            const Cast cast{w.shot, slot.id, damage, force, r, slot.level, closest->slot};
+            if (primary && isVolley(w.shot))
+                pendingCast = cast;
+            else
+                volley(cast, aim);
         }
         slot.timer = std::max(.1, a.cooldown * stats.cooldown);
         // Secondary gear must not restart a combo or turn a throw mid-flight.
-        const bool signature = hasSpirit || sprite == "char-liu-bei" || sprite == "char-zhao-yun";
-        if (!signature || primary)
+        if (primary)
         {
             attackAge = 0;
-            aimLocked = sprite == "char-zhao-yun" || (dragon && !moving);
+            aimLocked = isVolley(w.shot) || (isSpirit(w.shot) && !moving);
             aimHeading = aim;
+            if (pendingCast && pendingCast->kind == ShotKind::Phoenix)
+                aimCross(*pendingCast);
             const double interval = hero.trait == Trait::movingCooldown ? slot.timer * hero.bonus : slot.timer;
-            attackRate = signature ? std::max(1., .52 / interval) : 1;
+            attackRate = w.shot == ShotKind::Regular ? 1 : std::max(1., .52 / interval);
         }
     }
 }
@@ -514,8 +593,9 @@ void Game::moveShots()
             if (!speed)
                 speed = 1;
             // A broad hit circle must not reach behind the origin at release.
-            const double lifetime = s.kind == ShotKind::Dragon ? dragonLifetime : crossLifetime;
-            if (s.kind != ShotKind::Regular &&
+            const bool pack = s.kind == ShotKind::TigerPack;
+            const double lifetime = pack ? tigerChargeTime : isSpirit(s.kind) ? dragonLifetime : crossLifetime;
+            if ((isWave(s.kind) || pack) &&
                 (e.p.x - s.p.x) * s.vx + (e.p.y - s.p.y) * s.vy < -sq(speed) * (lifetime - s.life))
                 continue;
             hit(e, s.damage, s.vx / speed, s.vy / speed, s.force);
@@ -546,7 +626,7 @@ void Game::step(double dx, double dy, bool ultimate)
     elapsed += dt;
     attackAge += dt * attackRate;
     for (int i = effectCount - 1; i >= 0; --i)
-        if ((effects[i].age += dt) > .4)
+        if ((effects[i].age += dt) > effects[i].duration())
             effects[i] = effects[--effectCount];
     moving = dx || dy;
     if (moving)
@@ -557,7 +637,7 @@ void Game::step(double dx, double dy, bool ultimate)
         slide(p, 14, 0);
         moving = std::abs(p.x - old.x) + std::abs(p.y - old.y) > 1e-6;
         heading = std::atan2(dy, dx);
-        if (moving && pendingCast)
+        if (moving && pendingCast && isSpirit(pendingCast->kind))
             aimLocked = false;
     }
     decay(guard);
@@ -599,7 +679,24 @@ void Game::step(double dx, double dy, bool ultimate)
         ultimateCd = u.cooldown;
         hp = std::min(stats.maxHp, hp + u.heal);
         guard = std::max(guard, u.guard);
-        sweep(u.radius, u.arc, std::max(1., u.damage * stats.might), u.force, heading, Effect::Ultimate, hero.first);
+        const double damage = std::max(1., u.damage * stats.might);
+        if (weapons[hero.first].shot == ShotKind::RedTiger)
+        {
+            // Upgrade an in-progress swing to the pack. Keep the centre lane on the
+            // facing at button press, even if the player moves or a nearer target appears.
+            aimHeading = poseHeading();
+            aimLocked = true;
+            if (!pendingCast)
+                attackAge = 0;
+            attackRate = 1;
+            pendingCast = Cast{ShotKind::TigerPack, hero.first, damage, u.force, 37};
+            // Keep the next automatic tiger out of the five-lane charge.
+            for (int i = 0; i < gearCount; ++i)
+                if (gear[i].id == hero.first || gear[i].id == weapons[hero.first].evolution)
+                    gear[i].timer = std::max(gear[i].timer, saberRelease + tigerChargeTime - attackAge);
+        }
+        else
+            sweep(u.radius, u.arc, damage, u.force, heading, Effect::Ultimate, hero.first);
         if (u.magnet)
             for (auto &g : gems)
                 g.magnet = true;

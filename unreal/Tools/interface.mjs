@@ -2,6 +2,9 @@
 import { readdirSync, copyFileSync, mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { activeArt, roster } from '../roster.mjs';
+import { bakeSmoke } from './smoke.mjs';
+import { bakeUltimates } from './ultimates.mjs';
+import { bakeBlessings } from './blessings.mjs';
 import { resolve } from 'node:path';
 
 const out = resolve('unreal/Content/Runtime');
@@ -72,7 +75,8 @@ function button(w, h, tone) {
   );
 }
 await render('paper', 550, 580, paper(550, 580));
-await render('blessing', 365, 268, paper(365, 268));
+await render('blessing', 366, 285, paper(366, 285));
+await bakeBlessings(file);
 await render(
   'scroll',
   500,
@@ -141,6 +145,33 @@ for (const [key, d] of [
       ),
   );
 await render('petal', 24, 24, '<path d="M4 20 Q0 7 12 3 L13 7 L19 4 Q24 16 4 20" fill="url(#peach)" stroke="#ffeed7"/>');
+// Bake the glow, facets and glint into one sprite per XP tier for crowded battles.
+for (const [tier, light, core, shade] of [
+  ['blue', '#73faff', '#069bff', '#163ca9'],
+  ['jade', '#beff78', '#12e7a3', '#007458'],
+  ['violet', '#ffafff', '#c451ff', '#5617ba'],
+]) {
+  await render(
+    'xp-' + tier,
+    48,
+    48,
+    `<defs>
+       ${gradient('facet', '#ffffff', light, core, shade)}
+       <radialGradient id="halo"><stop stop-color="${light}"/><stop offset=".55" stop-color="${core}" stop-opacity=".7"/>
+       <stop offset="1" stop-color="${core}" stop-opacity="0"/></radialGradient>
+     </defs>
+     <ellipse cx="24" cy="43" rx="11" ry="3.2" fill="#18102b" opacity=".45"/>
+     <circle cx="24" cy="24" r="24" fill="url(#halo)"/>
+     <path d="M24 5L37 15V26L24 42L11 26V15Z" fill="#fff3b1" stroke="#372348" stroke-width="2.5" stroke-linejoin="round"/>
+     <path d="M24 7L35 16V25L24 39L13 25V16Z" fill="url(#facet)"/>
+     <path d="M24 7L30 18L35 16V25L24 39L29 25L30 18Z" fill="${shade}"/>
+     <path d="M13 16L19 18L20 26L24 39L13 25Z" fill="${light}"/>
+     <path d="M24 7L19 18L13 16Z" fill="white"/>
+     <path d="M19 18L30 18L24 27Z" fill="${core}"/>
+     <path d="M13 25L24 27L35 25L24 35Z" fill="${light}" opacity=".61"/>
+     <path d="M17 8Q18 15 25 16Q18 17 17 24Q16 17 9 16Q16 15 17 8" fill="white"/>`,
+  );
+}
 await render('hud', 354, 98, rect(354, 98, 3, 27, 'url(#night)', '#72310e', 6) + rect(354, 98, 4, 25, 'none', 'url(#gold)', 3));
 await render('plaque', 312, 58, rect(312, 58, 3, 24, 'url(#night)', '#713413', 5) + rect(312, 58, 4, 22, 'none', 'url(#gold)', 3));
 await render('tip', 680, 48, rect(680, 48, 2, 21, 'url(#night)', '#ffc863', 2));
@@ -150,6 +181,46 @@ await render(
   44,
   '<path d="M22 39 C-18 11 12 -3 22 12 C32 -3 62 11 22 39" fill="url(#fire)" stroke="#972814" stroke-width="3"/><ellipse cx="13" cy="15" rx="5" ry="3" fill="#ffe5d1" transform="rotate(-33 13 15)"/>',
 );
+// The seal stays readable at battle scale. Its leading edge points along local +X.
+for (const golden of [false, true]) {
+  const edge = golden ? '#ffed72' : '#ff7459';
+  const paper = golden ? 'url(#gold)' : '#f9d996';
+  const ink = golden ? '#763104' : '#b41127';
+  const glow = golden ? '#ffc000' : '#f73d30';
+  await render(
+    golden ? 'talisman-gold' : 'talisman',
+    128,
+    84,
+    '<radialGradient id="flare"><stop stop-color="' +
+      glow +
+      '"/><stop offset="1" stop-color="' +
+      glow +
+      '" stop-opacity="0"/></radialGradient>' +
+      '<ellipse cx="69" cy="42" rx="59" ry="41" fill="url(#flare)"/>' +
+      '<path d="M3 15L85 33V52L2 65L29 45L12 39L36 31Z" fill="' +
+      glow +
+      '" opacity=".55"/>' +
+      '<path d="M6 21L65 30L61 37ZM9 61L52 44L58 53Z" fill="' +
+      edge +
+      '"/>' +
+      '<g transform="translate(73 42) rotate(90)">' +
+      '<path d="M-23 -37L20 -38Q28 -4 20 39L-22 39Q-13 0 -23 -37" fill="' +
+      paper +
+      '" stroke="' +
+      ink +
+      '" stroke-width="4"/>' +
+      '<path d="M-20 -34L17 -35Q24 -4 18 36L-19 36Q-11 0 -20 -34Z" fill="none" stroke="#fff9cc" stroke-width="2"/>' +
+      '<path d="M-11 -23L0 -29L12 -23 M-10 -17H11 M0 -25L3 6L-8 17L11 13L0 28 M-10 -8L-1 -2L12 -9 M-9 1L10 6" stroke="' +
+      ink +
+      '" fill="none" stroke-width="5" stroke-linejoin="round"/>' +
+      '<path d="M-11 21L-6 26L-11 31L-16 26Z" fill="' +
+      ink +
+      '"/></g>' +
+      (golden ? '<path d="M95 0L98 13L110 16L98 19L95 32L92 19L80 16L92 13Z" fill="#ffffe8"/>' : ''),
+  );
+}
+await bakeSmoke(file);
+await bakeUltimates(file);
 copyFileSync(assets + '/ui/logo.png', file('logo'));
 copyFileSync('unreal/Art/peach-garden.png', file('garden'));
 for (const name of readdirSync(assets + '/icons').filter((n) => n.endsWith('.png'))) {
@@ -158,6 +229,24 @@ for (const name of readdirSync(assets + '/icons').filter((n) => n.endsWith('.png
     .resize(152, 152, { fit: 'contain', background: '#0000' })
     .toFile(out + '/' + name);
 }
+// Render the same saber and spirit art as the battle scene.
+for (const [key, source, tint] of [
+  ['tiger-saber', 'tiger-saber', '#8b2314'],
+  ['blazing-tiger', 'tiger-saber', '#d25208'],
+  ['ultimate-sun-jian', 'ui-tiger-0', '#4f1128'],
+  ['seven-star-sword', 'seven-star-sword', '#663591'],
+  ['celestial-phoenix', 'seven-star-sword', '#0961ce'],
+  ['ultimate-cao-cao', 'ui-azure-0', '#162e67'],
+]) {
+  const icon = await sharp(out + '/' + source + '.png')
+    .trim()
+    .resize(135, 135, { fit: 'contain', background: '#0000' })
+    .png()
+    .toBuffer();
+  await sharp(svg(76, 76, rect(76, 76, 2, 19, tint, 'url(#gold)', 4)))
+    .composite([{ input: icon, left: 9, top: 9 }])
+    .toFile(out + '/icon-' + key + '.png');
+}
 const crops = {
   'guan-yu': [418, 156, 238, '#14795d'],
   'zhang-fei': [428, 155, 252, '#ac492e'],
@@ -165,12 +254,14 @@ const crops = {
   'zhao-yun': [452, 149, 196, '#197c8b'],
   'ma-chao': [420, 169, 280, '#a03146'],
   'huang-zhong': [422, 176, 266, '#cc6620'],
-  'zhuge-liang': [422, 164, 260, '#397782'],
+  'sun-jian': [432, 143, 208, '#98211b'],
+  'cao-cao': [432, 144, 208, '#65398e'],
+  'zhuge-liang': [440, 135, 198, '#208460'],
 };
-for (const key of roster) {
+async function cropPortrait(key, golden) {
   const [cx, cy, w, colour] = crops[key];
   const frame = rect(96, 96, 2, 18, 'url(#gold)', '#602718', 4) + rect(96, 96, 6, 14, colour, '#fff2b3', 2);
-  const tile = await sharp(out + '/char-' + key + '.png')
+  const tile = await sharp(out + (golden ? '/ui-gold-char-' : '/char-') + key + '.png')
     .extract({ left: cx - w / 2, top: cy - w / 2, width: w, height: w })
     .resize(166, 166)
     .png()
@@ -182,6 +273,10 @@ for (const key of roster) {
   await sharp(svg(96, 96, frame))
     .composite([{ input: portrait, left: 13, top: 13 }])
     .png()
-    .toFile(file('face-' + key));
+    .toFile(file((golden ? 'gold-face-' : 'face-') + key));
+}
+for (const key of roster) {
+  await cropPortrait(key, false);
+  await cropPortrait(key, true);
 }
 console.log('Generated garden, interface ornaments, roster portraits and combat icons.');

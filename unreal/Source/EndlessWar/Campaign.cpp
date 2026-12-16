@@ -5,7 +5,7 @@
 namespace ew
 {
 using namespace data;
-constexpr int ink = 0x101824, gold = 0xffd791, ivory = 0xfff2d8, jade = 0x74edc5, red = 0xe65338, blue = 0x69ccff;
+constexpr int ink = 0x101824, gold = 0xffd791, ivory = 0xfff2d8, jade = 0x74edc5, red = 0xe65338;
 constexpr int umber = 0x572516, vermilion = 0xa23417, pine = 0x08624d, tea = 0x774327;
 constexpr int hues[] = {0x71f4b2, 0xff7568, 0xffc659, 0xffefa9, 0x5cdaff, 0xffbc62, 0x81ffe2, 0xd8a7ff};
 constexpr double tilt = .7289686274214116;
@@ -17,18 +17,262 @@ static double sy(double y)
 {
     return 360 + y * zoom * tilt;
 }
+static double clearance(double x, double y, double radius)
+{
+    // The hero stays at screen centre while the effect remains at the cast point.
+    return std::clamp((std::hypot(x - 640, y - 329) - radius) / 45., .16, 1.);
+}
+static void stamp(Canvas &c, const char *key, double x, double y, double w, double h, double alpha, double rotation = 0)
+{
+    if (alpha > .005 && w > 0 && h > 0)
+        c.image({x - w / 2, y - h / 2, w, h}, key, std::min(1., alpha), rotation);
+}
+static void jadeJudgment(Canvas &c, double x, double y, double r, double t, double fade)
+{
+    // Sample the spiral backwards so the coils follow each head through its turn.
+    const double turn = .3 + t * (7.6 - 2.4 * t);
+    const double size = r * (.32 + .2 * std::sin(pi * t)) * std::min(1., t * 9);
+    for (int side = 0; side < 2; ++side)
+    {
+        const double a = turn + side * pi;
+        const double sweep = r * (1 - std::exp(-12 * t));
+        stamp(c, "ui-ult-jade", x, y, 2.05 * sweep, 1.84 * sweep, fade * .93, a + .46);
+        for (int i = 15; i >= 0; --i)
+        {
+            const double u = i / 15., b = a - 2.28 * u;
+            const double d = r * (.75 + .13 * t - .33 * u) * (1 - std::exp(-12 * t));
+            const double w = size * (i ? .55 - .36 * u : 1.);
+            const double px = x + d * std::cos(b), py = y + tilt * d * std::sin(b) - 17 * (1 - u);
+            const double tangent = std::atan2(tilt * std::cos(b), -std::sin(b));
+            const double alpha = fade * (1 - .35 * u) * clearance(px, py, .35 * w);
+            stamp(c, i ? "ui-jade-coil" : "ui-jade-0", px, py, w, w * .91, alpha, tangent);
+        }
+    }
+}
+static void changbanRoar(Canvas &c, double x, double y, double r, double t, double fade)
+{
+    const double spread = r * (1 - std::exp(-19 * t));
+    const double drift = std::hypot(x - 640, y - 360);
+    stamp(c, "ui-ult-rupture", x, y, 2.22 * spread, 2.22 * spread * tilt, fade * std::max(.35, .84 - drift / 113));
+    for (int i = 0; i < 13; ++i)
+    {
+        const double a = i * 2 * pi / 13, d = spread * (.78 + .1 * std::sin(i * 7.));
+        const double phase = std::clamp((t - .03 * (i % 4)) * 1.45, 0., 1.);
+        const double h = r * (.38 + .18 * std::cos(i * 5.)) * std::sin(pi * std::sqrt(phase));
+        stamp(c, "ui-ult-flame", x + d * std::cos(a), y + d * tilt * std::sin(a) - h * .4,
+              h * .63, h, fade, .45 * std::cos(a) + .1 * std::sin(31 * t + i));
+    }
+    const double roar = r * (.71 + .25 * std::sin(pi * std::min(1., t * 2.7))) * std::min(1., 12 * t);
+    const double top = y - r * (.51 + .24 * t);
+    stamp(c, "ui-ult-roar", x, top, roar, roar * .79, fade * (1 - t * t) * clearance(x, top, .31 * roar));
+}
+static void peachOath(Canvas &c, double x, double y, double r, double t, double fade)
+{
+    for (int layer = 0; layer < 2; ++layer)
+        for (int i = 0; i < 5; ++i)
+        {
+            const double a = (2 * i + layer) * pi / 5 - .46 + .45 * t;
+            const double bloom = 1 - std::exp(-11 * std::max(0., t - .055 * layer));
+            const double d = r * bloom * (layer ? .63 : .66);
+            const double dx = std::cos(a), dy = std::sin(a) * tilt;
+            const double length = 1.38 * d * std::hypot(dx, dy);
+            const double px = x + d * dx, py = y + d * dy;
+            stamp(c, layer ? "ui-ult-petal" : "ui-wind-leaf", px, py, d * (layer ? 1.05 : .73),
+                  length, fade * .77 * clearance(px, py, .4 * length), std::atan2(dy, dx) + pi / 2);
+        }
+    for (int i = 0; i < 9; ++i)
+    {
+        const double a = i * 2.4, u = std::clamp((t - .035 * (i % 4)) * 1.18, 0., 1.);
+        const double h = r * (.4 + .6 * u);
+        stamp(c, "ui-ult-ray", x + .65 * r * std::cos(a), y + .36 * r * std::sin(a) - .5 * h,
+              27 + (i % 3) * 15, h, .64 * std::sin(pi * u));
+    }
+}
+static void sevenfold(Canvas &c, const Fx &f, double x, double y, double r, double t)
+{
+    // Alternate left/right, finishing with the longest thrust down the centre of the cone.
+    constexpr int fan[] = {-3, 3, -2, 2, -1, 1, 0};
+    for (int i = 0; i < 7; ++i)
+    {
+        const double u = std::clamp((t - .043 * i) / .71, 0., 1.);
+        if (u <= 0 || u >= 1)
+            continue;
+        const double a = f.angle + fan[i] * (f.arc * pi / 360) / 3.35;
+        const double dx = std::cos(a), dy = std::sin(a) * tilt;
+        const double reach = r * (1 - .038 * std::abs(fan[i])) * (1 - std::pow(1 - u, 5));
+        const double length = reach * (1 - .86 * u * u);
+        const double w = std::hypot(dx, dy) * length, h = (i == 6 ? 85 : 58) * std::sin(pi * std::sqrt(u));
+        const double alpha = std::min(1., (1 - u) * 2.6);
+        stamp(c, "ui-ult-lance", x + dx * (reach - .5 * length), y + dy * (reach - .5 * length),
+              w, h, alpha, std::atan2(dy, dx));
+        stamp(c, "ui-ult-frost", x + dx * reach, y + dy * reach, h * .7, h * .7, alpha, a + 3 * u);
+    }
+}
+static void eightGates(Canvas &c, double x, double y, double r, double t, double fade)
+{
+    constexpr const char *gates[] = {"ui-ult-gate-0", "ui-ult-gate-1", "ui-ult-gate-2", "ui-ult-gate-3",
+                                    "ui-ult-gate-4", "ui-ult-gate-5", "ui-ult-gate-6", "ui-ult-gate-7"};
+    const double rise = 1 - std::pow(1 - t, 5);
+    for (int i = 0; i < 8; ++i)
+    {
+        const double a = i * pi / 4 + .38 * rise;
+        const double d = r * rise * .88;
+        const double size = 73 * std::min(1., t * 8) * (1 - .3 * t);
+        stamp(c, gates[i], x + d * std::cos(a), y + d * tilt * std::sin(a) - 14, size, size, fade);
+    }
+    // Spiral up from the impact, then carry the leaves inward with the XP pull.
+    for (int i = 0; i < 5; ++i)
+    {
+        const double u = std::clamp((t - i * .055) * 1.24, 0., 1.);
+        const double w = r * (1.64 - .185 * i) * std::sin(pi * std::sqrt(u));
+        stamp(c, "ui-ult-vortex", x, y - 170 * u, w, w, .89 * fade, i * 2.4 + u * 9);
+    }
+    for (int i = 0; i < 30; ++i)
+    {
+        const double u = std::clamp((t - (i % 6) * .046) * 1.3, 0., 1.);
+        const double a = i * 2.4 + (4 + std::cos(i * 1.7)) * u;
+        const double d = (1 - u) * (.8 + .24 * std::cos(i * 3.8)) * r;
+        const double w = (23 + 6 * (i % 4)) * std::sin(u * pi);
+        stamp(c, "ui-wind-leaf", x + d * std::cos(a), y + d * tilt * std::sin(a) - 105 * u,
+              w, w * .5, fade, a + pi * .62);
+    }
+}
+static void azurePhoenix(Canvas &c, double x, double y, double angle, double size, double age, double alpha)
+{
+    constexpr const char *wings[] = {"ui-azure-0", "ui-azure-1", "ui-azure-2", "ui-azure-3",
+                                     "ui-azure-4", "ui-azure-5", "ui-azure-6", "ui-azure-7"};
+    stamp(c, wings[int(age * 24) % 8], x, y, size, size, alpha, angle);
+}
+static void redTiger(Canvas &c, double x, double y, double angle, double size, double age, double alpha)
+{
+    constexpr const char *right[] = {"ui-tiger-0", "ui-tiger-1", "ui-tiger-2", "ui-tiger-3",
+                                     "ui-tiger-4", "ui-tiger-5", "ui-tiger-6", "ui-tiger-7"};
+    constexpr const char *left[] = {"ui-tiger-left-0", "ui-tiger-left-1", "ui-tiger-left-2", "ui-tiger-left-3",
+                                    "ui-tiger-left-4", "ui-tiger-left-5", "ui-tiger-left-6", "ui-tiger-left-7"};
+    const bool mirror = std::abs(angle) > pi / 2;
+    const int stride = int(age * 24) % 8;
+    stamp(c, mirror ? left[stride] : right[stride], x, y, size, size, alpha,
+          mirror ? angle - std::copysign(pi, angle) : angle);
+}
+static void ascension(Canvas &c, double x, double y, double r, double t, double fade)
+{
+    // A rising flock expands from the cast point. Stagger each launch and wing beat.
+    for (int i = 0; i < 7; ++i)
+    {
+        const double u = std::max(0., (t - i * .023) * 1.14);
+        if (u <= 0 || u >= 1)
+            continue;
+        const double angle = i * 2 * pi / 7 + 2.5 * u;
+        const double d = r * (.22 + .73 * (1 - std::exp(-6 * u)));
+        const double px = x + d * std::cos(angle), py = y + tilt * d * std::sin(angle) - 310 * u * u;
+        const double size = r * (.39 + .19 * std::sin(u * pi)) * std::min(1., u * 7);
+        const double opacity = std::min(fade, (1 - u) * 4) * clearance(px, py, size * .32);
+        const double turn = std::atan2(tilt * std::sin(angle + 1.1) - 2.9 * u, std::cos(angle + 1.1));
+        stamp(c, "ui-ult-frost", px, py, size * 1.33, size * 1.33, opacity * .48, 6 * u);
+        azurePhoenix(c, px, py, turn, size, u + i * .08, opacity);
+        for (int j = 1; j <= 3; ++j)
+        {
+            const double a = angle - j * .15, w = size * (.31 - .055 * j);
+            stamp(c, "ui-ult-spark", x + d * std::cos(a), y + tilt * d * std::sin(a) - 310 * u * u + j * 33 * u,
+                  w, w, opacity * .76, a);
+        }
+    }
+}
+static void drawUltimate(Canvas &c, const Fx &f, Point player)
+{
+    const auto kind = weapons[f.value].shot;
+    const double t = f.age / f.duration(), fade = std::clamp((1 - t) * 2.6, 0., 1.);
+    const double x = sx(f.p.x - player.x), y = sy(f.p.y - player.y), r = f.size * zoom;
+    const bool fan = kind == ShotKind::Spear;
+    const double ox = fan ? .46 * r * std::cos(f.angle) : 0, oy = fan ? .46 * r * tilt * std::sin(f.angle) : 0;
+    stamp(c, "ui-ult-shade", x + ox, y + oy, r * (fan ? 1.6 : 2.9), r * (fan ? 1.3 : 2.3), fade * .68);
+    if (kind == ShotKind::AzurePhoenix)
+    {
+        ascension(c, x, y, r, t, fade);
+        return;
+    }
+    if (kind == ShotKind::Wind)
+    {
+        eightGates(c, x, y, r, t, fade);
+        return;
+    }
+    if (kind == ShotKind::Dragon)
+        jadeJudgment(c, x, y, r, t, fade);
+    else if (kind == ShotKind::Imugi)
+        changbanRoar(c, x, y, r, t, fade);
+    else if (kind == ShotKind::Phoenix)
+        peachOath(c, x, y, r, t, fade);
+    else if (fan)
+        sevenfold(c, f, x, y - 26, r, t);
+
+    // Cast-local phases keep the particles still while paused without touching the simulation RNG.
+    const char *light = fan ? "ui-ult-frost" : "ui-ult-spark";
+    stamp(c, light, x, y - 25, 172, 172, 1 - t * 6, 4 * t);
+    for (int i = 0; i < (fan ? 18 : 32); ++i)
+    {
+        const double u = std::clamp((t - (i % 7) * .044) * 1.43, 0., 1.);
+        if (u <= 0 || u >= 1)
+            continue;
+        const bool petal = kind == ShotKind::Phoenix && i % 2;
+        const double a = fan ? f.angle + f.arc * pi / 360 * std::sin(i * 2.4) : 2.4 * i + (petal ? 1.36 : .22) * u;
+        const double d = r * (.6 + .43 * std::sin(i * 4.1)) * (1 - std::pow(1 - u, 4));
+        const double lift = petal ? 142 * u : fan ? 26 : (24 + i % 5 * 15) * 4 * u * (1 - u);
+        const double w = (petal ? 28 : 14 + 9 * (i % 3)) * std::sin(pi * u);
+        stamp(c, petal ? "ui-ult-petal" : light, x + d * std::cos(a), y + tilt * d * std::sin(a) - lift,
+              w * (petal ? .7 : 1.), w, fade, i + 5 * u);
+    }
+}
+static void smokeBurst(Canvas &c, const Fx &f, Point player)
+{
+    const double x = sx(f.p.x - player.x), y = sy(f.p.y - player.y) - 9, radius = f.size * zoom;
+    if (x < -300 || x > viewWidth + 300 || y < -300 || y > viewHeight + 300)
+        return;
+    // A fast outward blast slows to a drifting plume. Keep the centre clear after the flash.
+    for (int i = 0; i < 26; ++i)
+    {
+        const double delay = (i % 5) * .014, t = (f.age - delay) / (f.duration() - delay);
+        if (t < 0)
+            continue;
+        const double a = i * 2.4 + .23 * std::sin(5 * t + i);
+        const double spread = 1 - std::exp(-13 * t);
+        const double d = radius * (.47 + .45 * (i % 7) / 6.) * (spread + .16 * t);
+        const double u = x + d * std::cos(a) + 23 * t * t;
+        const double v = y + d * std::sin(a) * tilt - (44 + i % 4 * 16) * t;
+        const double w = radius * (.38 + .13 * (i % 4)) * (.43 + .62 * spread + .72 * t);
+        const double fade = std::max(0., 1 - t * (1 + .08 * (i % 3)));
+        const double clear = std::clamp((std::hypot(u - 640, v - 329) - 36) / (.65 * w), .035, 1.);
+        c.image({u - .5 * w, v - .45 * w, w, .9 * w}, i % 2 ? "ui-smoke-puff" : "ui-smoke-wisp",
+                .92 * fade * fade * (3 - 2 * fade) * clear);
+    }
+    if (f.age < .19)
+    {
+        const double t = f.age / .19, w = radius * (.45 + t);
+        c.image({x - w / 2, y - w / 2, w, w}, "ui-smoke-flash", 1 - t);
+    }
+    if (f.age < .48)
+    {
+        const double t = f.age / .48;
+        for (int i = 0; i < 10; ++i)
+        {
+            const double a = i * 2.4, d = radius * (1 - std::exp(-5 * t)) * (.52 + .19 * (i % 4));
+            const double u = x + d * std::cos(a), v = y + d * std::sin(a) * tilt - 120 * t * (1 - t);
+            const double w = (8 + (i % 3) * 6) * (1 - t);
+            c.image({u - w / 2, v - w / 2, w, w}, "ui-smoke-flash", 1 - t);
+        }
+    }
+}
 static void phoenixCross(Canvas &c, double x, double y, double size, double alpha)
 {
     if (alpha > 0)
         c.image({x - size * .5, y - size * .5, size, size}, "ui-phoenix-cross", alpha);
 }
-static void drawSpirit(Canvas &c, Spirit spirit, double x, double y, double angle, double size, double age, double alpha)
+static void drawSpirit(Canvas &c, ShotKind kind, double x, double y, double angle, double size, double age, double alpha)
 {
     constexpr const char *jadeHeads[] = {"ui-jade-0", "ui-jade-1", "ui-jade-2", "ui-jade-3",
                                      "ui-jade-4", "ui-jade-5", "ui-jade-6", "ui-jade-7"};
     constexpr const char *imugiHeads[] = {"ui-imugi-0", "ui-imugi-1", "ui-imugi-2", "ui-imugi-3",
                                           "ui-imugi-4", "ui-imugi-5", "ui-imugi-6", "ui-imugi-7"};
-    const bool serpent = spirit == Spirit::Imugi;
+    const bool serpent = kind == ShotKind::Imugi;
     const auto &heads = serpent ? imugiHeads : jadeHeads;
     if (alpha <= 0 || age <= 0)
         return;
@@ -202,13 +446,29 @@ void Campaign::menu(Canvas &c)
     }
     c.image({14, 8, 260, 104}, "ui-logo", 1);
     c.image({-34, 91, 806, 501}, h.sprite, 1);
-    if (h.spirit() != Spirit::None && showcase >= dragonRelease && showcase < .52)
+    if (isSpirit(weapon.shot) && showcase >= dragonRelease && showcase < .52)
     {
         double t = (showcase - dragonRelease) / (.52 - dragonRelease);
-        drawSpirit(c, h.spirit(), 380 - 246 * t, 333 + 45 * t, .85 * pi, 188 * std::min(1., t * 4), t * .39,
+        drawSpirit(c, weapon.shot, 380 - 246 * t, 333 + 45 * t, .85 * pi, 188 * std::min(1., t * 4), t * .39,
                    std::min(1., (1 - t) * 5));
     }
-    if (std::strcmp(h.sprite, "char-liu-bei") == 0 && showcase < 2 * crossRelease)
+    if (weapon.shot == ShotKind::RedTiger && showcase >= saberRelease && showcase < .52)
+    {
+        const double t = (showcase - saberRelease) / (.52 - saberRelease);
+        redTiger(c, 379 + t * 126, 333 + t * 91, .4, 141 + t * 159, t * .35, (1 - t) * 3);
+    }
+    if (weapon.shot == ShotKind::AzurePhoenix && showcase >= saberRelease && showcase < .52)
+    {
+        const double t = (showcase - saberRelease) / (.52 - saberRelease);
+        azurePhoenix(c, 396 + t * 143, 332 + t * 87, .45, 128 + t * 134, t * .35, (1 - t) * 3);
+    }
+    if (weapon.shot == ShotKind::Wind && showcase >= windRelease && showcase < .52)
+    {
+        const double t = (showcase - windRelease) / (.52 - windRelease);
+        const double size = 120 + t * 215;
+        stamp(c, "ui-wind-gust", 382 + 92 * t, 355 + 71 * t, size, size, (1 - t) * 3, 1.18);
+    }
+    if (weapon.shot == ShotKind::Phoenix && showcase < 2 * crossRelease)
     {
         // The garden camera faces the character, so the wave expands towards the viewer.
         double travel = (showcase - crossRelease) / crossRelease;
@@ -337,19 +597,19 @@ void Campaign::overlay(Canvas &c)
         {
             const auto o = g.offers[i];
             double x = 640 + (i - g.offerCount * .5) * 390 + 12;
-            Rect r{x, 253, 366, 268};
+            Rect r{x, 236, 366, 285};
             c.image(r, "ui-blessing", 1);
-            const char *icon = "icon-heal", *tip = "Restore 30 HP", *kind = "Heal";
+            const char *icon = "ui-choice-heal", *tip = "Restore 30 HP", *kind = "Heal";
             if (o.kind == Offer::Boost)
             {
                 kind = "Passive";
-                icon = boostIcons[o.id];
+                icon = boostChoices[o.id];
                 tip = passives[o.id].description;
             }
             else if (o.kind == Offer::Gear)
             {
                 kind = "Equipment";
-                icon = gearIcons[o.id];
+                icon = gearChoices[o.id];
                 const auto &w = weapons[o.id];
                 if (w.requiresId >= 0)
                 {
@@ -359,7 +619,11 @@ void Campaign::overlay(Canvas &c)
                 else
                     tip = "Evolved equipment";
             }
-            c.image({x + 138, 273, 90, 90}, icon, 1);
+            // New blessings have a wide decorated badge. Keep the square fallback for future items.
+            if (icon)
+                c.image({x + 75, 252, 216, 120}, icon, 1);
+            else
+                c.image({x + 138, 267, 90, 90}, o.kind == Offer::Gear ? gearIcons[o.id] : boostIcons[o.id], 1);
             c.label(x + 183, 385, 23, umber, o.name(), true, 307);
             c.label(x + 183, 421, 18, tea, tip, true, 312);
             c.image({x + 67, 446, 232, 55}, "ui-small", 1);
@@ -374,7 +638,7 @@ void Campaign::overlay(Canvas &c)
     c.image({310, 93, 660, 549}, "ui-paper", 1);
     c.image({390, 56, 500, 82}, "ui-scroll", 1);
     c.label(640, 95, 32, ivory, paused ? "Battle Paused" : g.state == State::Won ? "Victory" : "Defeat", true);
-    c.image({359, 145, 79, 79}, portraits[selected], 1);
+    c.image({359, 145, 79, 79}, g.signatureEvolved() ? goldPortraits[selected] : portraits[selected], 1);
     std::snprintf(str, sizeof str, "%s   /   Level %d", g.hero.name, g.level);
     c.label(459, 166, 27, umber, str, false, 392);
     std::snprintf(str, sizeof str, "%d defeated     /     %02d:%02d", g.kills, int(g.elapsed) / 60,
@@ -422,6 +686,13 @@ void Campaign::hud(Canvas &c)
 {
     const auto &g = *run;
     char str[128];
+    // Incoming attacks, pickups and damage numbers must stay readable through the smoke.
+    for (int i = 0; i < g.effectCount; ++i)
+        if (g.effects[i].kind == Effect::Smoke)
+            smokeBurst(c, g.effects[i], g.p);
+    for (int i = 0; i < g.effectCount; ++i)
+        if (g.effects[i].kind == Effect::Ultimate)
+            drawUltimate(c, g.effects[i], g.p);
     for (int i = 0; i < int(std::size(pads)); i++)
     {
         double x = sx(pads[i].x - g.p.x), y = sy(pads[i].y - g.p.y);
@@ -435,23 +706,62 @@ void Campaign::hud(Canvas &c)
     }
     for (const auto &gem : g.gems)
     {
-        double x = sx(gem.p.x - g.p.x), y = sy(gem.p.y - g.p.y) - 6, r = gem.value >= 6 ? 9 : gem.value > 1 ? 7 : 5;
-        if (x < 0 || y < 0 || x > 1280 || y > 720)
+        static constexpr const char *icons[] = {"ui-xp-blue", "ui-xp-jade", "ui-xp-violet"};
+        static constexpr double sizes[] = {36, 42, 50};
+        const int tier = gem.value >= 6 ? 2 : gem.value > 1 ? 1 : 0;
+        const double size = sizes[tier], x = sx(gem.p.x - g.p.x), y = sy(gem.p.y - g.p.y);
+        if (x < -size / 2 || x > viewWidth + size / 2 || y < -size || y > viewHeight + size)
             continue;
-        int col = gem.value >= 6 ? 0xf0a7ff : gem.value > 1 ? jade : blue;
-        c.line(x, y - r, x + r * .6, y, col, 4, 1);
-        c.line(x, y - r, x - r * .6, y, ivory, 3, 1);
-        c.line(x - r * .6, y, x, y + r, col, 4, 1);
-        c.line(x + r * .6, y, x, y + r, col, 4, 1);
+        // Keep the base near the drop point. The idle motion stops when the crystal is pulled in.
+        const double lift = gem.magnet ? 0 : 1.5 * std::sin(3.6 * g.elapsed + gem.slot * 2.4);
+        c.image({x - size / 2, y - size * .9 - lift, size, size}, icons[tier], 1);
     }
     for (const auto &s : g.shots)
     {
+        // The scene draws the flying model. Do not overlay the generic streak.
+        if (s.kind == ShotKind::Spear)
+            continue;
         double x = sx(s.p.x - g.p.x), y = sy(s.p.y - g.p.y) - 31 * battleHeroScale;
-        if (s.kind == ShotKind::Dragon)
+        if (isSpirit(s.kind))
         {
             double age = dragonLifetime - s.life;
-            drawSpirit(c, g.hero.spirit(), x, y, std::atan2(s.vy, s.vx), 2.25 * zoom * s.r * std::min(1., age / .09), age,
+            drawSpirit(c, s.kind, x, y, std::atan2(s.vy, s.vx), 2.25 * zoom * s.r * std::min(1., age / .09), age,
                        std::min(1., s.life / .12));
+            continue;
+        }
+        if (s.kind == ShotKind::RedTiger || s.kind == ShotKind::TigerPack)
+        {
+            const bool pack = s.kind == ShotKind::TigerPack;
+            const double age = (pack ? tigerChargeTime : weapons[s.type].levels[0].lifetime) - s.life;
+            const double angle = std::atan2(s.vy * tilt, s.vx);
+            const double size = (pack ? 3.15 : 3.7) * s.r * zoom * std::min(1., (pack ? .32 : .6) + age * 3);
+            redTiger(c, x, y, angle, size, age + (pack ? (s.slot % tigerCount) * .04 : 0), std::min(1., s.life * 8));
+            continue;
+        }
+        if (s.kind == ShotKind::AzurePhoenix)
+        {
+            const double age = weapons[s.type].levels[0].lifetime - s.life;
+            const double angle = std::atan2(s.vy * tilt, s.vx);
+            const double scale = weapons[s.type].levels[0].count > 1 ? 2.35 : 3.25;
+            const double size = scale * s.r * zoom * std::min(1., .52 + age * 5);
+            azurePhoenix(c, x, y, angle, size, age, std::min(1., s.life * 8));
+            continue;
+        }
+        if (s.kind == ShotKind::Wind)
+        {
+            const double age = weapons[s.type].levels[0].lifetime - s.life;
+            const double size = 3.6 * zoom * s.r * std::min(1., .65 + age * 5);
+            const double angle = std::atan2(s.vy * tilt, s.vx);
+            const double fade = std::min(1., s.life * 8);
+            stamp(c, "ui-wind-gust", x, y, size, size, fade, angle);
+            for (int i = 0; i < 3; ++i)
+            {
+                const double spin = age * 14 + i * 2 * pi / 3;
+                const double lag = .08 + .05 * std::sin(spin);
+                const double drift = .29 * size * std::cos(spin);
+                stamp(c, "ui-wind-leaf", x - s.vx * lag * zoom - drift * std::sin(angle),
+                      y - s.vy * lag * zoom * tilt + drift * std::cos(angle), .19 * size, .095 * size, fade, angle + spin);
+            }
             continue;
         }
         if (s.kind == ShotKind::Phoenix)
@@ -474,31 +784,41 @@ void Campaign::hud(Canvas &c)
     }
     for (const auto &b : g.bolts)
     {
-        double x = sx(b.p.x - g.p.x), y = sy(b.p.y - g.p.y) - 16;
-        ring(c, x, y, 13, red, 1, 5);
-        c.box({x - 4, y - 6, 8, 12}, gold, 1);
+        const bool golden = b.kind == ShotKind::GoldenTalisman;
+        const double age = volley_lifetime - b.life;
+        const double lift = 16 + 61 * std::max(0., 1 - age / .22);
+        const double x = sx(b.p.x - g.p.x), y = sy(b.p.y - g.p.y) - lift;
+        const double angle = std::atan2(b.vy * tilt, b.vx);
+        const double flutter = .14 * std::sin(age * 18 + b.slot);
+        const double size = golden ? 66 : 58;
+        stamp(c, golden ? "ui-talisman-gold" : "ui-talisman", x, y, size, size * .65, 1, angle + flutter);
     }
     for (int i = 0; i < g.effectCount; i++)
     {
         const auto &f = g.effects[i];
-        double t = f.age / .4, x = sx(f.p.x - g.p.x), y = sy(f.p.y - g.p.y);
+        if (f.kind == Effect::Smoke || f.kind == Effect::Ultimate)
+            continue;
+        double t = f.age / f.duration(), x = sx(f.p.x - g.p.x), y = sy(f.p.y - g.p.y);
+        if (f.kind == Effect::PhoenixRise)
+        {
+            // Mark the moment the hair changes without spending the ultimate or applying another hit.
+            ascension(c, x, y, f.size * zoom, t, std::min(1., (1 - t) * 2.6));
+            continue;
+        }
         if (f.kind == Effect::Hit)
         {
             std::snprintf(str, sizeof str, "%d", f.value);
             c.label(x, y - 54 - t * 56, 18, gold, str, true);
             continue;
         }
-        int hue = f.kind == Effect::Smoke   ? ivory
-                  : f.kind == Effect::Shock ? red
-                  : f.kind == Effect::Heal  ? jade
-                                            : hues[f.value % 8];
+        int hue = f.kind == Effect::Shock ? red : f.kind == Effect::Heal ? jade : hues[f.value % 8];
         double r = f.size * zoom * (.5 + .5 * std::sin(t * pi * .5));
-        ring(c, x, y - 12, r, hue, 1 - t, f.kind == Effect::Ultimate ? 16 : 7, f.angle, f.arc);
+        ring(c, x, y - 12, r, hue, 1 - t, 7, f.angle, f.arc);
         ring(c, x, y - 16, r * .96, ivory, 1 - t, 2, f.angle, f.arc);
     }
     ring(c, 640, 360, 28 * battleHeroScale, g.guard > 0 ? gold : jade, .9, 3);
     c.image({15, 15, 362, 97}, "ui-hud", .97);
-    c.image({22, 22, 83, 83}, portraits[selected], 1);
+    c.image({22, 22, 83, 83}, g.signatureEvolved() ? goldPortraits[selected] : portraits[selected], 1);
     c.label(115, 39, 19, ivory, g.hero.name, false, 158);
     std::snprintf(str, sizeof str, "Lv %d", g.level);
     c.label(318, 39, 18, gold, str, true, 69);
@@ -514,10 +834,8 @@ void Campaign::hud(Canvas &c)
         for (const auto &e : g.enemies)
             if (foes[e.type].boss)
             {
-                bar(c, {450, 85, 380, 12}, e.hp / e.total, red);
+                bar(c, {450, 85, 380, 12}, e.hp / e.total, e.golden() ? gold : red);
                 c.label(640, 118, 20, gold, "Zhang Jiao", true);
-                if (e.slam < .55)
-                    ring(c, sx(e.p.x - g.p.x), sy(e.p.y - g.p.y), slam_radius * zoom, red, .8, 4);
             }
     if (g.safe)
         c.label(640, 435, 20, jade, "Sanctuary   /   Healing", true);

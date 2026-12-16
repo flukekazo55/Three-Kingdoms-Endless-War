@@ -1,5 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { GENERALS, isRobe, dressGeneral as dressRoster } from '../../../packages/game-engine/src/render/city/general';
+import { GENERALS as baseGenerals, isRobe, dressGeneral as dressRoster } from '../../../packages/game-engine/src/render/city/general';
 import { pose as rosterPose } from '../../../packages/game-engine/src/render/city/pose';
 import { turnDelta } from '../../../packages/game-engine/src/render/city/motion';
 import { finish } from './finish';
@@ -9,20 +9,36 @@ import * as suit from './uniform';
 import { regalia } from './regalia';
 import * as zhang from '../zhang/general';
 import { dressLiu, poseLiu } from '../liu/general';
+import { dressJiao, poseJiao } from '../jiao/general';
+import { dressZhuge, poseZhuge } from '../zhuge/general';
 import { dressZhao, poseZhao } from '../zhao/general';
 
-export { GENERALS, isRobe };
+import { dressCao } from '../cao/general';
+import { dressSun } from '../sun/general';
+import { poseSaber } from '../saber';
+
+export { isRobe };
+export const GENERALS = {
+  ...baseGenerals,
+  'char-sun-jian': { crest: 'wu', style: 'saber', scale: 1.1 },
+  'char-cao-cao': { crest: 'wei', style: 'saber', scale: 1.1 },
+};
 // Orthographic framing for the custom rigs, measured in the 1086 x 1448 drawing.
 const frames = {
+  wu: { floor: 1414, zoom: 0.916, shadow: 1.04, blink: true },
+  wei: { floor: 1414, zoom: 0.916, shadow: 1.04, blink: true },
   jade: { floor: 1364, zoom: 0.98, shadow: 1, blink: false },
   tiger: { floor: 1427, zoom: 0.923, shadow: 1, blink: true },
   sky: { floor: 1395, zoom: 0.946, shadow: 1.52, blink: true },
+  oracle: { floor: 1427, zoom: 0.918, shadow: 1.1, blink: true },
+  scholar: { floor: 1395, zoom: 0.936, shadow: 1.06, blink: true },
   imperial: { floor: 1429, zoom: 0.923, shadow: 1.28, blink: true },
 };
 export function dressGeneral(m, c, put) {
   const frame = frames[c.crest];
   if (!frame) return dressRoster(m, c, put);
   m.portraitRig = frame;
+  m.hairParts = [];
   const anchors = new Map([[m.root, [544, frame.floor, 0]]]);
   function mount(joint, xyz, make, sign) {
     const [x, y, z] = anchors.get(joint.parent);
@@ -31,9 +47,14 @@ export function dressGeneral(m, c, put) {
     const forms = new Forms(xyz);
     make(forms, sign);
     const geometry = forms.finish();
+    if (forms.hairRanges.length) m.hairParts.push({ geometry, ranges: forms.hairRanges });
     put(joint, geometry);
     return geometry;
   }
+  if (c.crest === 'wu') return dressSun(m, mount);
+  if (c.crest === 'wei') return dressCao(m, mount);
+  if (c.crest === 'oracle') return dressJiao(m, mount);
+  if (c.crest === 'scholar') return dressZhuge(m, mount);
   if (c.crest === 'imperial') return dressLiu(m, mount);
   if (c.crest === 'sky') return dressZhao(m, mount);
   const tiger = c.crest === 'tiger';
@@ -94,6 +115,9 @@ function followGrip(arm, cuff, pole, weight) {
 }
 
 export function pose(m, move, time, hit, age, heading, spin, hero, portrait = false) {
+  if (m.costume.crest === 'wei' || m.costume.crest === 'wu') return poseSaber(m, move, time, hit, age, heading, hero, portrait);
+  if (m.costume.crest === 'oracle') return poseJiao(m, move, time, hit, age, heading, spin, portrait);
+  if (m.costume.crest === 'scholar') return poseZhuge(m, move, time, hit, age, heading, hero, portrait);
   if (m.costume.crest === 'imperial') return poseLiu(m, move, time, hit, age, heading, spin, hero, portrait);
   if (m.costume.crest === 'sky') return poseZhao(m, move, time, hit, age, heading, spin, hero, portrait);
   if (m.costume.crest !== 'jade' && m.costume.crest !== 'tiger') return rosterPose(m, move, time, hit, age, heading, spin, hero, portrait);

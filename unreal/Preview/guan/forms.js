@@ -28,11 +28,19 @@ export function curve(points, t) {
 
 export class Forms {
   parts = [];
+  hair = false;
+  hairRanges = [];
   constructor(origin) {
     this.origin = origin;
   }
   finish() {
     const merged = mergeGeometries(this.parts);
+    let first = 0;
+    for (const part of this.parts) {
+      const end = first + part.attributes.position.count;
+      if (part.userData.hairRed) this.hairRanges.push({ first, end, red: part.userData.hairRed });
+      first = end;
+    }
     this.parts.length = 0;
     return merged;
   }
@@ -42,6 +50,7 @@ export class Forms {
     const pos = new T.BufferAttribute(new Float32Array(n * 3), 3);
     const colors = new T.BufferAttribute(new Float32Array(n * 3), 3);
     const color = new T.Color(paint);
+    if (this.hair) g.userData.hairRed = color.r;
     const [ox, oy, oz] = this.origin;
     const indices = [];
     for (let j = 0; j <= rows; j++)

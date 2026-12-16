@@ -32,7 +32,8 @@ UTexture2D *FWorldArt::Texture(const FString &Key)
 }
 
 // EWM v1: 5 float header, 11 floats per vertex, triangle indices and 10 floats per pose.
-FWorldArt::FBatch *FWorldArt::Load(const FString &Key, const FString &MeshName, const FString &Image)
+FWorldArt::FBatch *FWorldArt::Load(const FString &Key, const FString &MeshName, const FString &Image,
+                                  const TArray<uint8> *Palette)
 {
     if (auto *Existing = Batches.Find(Key))
         return Existing->Get();
@@ -45,9 +46,10 @@ FWorldArt::FBatch *FWorldArt::Load(const FString &Key, const FString &MeshName, 
     if (Data[0] != 0x4557)
         return nullptr;
     const int32 N = int32(Data[1]), I = int32(Data[2]), P = int32(Data[3]);
-    if (N <= 0 || N > 500000 || I < 3 || I > 1500000 || I % 3 || (P != 0 && P != 48) ||
+    if (N <= 0 || N > 500000 || I < 3 || I > 1500000 || I % 3 || (P != 0 && P != 48 && P != 64) ||
         Bytes.Num() != 4 * (5 + 11 * N + I + 10 * P))
         return nullptr;
+    const uint8 *RGB = Palette && Palette->Num() == 3 * N ? Palette->GetData() : nullptr;
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
     Attr.Register();
@@ -75,7 +77,8 @@ FWorldArt::FBatch *FWorldArt::Load(const FString &Key, const FString &MeshName, 
         Tangents[Inst] = Tangent;
         Signs[Inst] = 1.f;
         UVs.Set(Inst, 0, FVector2f(A[6], A[7]));
-        Colors[Inst] = FVector4f(A[8], A[9], A[10], 1);
+        Colors[Inst] = RGB ? FVector4f(RGB[3 * V] / 255.f, RGB[3 * V + 1] / 255.f, RGB[3 * V + 2] / 255.f, 1)
+                           : FVector4f(A[8], A[9], A[10], 1);
     }
     const float *Indices = Data + 5 + 11 * N;
     TArray<FVertexInstanceID> Tri;
@@ -137,22 +140,31 @@ void FWorldArt::Place(const FString &Key, const FString &Mesh, const FString &Im
     if (auto *B = Load(Key, Mesh, Image))
         B->Instances.Add(Transform);
 }
-void FWorldArt::Unit(const FString &Key, int32 Clip, double Phase, FTransform Root, bool bSmile)
+void FWorldArt::Unit(const FString &Key, int32 Clip, double Phase, FTransform Root, bool bSmile, bool bGolden)
 {
-    auto &Parts = Rigs.FindOrAdd(Key);
+    auto &Parts = bGolden ? Rigs.FindOrAdd(Key + TEXT("-gold")) : Rigs.FindOrAdd(Key);
     if (Parts.IsEmpty())
     {
         for (int32 I = 0; I < 32; I++)
         {
             FString Part = Key + FString::Printf(TEXT("-%d"), I);
-            auto *Batch = Load(Part, Part, Key + TEXT("-face0"));
-            if (!Batch || Batch->Poses.Num() != 48)
+            // Only hair-bearing parts have an alternate palette. Share the face and all other batches.
+            TArray<uint8> Palette;
+            if (bGolden)
+            {
+                const FString Path = RuntimeFile(Part + TEXT(".rgb"));
+                if (FPaths::FileExists(Path))
+                    FFileHelper::LoadFileToArray(Palette, *Path);
+            }
+            auto *Batch = Palette.IsEmpty() ? Load(Part, Part, Key + TEXT("-face0"))
+                                            : Load(Part + TEXT("-gold"), Part, TEXT(""), &Palette);
+            if (!Batch || Batch->Poses.Num() != (Key == TEXT("boss-zhang-jiao") ? 64 : 48))
                 break;
             Parts.Add(Batch);
         }
     }
     double Frame = FMath::Frac(Phase) * 16;
-    int32 A = FMath::FloorToInt(Frame), B = Clip == 2 ? FMath::Min(A + 1, 15) : (A + 1) % 16;
+    int32 A = FMath::FloorToInt(Frame), B = Clip >= 2 ? FMath::Min(A + 1, 15) : (A + 1) % 16;
     for (auto *Batch : Parts)
     {
         FTransform Pose;
@@ -236,15 +248,33 @@ void FWorldArt::Stage(const ew::Game &G)
             continue;
         const auto &Def = ew::data::foes[E.type];
         double Yaw = FMath::RadiansToDegrees(FMath::Atan2(P.Y, P.X));
-        Unit(UTF8_TO_TCHAR(Def.sprite), 1, G.elapsed * Def.speed / 72 + E.slot * .27,
-             FTransform(FRotator(0, Yaw, 0), P, FVector(E.flash > 0 ? 1.06 : 1.)), false);
+        const bool Casting = Def.boss && E.throwAge() < ew::throwDuration;
+        const int32 EnemyClip = Casting ? (E.rightHand() ? 3 : 2) : 1;
+        const double EnemyPhase = Casting ? E.throwAge() / ew::throwDuration : G.elapsed * Def.speed / 72 + E.slot * .27;
+        Unit(UTF8_TO_TCHAR(Def.sprite), EnemyClip, EnemyPhase,
+             FTransform(FRotator(0, Yaw, 0), P, FVector(E.flash > 0 ? 1.06 : 1.)),
+             Def.boss && FMath::Fmod(G.elapsed, 4.5) < .12, E.golden());
     }
     int32 Clip = G.attackAge < .52 ? 2 : G.moving ? 1 : 0;
     double Phase = Clip == 2 ? G.attackAge / .52 : G.elapsed * (G.moving ? G.stats.moveSpeed / (72 * ew::battleHeroScale) : .52);
     Unit(UTF8_TO_TCHAR(G.hero.sprite), Clip, Phase,
          FTransform(FRotator(0, FMath::RadiansToDegrees(G.poseHeading()) - 90, 0), FVector::ZeroVector,
                     FVector(ew::battleHeroScale)),
-         FMath::Fmod(G.elapsed, 4.5) < .12);
+         FMath::Fmod(G.elapsed, 4.5) < .12, G.signatureEvolved());
+    // The exporter checks that this batch is the hand-held model. Reuse it for every live throw.
+    static const FString Spear = TEXT("char-zhao-yun-5");
+    if (G.spearReleased())
+        if (auto *Held = Batches.Find(Spear))
+            (*Held)->Instances.Reset();
+    for (const auto &S : G.shots)
+    {
+        if (S.kind != ew::ShotKind::Spear)
+            continue;
+        static const FQuat Flight = FQuat(FVector::RightVector, ew::pi / 2) * FQuat(FVector::ForwardVector, 1.263);
+        const FQuat Facing(FVector::UpVector, FMath::Atan2(S.vy, S.vx));
+        Place(Spear, Spear, TEXT(""), FTransform(Facing * Flight, Pos(S.p.x, S.p.y, 61 * ew::battleHeroScale),
+                                                 FVector(1.12 * ew::battleHeroScale)));
+    }
 }
 void FWorldArt::Flush()
 {

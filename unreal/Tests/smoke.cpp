@@ -1,10 +1,11 @@
 #include "../Source/EndlessWar/War.h"
+#include <bit>
 #include <cassert>
 #include <cstdio>
 #include <memory>
+#include <string_view>
 using namespace ew;
-// Keep both a defeat (Guan Yu) and a victory (Liu Bei) in the active roster.
-static void replay(int id)
+static void replay(int id, bool evolve = false)
 {
     auto run = std::make_unique<Game>(id);
     auto &g = *run;
@@ -16,51 +17,235 @@ static void replay(int id)
         g.step(axis(std::cos(a)), axis(std::sin(a)), false);
         if (g.state == State::Choice && g.level == 2)
         {
-            assert(n + 1 == (id ? 1041 : 1282));
-            assert(g.offers[0].id == (id ? 5 : 3));
+            assert(n + 1 == (id ? 523 : 1282));
+            assert(g.offers[0].kind == Offer::Boost && g.offers[0].id == (id ? 0 : 2));
         }
         while (g.state == State::Choice)
         {
             for (int i = 0; i < g.offerCount; ++i)
                 if (g.offers[i].kind == Offer::Gear)
                     assert(data::weapons[g.offers[i].id].available);
-            g.choose(0);
+            // Same seed-7 sword choices as wasm.mjs.
+            const std::string_view picks = evolve ? "00100120022222012120110112210101" : "000011112012120110111212020220112102";
+            const int pick = id && g.level < int(picks.size()) ? picks[g.level] - '0' : 0;
+            assert(pick < g.offerCount);
+            g.choose(pick);
         }
         if (n == 599 || n == 3599 || n == 35999 || g.state != State::Playing)
             printf("%s %d HP %.1f K %d L %d X %d E %d G %d state %d\n", g.hero.name, n + 1, g.hp, g.kills, g.level,
                    g.xp, g.enemies.size, g.gems.size, int(g.state));
         if (n == 599)
         {
-            assert(g.kills == (id ? 2 : 10));
-            assert(std::abs(g.hp - (id ? 99.44 : 130)) < 1e-6);
+            assert(g.kills == (id ? 8 : 10));
+            assert(std::abs(g.hp - (id ? 110 : 130)) < 1e-6);
         }
         if (n == 3599)
-            assert(g.kills == (id ? 24 : 85));
+            assert(g.kills == (id ? (evolve ? 86 : 87) : 85));
         if (n == 35999)
             assert(!g.bossSpawned);
         if (n == 36000)
             assert(g.bossSpawned);
         if (g.state != State::Playing)
         {
-            assert(g.state == (id ? State::Won : State::Lost));
-            // Late crowd positions diverge between the optimized and instrumented builds.
-            // Pin each observed finish to its matching progression snapshot.
+            assert(g.state == (evolve ? State::Won : State::Lost));
             if (id)
             {
-                const bool release = n + 1 == 41304 && g.level == 38 && g.xp == 34 && g.gems.size == 5;
-                const bool sanitized = n + 1 == 41504 && g.level == 38 && g.xp == 27 && g.gems.size == 7;
-                assert(release || sanitized);
+                assert(g.signatureEvolved() == evolve);
+                assert(n + 1 == (evolve ? 38584 : 38278));
+                assert(g.level == (evolve ? 31 : 35) && g.xp == (evolve ? 200 : 169));
+                assert(g.gems.size == (evolve ? 274 : 270));
+                assert(g.kills == (evolve ? 4115 : 4114));
             }
             else
-                assert(n + 1 == 5459 && g.level == 6);
-            assert(g.kills == (id ? 4115 : 186));
+                assert(n + 1 == 5683 && g.level == 6 && g.kills == 202);
             return;
         }
     }
     assert(false);
 }
+static void testZhangJiao()
+{
+    {
+        Game g;
+        g.gear[0].timer = 10;
+        Point close{0, 40};
+        auto *boss = g.spawn(data::bossType, &close);
+        boss->volley = 10;
+        for (int i = 0; i < 120; ++i)
+            g.step(0, 0, false);
+        assert(g.hp == g.stats.maxHp && !g.bolts.size && !g.effectCount);
+    }
+    for (bool gold : {false, true})
+    {
+        Game g;
+        g.gear[0].timer = 10;
+        Point at{0, -355};
+        auto *boss = g.spawn(data::bossType, &at);
+        boss->hp = boss->total * .5 - (gold ? 1 : 0);
+        boss->volley = 0;
+        g.step(0, 0, false);
+        assert(boss->golden() == gold && !boss->rightHand() && boss->throwAge() == 0);
+        while (boss->castAge + dt < talismanRelease)
+            g.step(0, 0, false);
+        assert(!g.bolts.size);
+        g.step(0, 0, false);
+        // Check the active palm relative to the facing direction, even if a building deflects the boss.
+        auto palmSide = [&](const Shot &shot) {
+            return (shot.p.x - boss->p.x) * (g.p.y - boss->p.y) - (shot.p.y - boss->p.y) * (g.p.x - boss->p.x);
+        };
+        assert(g.bolts.size == 7 && palmSide(g.bolts.list[3]) > 0);
+        if (!gold)
+            --boss->hp; // Crossing half health after release cannot recolour a shot in flight.
+        while (boss->castAge + dt < throwDuration + talismanRelease)
+            g.step(0, 0, false);
+        assert(g.bolts.size == 7 && boss->rightHand() == gold);
+        const double age = boss->throwAge();
+        g.pause();
+        g.step(0, 0, false);
+        assert(boss->throwAge() == age && g.bolts.size == 7);
+        g.pause();
+        g.step(0, 0, false);
+        assert(g.bolts.size == (gold ? 14 : 7));
+        if (gold)
+            assert(palmSide(g.bolts.list[10]) < 0);
+        for (const auto &b : g.bolts)
+        {
+            assert(b.kind == (gold ? ShotKind::GoldenTalisman : ShotKind::Talisman));
+            assert(b.damage == (gold ? 27 : 18));
+            assert(std::abs(std::hypot(b.vx, b.vy) - 340) < 1e-6);
+        }
+        for (int i = 0; i < 70; ++i)
+            g.step(0, 0, false);
+        const double hit = (gold ? 27 : 18) - g.stats.armor;
+        assert(!boss->rightHand() && g.hp == g.stats.maxHp - (gold ? 2 : 1) * hit);
+    }
+}
+
+static void testSunJian()
+{
+    for (bool evolved : {false, true})
+    {
+        Game g(6);
+        const auto &saber = data::weapons[g.hero.first];
+        g.gear[0] = {evolved ? saber.evolution : g.hero.first, 1, 0};
+        Point at{0, -210};
+        g.spawn(2, &at);
+        g.step(1, 0, false);
+        while (g.attackAge + dt < saberRelease)
+            g.step(1, 0, false);
+        assert(!g.shots.size);
+        g.step(1, 0, false);
+        assert(g.shots.size == 1 && g.signatureEvolved() == evolved);
+        const auto &shot = g.shots.list[0];
+        assert(shot.kind == ShotKind::RedTiger && shot.damage == (evolved ? 64 : 17) * 1.25);
+        assert(std::abs(std::atan2(shot.vy, shot.vx) - g.poseHeading()) < 1e-6);
+    }
+    {
+        Game g(6);
+        Point north{0, -120};
+        g.spawn(2, &north);
+        g.gear[0].timer = 0;
+        g.step(0, 0, false);
+        assert(g.poseHeading() == -pi / 2);
+        // During a normal wind-up, facing can differ from movement.
+        for (int i = 0; i < 17; ++i)
+            g.step(1, 0, true);
+        assert(g.shots.size == tigerCount && g.shots.list[2].vy < 0 && std::abs(g.shots.list[2].vx) < 1e-6);
+    }
+    Game g(6);
+    Point front{250, 0}, rear{-90, 0};
+    auto *a = g.spawn(2, &front);
+    auto *b = g.spawn(2, &rear);
+    a->hp = b->hp = 500;
+    g.step(1, 0, true);
+    assert(g.ultimateCd == 26 && a->hp == 500 && b->hp == 500 && !g.shots.size);
+    while (g.attackAge + dt < saberRelease)
+        g.step(0, 0, true);
+    g.step(0, 0, true);
+    assert(g.shots.size == 5);
+    for (int i = 0; i < tigerCount; ++i)
+    {
+        const auto &s = g.shots.list[i];
+        assert(s.kind == ShotKind::TigerPack && s.damage == 85 && s.vx > 0);
+        assert(std::abs(std::atan2(s.vy, s.vx) - (i - 2) * 16 * pi / 180) < 1e-6);
+    }
+    const double life = g.shots.list[0].life;
+    g.pause();
+    g.step(0, 1, true);
+    assert(g.shots.list[0].life == life);
+    g.pause();
+    for (int i = 0; i < 45; i++)
+        g.step(0, 1, true);
+    assert(g.shots.size == 5 && a->hp == 415 && b->hp == 500);
+    for (int i = 0; i < 15; i++)
+        g.step(0, 1, true);
+    assert(!g.shots.size && g.ultimateCd > 0);
+}
+
 int main()
 {
+    testSunJian();
+    testZhangJiao();
+    for (int id = 0; id < int(std::size(data::heroes)); ++id)
+    {
+        Game g(id);
+        if (data::weapons[g.hero.first].shot == ShotKind::RedTiger)
+            continue; // Five moving hitboxes are covered in testSunJian.
+        g.gear[0].timer = 5;
+        g.step(0, -1, true);
+        assert(g.effectCount == 1 && g.effects[0].kind == Effect::Ultimate);
+        const auto &cast = g.effects[0];
+        assert(cast.value == g.hero.first && cast.size == g.hero.skill.radius && cast.arc == g.hero.skill.arc);
+        assert(std::abs(cast.angle + pi / 2) < 1e-6);
+        const auto start = g.p;
+        for (int i = 0; i < 32; ++i)
+            g.step(1, 0, true);
+        assert(g.effectCount == 1 && cast.age > .5 && cast.p.x == start.x && cast.p.y == start.y);
+        assert(g.p.x > start.x && std::abs(cast.angle + pi / 2) < 1e-6);
+        g.pause();
+        double age = cast.age;
+        g.step(1, 0, true);
+        assert(cast.age == age);
+        g.pause();
+        for (int i = 0; i < 50; ++i)
+            g.step(0, 0, true);
+        assert(g.effectCount == 0 && g.ultimateCd > 0);
+    }
+    {
+        Game g;
+        g.effectCount = int(std::size(g.effects));
+        for (auto &effect : g.effects)
+            effect.kind = Effect::Hit;
+        g.step(0, 0, true);
+        assert(g.effects[0].kind == Effect::Ultimate);
+    }
+    {
+        Game g;
+        g.gear[0].timer = 5;
+        for (int i = 0; i < data::smoke_nearbyEnemies; ++i)
+        {
+            const double angle = i * 2 * pi / data::smoke_nearbyEnemies;
+            Point at{90 * std::cos(angle), 90 * std::sin(angle)};
+            g.spawn(0, &at);
+        }
+        g.step(0, 0, false);
+        assert(g.itemCd == data::smoke_cooldown && g.guard == data::smoke_guard);
+        assert(g.effectCount == 1 && g.effects[0].kind == Effect::Smoke);
+        const auto burst = g.effects[0];
+        assert(burst.size == data::smoke_radius);
+        for (int i = 0; i < 32; ++i)
+            g.step(1, 0, false);
+        assert(g.effectCount == 1 && g.effects[0].age > .4);
+        assert(g.effects[0].p.x == burst.p.x && g.p.x > burst.p.x);
+        g.pause();
+        const double age = g.effects[0].age;
+        g.step(1, 0, false);
+        assert(g.effects[0].age == age);
+        g.pause();
+        for (int i = 0; i < 55; ++i)
+            g.step(0, 0, false);
+        assert(g.effectCount == 0 && g.guard > 0 && g.itemCd > 0);
+    }
     {
         Game guan;
         guan.gear[0].timer = 0;
@@ -86,7 +271,7 @@ int main()
         caster.step(0, 1, false);
         assert(caster.shots.size == 1);
         const auto &dragon = caster.shots.list[0];
-        assert(dragon.kind == ShotKind::Dragon && dragon.vy > 600);
+        assert(dragon.kind == (hero ? ShotKind::Imugi : ShotKind::Dragon) && dragon.vy > 600);
         for (int i = 0; i < 42; ++i)
             caster.step(-1, 0, false);
         double damage = data::weapons[caster.hero.first].levels[0].damage * caster.stats.might;
@@ -103,30 +288,61 @@ int main()
         caster.gear[1] = {data::weapons[caster.hero.first].evolution, 1, 0};
         for (int i = 0; i < 16; ++i)
             caster.step(0, 0, false);
-        assert(caster.shots.size == 1 && caster.shots.list[0].kind == ShotKind::Dragon);
-        assert(caster.shots.list[0].vy < 0 && caster.shots.list[0].type == caster.gear[1].id);
+        assert(caster.shots.size == 2);
+        assert(caster.shots.list[0].kind == (hero ? ShotKind::Dragon : ShotKind::Imugi));
+        assert(caster.shots.list[1].kind == (hero ? ShotKind::Imugi : ShotKind::Dragon));
+        assert(caster.shots.list[1].vy < 0 && caster.shots.list[1].type == caster.gear[1].id);
     }
     {
         Game zhao(3);
         Point target{0, 190};
-        zhao.spawn(0, &target);
+        const auto *enemy = zhao.spawn(2, &target);
         zhao.gear[0].timer = 0;
         zhao.step(0, 0, false);
-        assert(zhao.shots.size == 1 && zhao.attackAge == 0);
-        auto &shot = zhao.shots.list[0];
-        const double angle = std::atan2(shot.vy, shot.vx);
-        assert(std::abs(angle - zhao.poseHeading()) < 1e-6 && std::abs(angle - zhao.heading) > 1.);
+        assert(!zhao.shots.size && zhao.attackAge == 0 && !zhao.spearReleased());
+        const double angle = zhao.poseHeading();
+        assert(std::abs(angle - zhao.heading) > 1.);
         zhao.gearCount = 2;
         zhao.gear[1] = {0, 1, 0};
-        zhao.step(-1, 0, false);
-        assert(zhao.attackAge > 0 && std::abs(zhao.poseHeading() - angle) < 1e-6);
-        for (int i = 0; i < 32; ++i)
+        while (zhao.attackAge + dt < spearRelease)
+        {
             zhao.step(-1, 0, false);
-        assert(zhao.poseHeading() == zhao.heading);
+            const double toward = std::atan2(enemy->p.y - zhao.p.y, enemy->p.x - zhao.p.x);
+            assert(zhao.shots.size == 1 && zhao.shots.list[0].kind == ShotKind::Dragon);
+            assert(!zhao.spearReleased() && std::abs(zhao.poseHeading() - toward) < 1e-6);
+        }
+        zhao.step(-1, 0, false);
+        assert(zhao.shots.size == 2 && zhao.spearReleased());
+        const auto &shot = zhao.shots.list[1];
+        const double released = std::atan2(shot.vy, shot.vx);
+        assert(shot.kind == ShotKind::Spear && std::abs(released - zhao.poseHeading()) < 1e-6);
+        // Check recovery before the next shot starts on the moving cooldown.
+        for (int i = 0; i < 22; ++i)
+            zhao.step(-1, 0, false);
+        assert(zhao.poseHeading() == zhao.heading && !zhao.spearReleased());
+        assert(shot.count == 1 && shot.hits[0] == enemy->slot && std::atan2(shot.vy, shot.vx) == released);
+    }
+    for (bool evolved : {false, true})
+    {
+        Game zhao(3);
+        Point target{250, 0};
+        zhao.spawn(2, &target);
+        int id = evolved ? data::weapons[zhao.hero.first].evolution : zhao.hero.first;
+        int level = data::weapons[id].limit;
+        zhao.gear[0] = {id, level, 0};
+        for (int i = 0; i < 13; ++i)
+            zhao.step(0, 0, false);
+        const auto &a = data::weapons[id].levels[level - 1];
+        assert(zhao.shots.size == (evolved ? 5 : 3));
+        for (const auto &shot : zhao.shots)
+        {
+            assert(shot.kind == ShotKind::Spear && shot.type == id && shot.left == a.pierce);
+            assert(std::abs(std::hypot(shot.vx, shot.vy) - a.speed) < 1e-6);
+        }
     }
     {
         Game liu(2);
-        Point near{95, 0}, far{180, 10}, rear{-45, 0}, side{0, 110};
+        Point near{0, 45}, far{10, 180}, rear{0, -55}, side{110, 0};
         auto *a = liu.spawn(2, &near);
         auto *b = liu.spawn(2, &far);
         auto *behind = liu.spawn(2, &rear);
@@ -135,11 +351,13 @@ int main()
         for (int i = 0; i < 16; ++i)
             liu.step(0, 0, false);
         assert(!liu.shots.size && a->hp == a->total && behind->hp == behind->total);
+        assert(std::abs(liu.poseHeading() - pi / 2) < 1e-6);
         liu.step(0, 0, false);
         assert(liu.shots.size == 1 && liu.shots.list[0].kind == ShotKind::Phoenix);
+        assert(liu.shots.list[0].vy > 0 && std::abs(liu.shots.list[0].vx) < 1e-6);
         // Turning after the release does not redirect a wave already in flight.
         for (int i = 0; i < 18; ++i)
-            liu.step(0, 1, false);
+            liu.step(1, 0, false);
         double damage = data::weapons[liu.hero.first].levels[0].damage;
         assert(a->total - a->hp == damage && b->total - b->hp == damage);
         assert(behind->hp == behind->total && outside->hp == outside->total);
@@ -149,15 +367,150 @@ int main()
         liu.gearCount = 2;
         liu.gear[0] = {0, 1, .1};
         liu.gear[1] = {data::weapons[liu.hero.first].evolution, 1, 0};
+        Point target{0, 190};
+        liu.spawn(2, &target);
         liu.step(0, 0, false);
         assert(liu.attackAge == 0);
         for (int i = 0; i < 20; ++i)
             liu.step(0, -1, false);
         assert(liu.attackAge > .52 * 14 / 16 && liu.gear[1].timer > 0);
-        assert(liu.shots.size == 1 && liu.shots.list[0].kind == ShotKind::Phoenix && liu.shots.list[0].vy < 0);
-        assert(liu.shots.list[0].damage == data::weapons[liu.gear[1].id].levels[0].damage);
+        assert(liu.p.y < 0 && std::abs(liu.poseHeading() - pi / 2) < 1e-6);
+        assert(liu.shots.size == 2 && liu.shots.list[0].kind == ShotKind::Dragon);
+        assert(liu.shots.list[1].kind == ShotKind::Phoenix && liu.shots.list[1].vy > 0);
+        assert(liu.shots.list[1].damage == data::weapons[liu.gear[1].id].levels[0].damage);
     }
-    // The level-up pool contains only the four active signature lines.
+    {
+        Game liu(2);
+        liu.gear[0].timer = 0;
+        liu.step(0, -1, false);
+        assert(liu.poseHeading() == liu.heading); // Patrol still outside wave range.
+        Point left{-140, 0}, right{180, 0};
+        auto *first = liu.spawn(2, &left);
+        liu.spawn(2, &right);
+        liu.step(0, -1, false);
+        assert(std::cos(liu.poseHeading()) < 0);
+        first->alive = false;
+        for (int i = 0; i < 15; ++i)
+            liu.step(0, -1, false);
+        assert(liu.shots.size == 1 && liu.shots.list[0].vx > 0 && liu.shots.list[0].vy > 0);
+        assert(std::abs(std::atan2(liu.shots.list[0].vy, liu.shots.list[0].vx) - liu.poseHeading()) < 1e-6);
+    }
+    for (bool evolved : {false, true})
+    {
+        Game zhuge(4);
+        Point target{0, 190};
+        zhuge.spawn(2, &target);
+        const int id = evolved ? data::weapons[zhuge.hero.first].evolution : zhuge.hero.first;
+        zhuge.gear[0] = {id, 1, 0};
+        zhuge.step(0, 0, false);
+        while (zhuge.attackAge + dt < windRelease)
+            zhuge.step(-1, 0, false);
+        assert(!zhuge.shots.size && !zhuge.spearReleased());
+        zhuge.step(-1, 0, false);
+        assert(zhuge.shots.size == (evolved ? 5 : 1) && !zhuge.spearReleased());
+        const auto &center = zhuge.shots.list[zhuge.shots.size / 2];
+        assert(center.kind == ShotKind::Wind && std::abs(std::atan2(center.vy, center.vx) - zhuge.poseHeading()) < 1e-6);
+        assert(center.left == (evolved ? 9 : 6) && center.force == (evolved ? 790 : 420) * 1.5);
+        assert(zhuge.signatureEvolved() == evolved);
+    }
+    {
+        Game zhuge(4);
+        auto *gem = zhuge.gems.add();
+        gem->p = {600, 0};
+        Point target{0, 170};
+        auto *enemy = zhuge.spawn(2, &target);
+        enemy->hp = 200;
+        zhuge.step(0, 0, true);
+        assert(gem->magnet && gem->p.x < 600);
+        assert(enemy->hp == 140 && enemy->ky > 0 && zhuge.ultimateCd == 32);
+    }
+    for (bool evolved : {false, true})
+    {
+        Game cao(5);
+        Point target{0, 240};
+        cao.spawn(2, &target);
+        const auto &sword = data::weapons[cao.hero.first];
+        assert(sword.limit == 8 && sword.requiresId == 3);
+        cao.gear[0] = {evolved ? sword.evolution : cao.hero.first, 1, 0};
+        cao.step(0, 0, false);
+        while (cao.attackAge + dt < saberRelease)
+            cao.step(-1, 0, false);
+        assert(!cao.shots.size && !cao.spearReleased());
+        cao.step(-1, 0, false);
+        assert(cao.shots.size == (evolved ? 3 : 1) && cao.signatureEvolved() == evolved);
+        const auto &center = cao.shots.list[cao.shots.size / 2];
+        assert(std::abs(std::atan2(center.vy, center.vx) - cao.poseHeading()) < 1e-6);
+        for (auto &s : cao.shots)
+            assert(s.kind == ShotKind::AzurePhoenix && s.damage == (evolved ? 44 : 16) * 1.25);
+        if (evolved)
+            assert(cao.shots.list[0].vx > center.vx && center.vx > cao.shots.list[2].vx);
+    }
+    {
+        Game cao(5);
+        Point north{0, -185}, south{0, 185};
+        auto *a = cao.spawn(2, &north);
+        auto *b = cao.spawn(2, &south);
+        a->hp = b->hp = 200;
+        cao.step(0, 0, true);
+        assert(a->hp == 104 && b->hp == 104 && a->ky < 0 && b->ky > 0 && cao.ultimateCd == 30);
+    }
+    // Exercise every legal four-item loadout for each general.
+    constexpr ShotKind attacks[] = {ShotKind::Dragon, ShotKind::Imugi, ShotKind::Phoenix,
+                                    ShotKind::Spear, ShotKind::Wind, ShotKind::AzurePhoenix, ShotKind::RedTiger};
+    constexpr int heroes = int(std::size(data::heroes));
+    static_assert(heroes == std::size(attacks));
+    for (int hero = 0; hero < heroes; ++hero)
+        for (unsigned mask = 1; mask < (1u << heroes); ++mask)
+            for (bool evolved : {false, true})
+            {
+                if (!(mask & (1u << hero)) || std::popcount(mask) != data::maxWeapons)
+                    continue;
+                Game g(hero);
+                auto choose = [&](Offer item) {
+                    g.queued = g.offerCount = 1;
+                    g.state = State::Choice;
+                    g.offers[0] = item;
+                    g.choose(0);
+                };
+                for (int i = 0; i < heroes; ++i)
+                {
+                    if (i == hero || !(mask & (1u << i)))
+                        continue;
+                    const auto &other = data::heroes[i];
+                    choose({Offer::Gear, other.first, 1});
+                    if (evolved)
+                    {
+                        const auto &w = data::weapons[other.first];
+                        g.gear[g.gearCount - 1].level = w.limit;
+                        choose({Offer::Boost, w.requiresId, 1});
+                    }
+                }
+                assert(g.gearCount == 4 && !g.signatureEvolved());
+                Point target{0, 310};
+                g.spawn(2, &target);
+                for (int i = 0; i < 47; ++i)
+                    g.step(0, 0, false);
+                assert(g.attackAge > 0 && g.attackAge < .52);
+                for (int i = 0; i < g.effectCount; ++i)
+                    assert(g.effects[i].kind != Effect::Sweep);
+                for (int i = 0; i < int(std::size(attacks)); ++i)
+                {
+                    const int base = data::heroes[i].first;
+                    const int id = evolved && i != hero ? data::weapons[base].evolution : base;
+                    const auto &a = data::weapons[id].levels[0];
+                    int count = 0;
+                    for (const auto &shot : g.shots)
+                        if (shot.type == id)
+                        {
+                            assert(shot.kind == attacks[i] && shot.vy > 0);
+                            const double bonus = g.hero.trait == Trait::stillDamage ? g.hero.bonus : 1;
+                            assert(shot.damage == a.damage * bonus * g.stats.might);
+                            ++count;
+                        }
+                    assert(count == (mask & (1u << i) ? a.count : 0));
+                }
+            }
+    // The level-up pool contains only the active signature lines.
     bool starter[std::size(data::weapons)]{};
     for (const auto &hero : data::heroes)
         starter[hero.first] = true;
@@ -193,10 +546,41 @@ int main()
                 g.choose(0);
         }
     }
-    for (int i = 0; i < 8; i++)
+    // Neither max level by itself nor another general's evolution unlocks gold hair.
+    for (int i = 0; i < int(std::size(data::heroes)); ++i)
+    {
+        Game g(i);
+        assert(!g.signatureEvolved());
+        const int own = g.hero.first, other = data::heroes[(i + 1) % std::size(data::heroes)].first;
+        g.gearCount = 2;
+        g.gear[0] = {own, data::weapons[own].limit, 0};
+        g.gear[1] = {other, data::weapons[other].limit, 0};
+        assert(!g.signatureEvolved());
+        auto evolve = [&](int weapon) {
+            g.queued = g.offerCount = 1;
+            g.state = State::Choice;
+            g.offers[0] = {Offer::Boost, data::weapons[weapon].requiresId, 1};
+            g.choose(0);
+        };
+        evolve(other);
+        assert(g.gear[1].id == data::weapons[other].evolution && !g.signatureEvolved());
+        assert(g.effects[0].kind == Effect::Heal);
+        evolve(own);
+        const bool phoenix = data::weapons[own].shot == ShotKind::AzurePhoenix;
+        assert(g.effects[1].kind == (phoenix ? Effect::PhoenixRise : Effect::Heal) && !g.ultimateCd);
+        assert(g.gear[1].id == data::weapons[own].evolution && g.signatureEvolved());
+        g.pause();
+        assert(g.signatureEvolved());
+        g.pause();
+        g.step(0, 1, false);
+        assert(g.signatureEvolved());
+    }
+    for (int i = 0; i < int(std::size(data::weapons)); i++)
     {
         Game g;
         auto w = data::weapons[i];
+        if (w.evolution < 0)
+            continue;
         g.gear[0] = {i, w.limit, 0};
         g.queued = 1;
         g.offerCount = 1;
@@ -214,4 +598,5 @@ int main()
     assert(stress.bossSpawned && stress.enemies.size <= 600);
     replay(0);
     replay(2);
+    replay(2, true);
 }

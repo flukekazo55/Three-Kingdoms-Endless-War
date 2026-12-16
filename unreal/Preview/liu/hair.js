@@ -19,6 +19,7 @@ function lock(s, c, rows, depth = 0.65) {
 }
 
 export function hair(s) {
+  s.hair = true;
   s.loft(chestnut, [
     [174, 595, 1, -32, 1],
     [197, 581, 105, -30, 96],
@@ -123,12 +124,14 @@ export function hair(s) {
   ].entries())
     lock(s, i % 2 ? 0x923139 : berry, path, 0.89);
   // Separate ear rims and the clasp of the side ponytail.
+  s.hair = false;
   s.oval(0xf8aa80, 708, 543, 104, 27, 43, 22, 0.51, 25);
   s.oval(0xb55442, 706, 543, 117, 18, 32, 12, 0.52, 22);
   s.oval(0xffac85, 698, 558, 122, 14, 21, 8, 0.64);
   s.oval(0xffbd90, 391, 481, 64, 17, 32, 17);
   s.oval(gold, 718, 583, 50, 34, 27, 33, -0.45, 30);
   s.oval(bronze, 711, 587, 46, 38, 14, 31, -0.35, 24);
+  s.hair = true;
   lock(s, berry, [
     [698, 478, 102, 10],
     [677, 536, 154, 20],
@@ -158,6 +161,7 @@ export function hair(s) {
 }
 
 export function fringe(s) {
+  s.hair = true;
   lock(
     s,
     red,
@@ -194,6 +198,7 @@ export function fringe(s) {
 }
 
 export function tail(s) {
+  s.hair = true;
   lock(s, berry, [
     [719, 589, 43, 10],
     [762, 640, 30, 25],

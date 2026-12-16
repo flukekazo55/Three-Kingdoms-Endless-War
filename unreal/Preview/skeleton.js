@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The runtime instances parts in joint space. A glTF skin needs one common
 // bind space, with the scale folded into positions instead of the root bone.
-export function createArmature(model, nodes, { crossArt, dragon = [] }) {
+export function createArmature(model, nodes, { waveArt, waveName, dragon = [] }) {
   const scale = model.root.scale.x * 0.01;
   const used = new Set([model.hem]);
   for (const joint of model.joints) for (let n = joint; n; n = n.parent) used.add(n);
@@ -19,13 +19,17 @@ export function createArmature(model, nodes, { crossArt, dragon = [] }) {
   cloth.computeBoundingBox();
   const { min, max } = cloth.boundingBox;
   const anchor = new T.Vector3(0, T.MathUtils.lerp(max.y, min.y, 0.48), 0);
-  const front = model.costume.crest === 'imperial';
+  const front =
+    model.costume.crest === 'imperial' ||
+    model.costume.crest === 'scholar' ||
+    model.costume.crest === 'wei' ||
+    model.costume.crest === 'wu';
   // A portable clip has no simulation to move the projectile. Keep it on
   // its own bone so artists can retime or mute it independently in Blender.
-  const wave = crossArt ? new T.Bone() : null;
+  const wave = waveArt ? new T.Bone() : null;
   const ordered = [...bones.values()];
   if (wave) {
-    wave.name = 'phoenix_cross';
+    wave.name = waveName;
     bones.get(model.root).add(wave);
     ordered.push(wave);
   }
@@ -53,7 +57,7 @@ export function createArmature(model, nodes, { crossArt, dragon = [] }) {
     const head = bones.get(model.head);
     head.rotation.x += front ? 0.28 : 0.29;
     const swing = Math.sin(phase * Math.PI * 2);
-    const lift = clip === 2 ? Math.sin(phase * Math.PI) ** 2 : 0;
+    const lift = clip >= 2 ? Math.sin(phase * Math.PI) ** 2 : 0;
     const drag = clip === 1 ? 0.11 + 0.07 * swing : 0.032 * swing + 0.16 * lift;
     bones.get(model.hem).rotation.set(front || serpent ? -drag : drag, 0, 0.035 * swing);
     const f = clip === 2 ? phase * 16 : 0;
@@ -77,6 +81,13 @@ export function createArmature(model, nodes, { crossArt, dragon = [] }) {
       const open = T.MathUtils.smoothstep(f, 6, 9) - T.MathUtils.smoothstep(f, 13, 15);
       wave.position.set(0, 0.79 - 0.1 * travel, 0.55 + 2.1 * travel);
       wave.scale.setScalar(0.001 + open * (6.2 + 5 * travel));
+      if (waveName === 'jade_gust') wave.rotation.z = -Math.PI / 2;
+      if (waveName === 'azure_phoenix' || waveName === 'red_tiger') {
+        wave.scale.multiplyScalar(f < 8 ? 0.0001 : 1);
+        wave.rotation.set(-0.55, -0.24, -Math.PI / 2);
+        wave.position.x = 0.46 * travel;
+        wave.position.y += (waveName === 'red_tiger' ? -0.26 : 0.32) * travel;
+      }
     }
   }
 
@@ -134,7 +145,7 @@ export function createArmature(model, nodes, { crossArt, dragon = [] }) {
       plane.setAttribute('skinWeight', new T.BufferAttribute(weights, 4));
       plane.setAttribute('color', new T.BufferAttribute(new Float32Array(12).fill(1), 3));
       geometries.push(plane);
-      const map = new T.CanvasTexture(crossArt);
+      const map = new T.CanvasTexture(waveArt);
       map.colorSpace = T.SRGBColorSpace;
       materials.push(new T.MeshBasicMaterial({ map, transparent: true, side: T.DoubleSide, depthWrite: false, vertexColors: true }));
     }
