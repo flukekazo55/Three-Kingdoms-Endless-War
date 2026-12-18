@@ -128,7 +128,7 @@ try {
     phoenix: 'Phoenix',
     ice: 'Spear',
     wind: 'Wind',
-    azure: 'AzurePhoenix',
+    frost: 'IceWave',
     tiger: 'RedTiger',
     lightning: 'Lightning',
   };

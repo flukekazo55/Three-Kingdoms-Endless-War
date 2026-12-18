@@ -120,8 +120,8 @@ void Game::choose(int index)
             for (int j = i + 1; j < gearCount; j++)
                 gear[j - 1] = gear[j];
             gear[gearCount - 1] = {w.evolution, 1, slot.timer};
-            if (slot.id == hero.first && w.shot == ShotKind::AzurePhoenix)
-                fx(p, Effect::PhoenixRise, 158);
+            if (slot.id == hero.first && w.shot == ShotKind::IceWave)
+                fx(p, Effect::IceBloom, 158);
             else
                 fx(p, Effect::Heal, 105);
         }
@@ -520,9 +520,9 @@ void Game::volley(const Cast &cast, double aim)
         auto *s = shots.add();
         if (!s)
             break;
-        // Leave room for the evolved phoenix wings on either side of the aimed bird.
+        // Fan out the three ice waves while keeping the centre blade on target.
         const double spread = pack ? hero.skill.arc * pi / (180 * (tigerCount - 1)) :
-                              cast.kind == ShotKind::AzurePhoenix ? .38 : .18;
+                              cast.kind == ShotKind::IceWave ? .38 : .18;
         double angle = aim + (c - (a.count - 1) * .5) * spread;
         s->kind = cast.kind;
         s->p = p;

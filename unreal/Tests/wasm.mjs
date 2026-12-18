@@ -82,7 +82,16 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
   };
   const axis = (value) => (hero ? Math.round(value * 511) / 512 : 0);
   if (scenario === 'ultimates') {
-    const effects = ['ui-ult-jade', 'ui-ult-roar', 'ui-ult-petal', 'ui-ult-lance', 'ui-ult-vortex', 'ui-azure-', 'ui-tiger-', 'ui-storm-'];
+    const effects = [
+      'ui-ult-jade',
+      'ui-ult-roar',
+      'ui-ult-petal',
+      'ui-ult-lance',
+      'ui-ult-vortex',
+      'ui-ult-glacier',
+      'ui-tiger-',
+      'ui-storm-',
+    ];
     for (const [id, effect] of effects.entries()) {
       select(id);
       g.action(1);
@@ -92,7 +101,7 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
         images.clear();
         g.frame(5 / 60, 0, -1);
       }
-      const match = (key) => key.replace(/^(ui-(?:tiger|azure|storm)-).+$/, '$1');
+      const match = (key) => key.replace(/^(ui-(?:tiger|storm)-).+$/, '$1');
       assert.deepEqual(
         [
           ...new Set(
@@ -116,6 +125,7 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
         assert.equal(new Set(parts.map((s) => Math.round(s.x + s.w / 2))).size, 5);
       }
       if (id === 5) {
+        assert.ok(drawn().includes('ui-ult-rime'));
         assert.equal(parts.length, 7);
         assert.ok(parts.some((s) => s.x < 450) && parts.some((s) => s.x > 650));
       }
@@ -210,7 +220,7 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
   }
   if (hero === 5 || hero === 6 || hero === 7) {
     const [name, effect, gear, evolved, seed, choices, evolutionTick, level] = {
-      5: ['cao-cao', /^ui-azure-[0-7]$/, 'seven-star-sword', 'celestial-phoenix', 43, '002200212120222101102', 20413, 20],
+      5: ['cao-cao', /^ui-ice-[0-7]$/, 'seven-star-sword', 'glacial-star-blade', 5, '001211012000222212201', 18018, 20],
       6: ['sun-jian', /^ui-tiger-(?:left-)?[0-7]$/, 'tiger-saber', 'blazing-tiger', 22, '00000000110012121', 16450, 16],
       7: ['lu-bu', /^ui-bolt-[0-7]$/, 'sky-halberd', 'thunder-halberd', 1, '00101102112002120002011', 20606, 22],
     }[hero];
@@ -246,6 +256,7 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
     images.clear();
     g.frame(1 / 60, 0, 0);
     assert.ok(drawn().includes('ui-gold-face-' + name));
+    if (hero === 5) assert.ok(drawn().includes('ui-ult-glacier'));
     g.action(3);
     g.frame(0, 0, 0);
     assert.ok(drawn().includes('icon-' + evolved));

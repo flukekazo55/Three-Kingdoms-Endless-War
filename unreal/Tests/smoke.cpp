@@ -624,7 +624,7 @@ int main()
         const auto &center = cao.shots.list[cao.shots.size / 2];
         assert(std::abs(std::atan2(center.vy, center.vx) - cao.poseHeading()) < 1e-6);
         for (auto &s : cao.shots)
-            assert(s.kind == ShotKind::AzurePhoenix && s.damage == (evolved ? 44 : 16) * 1.25);
+            assert(s.kind == ShotKind::IceWave && s.damage == (evolved ? 44 : 16) * 1.25);
         if (evolved)
             assert(cao.shots.list[0].vx > center.vx && center.vx > cao.shots.list[2].vx);
     }
@@ -634,12 +634,28 @@ int main()
         auto *a = cao.spawn(2, &north);
         auto *b = cao.spawn(2, &south);
         a->hp = b->hp = 200;
+        auto *far = cao.gems.add();
+        far->p = {600, 0};
+        far->value = 2;
+        Point east{225, 0};
+        cao.spawn(0, &east)->hp = 1;
         cao.step(0, 0, true);
         assert(a->hp == 104 && b->hp == 104 && a->ky < 0 && b->ky > 0 && cao.ultimateCd == 30);
+        // The sweep's own drop and a crystal outside the damage radius are pulled in together.
+        assert(cao.kills == 1 && cao.gems.size == 2 && far->magnet && far->p.x < 600);
+        assert(cao.gems.list[1].magnet && cao.gems.list[1].p.x < east.x);
+        auto *later = cao.gems.add();
+        later->p = {0, 600};
+        later->value = 1;
+        cao.step(0, 0, true);
+        assert(!later->magnet && later->p.y == 600 && a->hp == 104);
+        for (int i = 0; i < 55; ++i)
+            cao.step(0, 0, false);
+        assert(cao.xp == 2 + data::foes[0].xp && cao.gems.size == 1 && !cao.gems.list[0].magnet);
     }
     // Exercise every legal four-item loadout for each general.
     constexpr ShotKind attacks[] = {ShotKind::Dragon, ShotKind::Imugi, ShotKind::Phoenix,
-                                    ShotKind::Spear, ShotKind::Wind, ShotKind::AzurePhoenix, ShotKind::RedTiger,
+                                    ShotKind::Spear, ShotKind::Wind, ShotKind::IceWave, ShotKind::RedTiger,
                                     ShotKind::Lightning};
     constexpr int heroes = int(std::size(data::heroes));
     static_assert(heroes == std::size(attacks));
@@ -751,8 +767,8 @@ int main()
         assert(g.gear[1].id == data::weapons[other].evolution && !g.signatureEvolved());
         assert(g.effects[0].kind == Effect::Heal);
         evolve(own);
-        const bool phoenix = data::weapons[own].shot == ShotKind::AzurePhoenix;
-        assert(g.effects[1].kind == (phoenix ? Effect::PhoenixRise : Effect::Heal) && !g.ultimateCd);
+        const bool frost = data::weapons[own].shot == ShotKind::IceWave;
+        assert(g.effects[1].kind == (frost ? Effect::IceBloom : Effect::Heal) && !g.ultimateCd);
         assert(g.gear[1].id == data::weapons[own].evolution && g.signatureEvolved());
         g.pause();
         assert(g.signatureEvolved());

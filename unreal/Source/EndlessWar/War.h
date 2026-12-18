@@ -42,7 +42,7 @@ enum class ShotKind
     Dragon,
     Imugi,
     Wind,
-    AzurePhoenix,
+    IceWave,
     RedTiger,
     TigerPack,
     Lightning,
@@ -51,7 +51,7 @@ enum class ShotKind
 };
 constexpr bool isVolley(ShotKind kind)
 {
-    return kind == ShotKind::Spear || kind == ShotKind::Wind || kind == ShotKind::AzurePhoenix ||
+    return kind == ShotKind::Spear || kind == ShotKind::Wind || kind == ShotKind::IceWave ||
            kind == ShotKind::RedTiger || kind == ShotKind::Lightning;
 }
 constexpr bool isSpirit(ShotKind kind) { return kind == ShotKind::Dragon || kind == ShotKind::Imugi; }
@@ -162,7 +162,7 @@ enum class Effect
     Sweep,
     Slam,
     Ultimate,
-    PhoenixRise,
+    IceBloom,
     Smoke,
     Shock,
     Hit,
@@ -177,7 +177,7 @@ struct Fx
     int value;
     double duration() const
     {
-        if (kind == Effect::PhoenixRise)
+        if (kind == Effect::IceBloom)
             return .9;
         return kind == Effect::Smoke ? 1.35 : kind == Effect::Ultimate ? 1.25 : .4;
     }
@@ -318,7 +318,7 @@ struct Game
         int level = 1, targetSlot = -1;
         double release() const
         {
-            if (kind == ShotKind::AzurePhoenix || kind == ShotKind::RedTiger ||
+            if (kind == ShotKind::IceWave || kind == ShotKind::RedTiger ||
                 kind == ShotKind::Lightning || kind == ShotKind::TigerPack)
                 return saberRelease;
             if (kind == ShotKind::Wind)

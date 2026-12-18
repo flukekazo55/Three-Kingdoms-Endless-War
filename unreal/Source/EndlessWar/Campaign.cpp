@@ -137,11 +137,13 @@ static void eightGates(Canvas &c, double x, double y, double r, double t, double
               w, w * .5, fade, a + pi * .62);
     }
 }
-static void azurePhoenix(Canvas &c, double x, double y, double angle, double size, double age, double alpha)
+static void iceWave(Canvas &c, double x, double y, double angle, double size, double age, double alpha)
 {
-    constexpr const char *wings[] = {"ui-azure-0", "ui-azure-1", "ui-azure-2", "ui-azure-3",
-                                     "ui-azure-4", "ui-azure-5", "ui-azure-6", "ui-azure-7"};
-    stamp(c, wings[int(age * 24) % 8], x, y, size, size, alpha, angle);
+    constexpr const char *frames[] = {"ui-ice-0", "ui-ice-1", "ui-ice-2", "ui-ice-3",
+                                      "ui-ice-4", "ui-ice-5", "ui-ice-6", "ui-ice-7"};
+    // The cutting edge sits ahead of the frost trail. Centre the blade on the moving hitbox.
+    stamp(c, frames[int(age * 24) % 8], x - .13 * size * std::cos(angle), y - .13 * size * std::sin(angle),
+          size, size, alpha, angle);
 }
 static void lightning(Canvas &c, double x, double y, double angle, double length, double age, double alpha)
 {
@@ -170,28 +172,38 @@ static void redTiger(Canvas &c, double x, double y, double angle, double size, d
     stamp(c, mirror ? left[stride] : right[stride], x, y, size, size, alpha,
           mirror ? angle - std::copysign(pi, angle) : angle);
 }
-static void ascension(Canvas &c, double x, double y, double r, double t, double fade)
+static void glacialCrown(Canvas &c, double x, double y, double r, double t, double fade)
 {
-    // A rising flock expands from the cast point. Stagger each launch and wing beat.
+    const double spread = r * (1 - std::pow(1 - t, 16));
+    stamp(c, "ui-ult-rime", x, y, 2.12 * spread, 2.12 * spread * tilt, fade);
+    // Seven spikes erupt in pairs from back to front. Anchor each base to the frozen ground.
     for (int i = 0; i < 7; ++i)
     {
-        const double u = std::max(0., (t - i * .023) * 1.14);
-        if (u <= 0 || u >= 1)
+        const int row = (i + 1) / 2;
+        const double a = -pi / 2 + (i % 2 ? -1 : 1) * row * 2 * pi / 7;
+        const double u = std::clamp((t - .041 * row) * 6.6, 0., 1.);
+        if (u <= 0)
             continue;
-        const double angle = i * 2 * pi / 7 + 2.5 * u;
-        const double d = r * (.22 + .73 * (1 - std::exp(-6 * u)));
-        const double px = x + d * std::cos(angle), py = y + tilt * d * std::sin(angle) - 310 * u * u;
-        const double size = r * (.39 + .19 * std::sin(u * pi)) * std::min(1., u * 7);
-        const double opacity = std::min(fade, (1 - u) * 4) * clearance(px, py, size * .32);
-        const double turn = std::atan2(tilt * std::sin(angle + 1.1) - 2.9 * u, std::cos(angle + 1.1));
-        stamp(c, "ui-ult-frost", px, py, size * 1.33, size * 1.33, opacity * .48, 6 * u);
-        azurePhoenix(c, px, py, turn, size, u + i * .08, opacity);
-        for (int j = 1; j <= 3; ++j)
-        {
-            const double a = angle - j * .15, w = size * (.31 - .055 * j);
-            stamp(c, "ui-ult-spark", x + d * std::cos(a), y + tilt * d * std::sin(a) - 310 * u * u + j * 33 * u,
-                  w, w, opacity * .76, a);
-        }
+        const double rise = 1 - std::pow(1 - u, 3) + .10 * std::sin(pi * u);
+        // Shorten the rear spike so its tip clears the timer and inn health bar.
+        const double height = row == 0 ? .40 : .53 - .066 * row;
+        const double h = r * height * rise * std::min(1., (1 - t) * 3.4);
+        const double lean = .31 * std::cos(a);
+        const double px = x + .79 * r * std::cos(a), py = y + (row == 0 ? .63 : .79) * r * tilt * std::sin(a);
+        const double cx = px + .34 * h * std::sin(lean), cy = py - .34 * h * std::cos(lean);
+        stamp(c, "ui-ult-frost", px, py, h * 1.6, h, (1 - u) * fade);
+        stamp(c, "ui-ult-glacier", cx, cy, h, h, fade * clearance(cx, cy, h * .31), lean);
+    }
+    // Flecks converge on the moving general, even when he leaves the impact site.
+    for (int i = 0; i < 28; ++i)
+    {
+        const double u = std::clamp((t - (i % 7) * .044) * 1.45, 0., 1.);
+        const double a = i * 2.4 + .65 * u;
+        const double d = r * (.78 + .07 * (i % 5));
+        const double px = std::lerp(x + d * std::cos(a), sx(0), u * u);
+        const double py = std::lerp(y + tilt * d * std::sin(a), sy(0) - 20, u * u);
+        const double w = (17 + 7 * (i % 4)) * std::sin(pi * u);
+        stamp(c, "ui-ult-frost", px, py - 2 * w, w, w, fade, a + 5 * u);
     }
 }
 static void drawUltimate(Canvas &c, const Fx &f, Point player)
@@ -202,9 +214,9 @@ static void drawUltimate(Canvas &c, const Fx &f, Point player)
     const bool fan = kind == ShotKind::Spear;
     const double ox = fan ? .46 * r * std::cos(f.angle) : 0, oy = fan ? .46 * r * tilt * std::sin(f.angle) : 0;
     stamp(c, "ui-ult-shade", x + ox, y + oy, r * (fan ? 1.6 : 2.9), r * (fan ? 1.3 : 2.3), fade * .68);
-    if (kind == ShotKind::AzurePhoenix)
+    if (kind == ShotKind::IceWave)
     {
-        ascension(c, x, y, r, t, fade);
+        glacialCrown(c, x, y, r, t, fade);
         return;
     }
     if (kind == ShotKind::Wind)
@@ -670,10 +682,10 @@ void Campaign::menu(Canvas &c)
         const double t = (showcase - saberRelease) / (.52 - saberRelease);
         redTiger(c, 379 + t * 126, 333 + t * 91, .4, 141 + t * 159, t * .35, (1 - t) * 3);
     }
-    if (weapon.shot == ShotKind::AzurePhoenix && showcase >= saberRelease && showcase < .52)
+    if (weapon.shot == ShotKind::IceWave && showcase >= saberRelease && showcase < .52)
     {
         const double t = (showcase - saberRelease) / (.52 - saberRelease);
-        azurePhoenix(c, 396 + t * 143, 332 + t * 87, .45, 128 + t * 134, t * .35, (1 - t) * 3);
+        iceWave(c, 396 + t * 143, 332 + t * 87, .45, 128 + t * 134, t * .35, (1 - t) * 3);
     }
     if (weapon.shot == ShotKind::Wind && showcase >= windRelease && showcase < .52)
     {
@@ -747,16 +759,27 @@ void Campaign::menu(Canvas &c)
     {
         c.image({757, 312, 72, 72}, gearIcons[h.first], 1);
         c.label(842, 330, 16, vermilion, "STARTING EQUIPMENT", false);
-        c.label(842, 357, 23, umber, weapon.name, false, 365);
+        if (weapon.shot == ShotKind::IceWave)
+        {
+            c.label(842, 350, 21, umber, weapon.name, false, 365);
+            c.label(842, 372, 16, tea, "Fires a piercing wave of ice.", false, 365);
+        }
+        else
+            c.label(842, 357, 23, umber, weapon.name, false, 365);
         c.image({757, 391, 72, 72}, skillIcons[selected], 1);
         std::snprintf(str, sizeof str, "ULTIMATE    /    %.0fs cooldown", h.skill.cooldown);
         c.label(842, 410, 16, vermilion, str, false);
-        if (h.skill.auraSeconds)
+        if (h.skill.auraSeconds || h.skill.magnet)
         {
             c.label(842, 429, 21, umber, h.ultimate, false, 365);
-            std::snprintf(str, sizeof str, "+%.0f%% speed and +%.0f%% damage for %.0fs",
-                          h.skill.speedBonus * 100, h.skill.damageBonus * 100, h.skill.auraSeconds);
-            c.label(842, 451, 16, tea, str, false, 365);
+            if (h.skill.magnet)
+                c.label(842, 451, 16, tea, "Draws in all dropped EXP crystals.", false, 365);
+            else
+            {
+                std::snprintf(str, sizeof str, "+%.0f%% speed and +%.0f%% damage for %.0fs",
+                              h.skill.speedBonus * 100, h.skill.damageBonus * 100, h.skill.auraSeconds);
+                c.label(842, 451, 16, tea, str, false, 365);
+            }
         }
         else
             c.label(842, 438, 23, umber, h.ultimate, false, 365);
@@ -985,13 +1008,13 @@ void Campaign::hud(Canvas &c)
             redTiger(c, x, y, angle, size, age + (pack ? (s.slot % tigerCount) * .04 : 0), std::min(1., s.life * 8));
             continue;
         }
-        if (s.kind == ShotKind::AzurePhoenix)
+        if (s.kind == ShotKind::IceWave)
         {
             const double age = weapons[s.type].levels[0].lifetime - s.life;
             const double angle = std::atan2(s.vy * tilt, s.vx);
             const double scale = weapons[s.type].levels[0].count > 1 ? 2.35 : 3.25;
             const double size = scale * s.r * zoom * std::min(1., .52 + age * 5);
-            azurePhoenix(c, x, y, angle, size, age, std::min(1., s.life * 8));
+            iceWave(c, x, y, angle, size, age, std::min(1., s.life * 8));
             continue;
         }
         if (s.kind == ShotKind::Wind)
@@ -1051,10 +1074,10 @@ void Campaign::hud(Canvas &c)
             drawSlam(c, f, g.p);
             continue;
         }
-        if (f.kind == Effect::PhoenixRise)
+        if (f.kind == Effect::IceBloom)
         {
             // Mark the moment the hair changes without spending the ultimate or applying another hit.
-            ascension(c, x, y, f.size * zoom, t, std::min(1., (1 - t) * 2.6));
+            glacialCrown(c, x, y, f.size * zoom, t, std::min(1., (1 - t) * 2.6));
             continue;
         }
         if (f.kind == Effect::Hit)

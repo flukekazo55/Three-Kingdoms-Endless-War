@@ -84,7 +84,7 @@ export function createArmature(model, nodes, { waveArt, waveName, dragon = [] })
         wave.position.set(-0.06 + 0.24 * travel, 0.67, 1.14 + 2.1 * travel);
         wave.rotation.set(-0.57, -1.35, 0, 'YXZ');
       }
-      if (waveName === 'azure_phoenix' || waveName === 'red_tiger') {
+      if (waveName === 'ice_wave' || waveName === 'red_tiger') {
         wave.scale.multiplyScalar(f < 8 ? 0.0001 : 1);
         wave.rotation.set(-0.55, -0.24, -Math.PI / 2);
         wave.position.x = 0.46 * travel;

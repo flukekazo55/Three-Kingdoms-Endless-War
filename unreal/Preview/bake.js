@@ -6,7 +6,7 @@ import { courtyard as paving } from './dong/paving';
 import { restSaber } from './saber';
 import { stormFrame } from './lu/storm';
 import { redTiger } from './sun/tiger';
-import { bluePhoenix } from './cao/phoenix';
+import { iceWave, glacier, frostCracks } from './cao/ice';
 import { restZhuge } from './zhuge/general';
 import { paintGust } from './zhuge/wind';
 import { paintCross } from './liu/wave';
@@ -77,11 +77,13 @@ export async function bake() {
   const serpent = imugi();
   await bakeDragon(renderer, dragon, 'jade');
   await bakeDragon(renderer, serpent, 'imugi');
-  const phoenix = bluePhoenix();
+  const ice = iceWave();
   for (let i = 0; i < 8; i++) {
-    const bird = i ? bluePhoenix((i * Math.PI) / 4) : phoenix;
-    await window.writeAsset('ui-azure-' + i + '.png', bird.toDataURL().split(',')[1]);
+    const wave = i ? iceWave(i) : ice;
+    await window.writeAsset('ui-ice-' + i + '.png', wave.toDataURL().split(',')[1]);
   }
+  await window.writeAsset('ui-ult-glacier.png', glacier().toDataURL().split(',')[1]);
+  await window.writeAsset('ui-ult-rime.png', frostCracks().toDataURL().split(',')[1]);
   const lightning = stormFrame(0);
   for (let i = 0; i < 8; i++) {
     const bolt = i ? stormFrame(i) : lightning;
@@ -116,7 +118,7 @@ export async function bake() {
             : key === 'char-zhuge-liang'
               ? { waveArt: gust, waveName: 'jade_gust' }
               : key === 'char-cao-cao'
-                ? { waveArt: phoenix, waveName: 'azure_phoenix' }
+                ? { waveArt: ice, waveName: 'ice_wave' }
                 : key === 'char-sun-jian'
                   ? { waveArt: tiger, waveName: 'red_tiger' }
                   : key === 'char-lu-bu'

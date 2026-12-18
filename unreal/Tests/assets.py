@@ -100,7 +100,7 @@ def check_skin(doc, binary):
         dragon, = effects
         assert dragon["attributes"] == attrs and len(spirit) == 12 and spirit_vertices > 0
         return count - spirit_vertices  # The moving dragon casts no shadow on the idle costume.
-    if names & {"phoenix_cross", "jade_gust", "azure_phoenix", "red_tiger", "crimson_bolt"}:
+    if names & {"phoenix_cross", "jade_gust", "ice_wave", "red_tiger", "crimson_bolt"}:
         wave, = effects
         assert wave["attributes"] == attrs and doc["accessors"][wave["indices"]]["count"] == 6
         assert doc["materials"][wave["material"]]["alphaMode"] == "BLEND"
@@ -198,7 +198,7 @@ def check_attack(hero, doc, binary, action="Attack"):
         flight = samples("crimson_bolt", "translation")
         assert 1.1 < flight[8][2] < 1.2 and flight[13][2] - flight[8][2] > 1
     if hero in ("char-cao-cao", "char-sun-jian"):
-        wave = "red_tiger" if hero == "char-sun-jian" else "azure_phoenix"
+        wave = "red_tiger" if hero == "char-sun-jian" else "ice_wave"
         assert parents["sword_R"] == "wrist_R" and parents[wave] == "root"
         arm = ("shoulder_R", "elbow_R", "wrist_R")
         saber_swings[hero] = [samples(joint, "rotation") for joint in arm]
@@ -320,7 +320,7 @@ def check_court_variant(hero, variant):
     else:
         assert not doc.get("animations")
         nodes = {n["name"]: n for n in doc["nodes"] if "name" in n}
-        assert not nodes.keys() & {"halberd_R", "fan_R", "jade_gust", "sword_R", "azure_phoenix", "red_tiger", "crimson_bolt"}
+        assert not nodes.keys() & {"halberd_R", "fan_R", "jade_gust", "sword_R", "ice_wave", "red_tiger", "crimson_bolt"}
         for side, direction in (("R", -1), ("L", 1)):
             for part in ("elbow", "wrist", "palm", "fingers", "tips"):
                 node = nodes[part + "_" + side]
@@ -382,10 +382,10 @@ choices = {key for key in art if key.startswith("ui-choice-")}
 assert len(choices) == 17 and {"ui-choice-sky-halberd", "ui-choice-tiger-saber", "ui-choice-heal", "ui-choice-feather-fan", "ui-choice-seven-star-sword"} <= choices
 assert {"ui-wind-gust", "ui-wind-leaf", "ui-ult-vortex"} <= art
 assert all(f"ui-tiger-{face}{i}" in art for face in ("", "left-") for i in range(8))
-for effect in ("bolt", "storm"):
+for effect in ("bolt", "storm", "ice"):
     frames = [f"ui-{effect}-{i}" for i in range(8)]
     assert set(frames) <= art and len({(root / f"{f}.png").read_bytes() for f in frames}) == 8
-assert all(f"ui-azure-{i}" in art for i in range(8))
+assert {"ui-ult-glacier", "ui-ult-rime", "icon-glacial-star-blade", "icon-ultimate-cao-cao"} <= art
 assert all(f"ui-ult-gate-{i}" in art for i in range(8))
 for key in choices:
     with (root / f"{key}.png").open("rb") as badge:

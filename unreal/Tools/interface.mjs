@@ -246,8 +246,8 @@ for (const [key, source, tint] of [
   ['blazing-tiger', 'tiger-saber', '#d25208'],
   ['ultimate-sun-jian', 'ui-tiger-0', '#4f1128'],
   ['seven-star-sword', 'seven-star-sword', '#663591'],
-  ['celestial-phoenix', 'seven-star-sword', '#0961ce'],
-  ['ultimate-cao-cao', 'ui-azure-0', '#162e67'],
+  ['glacial-star-blade', 'ui-ice-0', '#114582'],
+  ['ultimate-cao-cao', 'ui-ult-glacier', '#162e67'],
 ]) {
   const icon = await sharp(out + '/' + source + '.png')
     .trim()

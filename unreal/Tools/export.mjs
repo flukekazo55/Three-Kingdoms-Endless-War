@@ -19,7 +19,7 @@ try {
   await page.exposeFunction('writeAsset', async (name, bytes) => {
     if (!/^[a-z0-9.-]+$/.test(name) || name.includes('..')) throw Error('invalid name');
     const data = Buffer.from(bytes, 'base64');
-    if (name === 'terrain-luoyang.png' || /^ui-(bolt|storm)-/.test(name)) {
+    if (name === 'terrain-luoyang.png' || /^ui-(bolt|storm|ice|ult-rime|ult-glacier)\b/.test(name)) {
       await sharp(data)
         .png({ palette: true, colours: 256, dither: 0.42, effort: 7 })
         .toFile(out + '/' + name);

@@ -9,7 +9,7 @@ import { jadeDragon } from '../Preview/guan/dragon';
 import { imugi } from '../Preview/zhang/imugi';
 import { paintCross } from '../Preview/liu/wave';
 import { paintGust } from '../Preview/zhuge/wind';
-import { bluePhoenix } from '../Preview/cao/phoenix';
+import { iceWave } from '../Preview/cao/ice';
 import { redTiger } from '../Preview/sun/tiger';
 import { stormFrame } from '../Preview/lu/storm';
 import { sculpt } from './faces';
@@ -22,7 +22,7 @@ const fx = {
   'liu-bei': () => ({ waveArt: paintCross(), waveName: 'phoenix_cross' }),
   'zhao-yun': () => ({}),
   'zhuge-liang': () => ({ waveArt: paintGust(), waveName: 'jade_gust' }),
-  'cao-cao': () => ({ waveArt: bluePhoenix(), waveName: 'azure_phoenix' }),
+  'cao-cao': () => ({ waveArt: iceWave(), waveName: 'ice_wave' }),
   'sun-jian': () => ({ waveArt: redTiger(), waveName: 'red_tiger' }),
   'lu-bu': () => ({ waveArt: stormFrame(0), waveName: 'crimson_bolt' }),
 };
