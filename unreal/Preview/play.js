@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { Keep } from './dong/keep';
+import { groundSize } from '../luoyang.mjs';
+import slamCue from '../Content/Runtime/slam.wav?url';
 import { Streets } from '../../packages/game-engine/src/render/city/streets';
 import { loadCityKit } from '../../packages/game-engine/src/render/city/city-kit';
 import { Motion, ELEVATION } from '../../packages/game-engine/src/render/city/motion';
@@ -35,7 +38,9 @@ let gameTime = 0,
   now = 0,
   lastKills = 0;
 const music = { battle: new Audio(MUSIC.battle), boss: new Audio(MUSIC.boss) };
-const smokeSound = new Audio(smokeCue);
+const smokeSound = new Audio(smokeCue),
+  slamSound = new Audio(slamCue);
+let lastSlams = 0;
 let lastItemCd = 0;
 function save(...p) {
   volume = p[4] / 10;
@@ -106,7 +111,10 @@ const mat = new T.Matrix4();
 const flight = new T.Matrix4().makeRotationX(-Math.PI / 2).multiply(new T.Matrix4().makeRotationZ(1.263));
 const spearScale = new T.Vector3();
 let spears;
+const village = new T.Group();
+scene.add(village);
 let streets,
+  keep,
   previous = 0,
   delta = 0;
 light(scene);
@@ -167,15 +175,15 @@ const game = {
       ctx.restore();
       return;
     }
-    if (w > 600 && k.startsWith('char') && showPortrait(k, x, y, w, h)) return;
+    if (k.startsWith('char-') && api.menuStep() === 2 && showPortrait(k, x, y, w, h)) return;
     const hovered =
       pointer &&
-      (controls.has(k) || (k.startsWith('ui-face-') && !api.state())) &&
+      (controls.has(k) || k.startsWith('ui-banner-') || k.startsWith('ui-map-') || (k.startsWith('ui-face-') && !api.state())) &&
       pointer[0] >= x &&
       pointer[0] <= x + w &&
       pointer[1] >= y &&
       pointer[1] <= y + h;
-    if (hovered) ctx.filter = 'brightness(113%)';
+    if (hovered && a === 1 && (k !== 'ui-muted' || api.state())) ctx.filter = 'brightness(113%)';
     ctx.drawImage(pics[k], x, y, w, h);
     if (hovered) ctx.filter = 'none';
   },
@@ -204,7 +212,13 @@ const game = {
   inn(i, x, y, hp, rebuild) {
     sim.taverns[i] = { x, y, hp, rebuild };
   },
-  world(x, y, t, boss, itemCd) {
+  world(x, y, t, boss, itemCd, secondStage, slams) {
+    if (slams > lastSlams && sfx) {
+      slamSound.volume = sfx;
+      slamSound.currentTime = 0;
+      slamSound.play().catch(() => {});
+    }
+    lastSlams = slams;
     playMusic(boss ? 'boss' : 'battle');
     if (itemCd > lastItemCd && sfx) {
       smokeSound.volume = sfx;
@@ -218,16 +232,33 @@ const game = {
       ctx.fillStyle = '#527c63';
       ctx.globalAlpha = 1;
       ctx.fillRect(0, 0, 1280, 720);
+      if (secondStage)
+        ctx.drawImage(
+          pics['terrain-luoyang'],
+          640 - (groundSize / 2 + x) * 1.2,
+          360 - (groundSize / 2 + y) * 0.875,
+          groundSize * 1.2,
+          groundSize * 0.875,
+        );
       return;
     }
     if (group.parent !== scene) {
       scene.add(group);
       for (const m of motions) m.initialized = false;
     }
-    if (!streets) streets = new Streets(scene, kit, sim, 7, { get: (k) => ({ getSourceImage: () => pics[k] }) });
+    village.visible = !secondStage;
+    if (secondStage && !keep) {
+      keep = new Keep(kit, pics);
+      scene.add(keep.group);
+    }
+    if (keep) keep.group.visible = !!secondStage;
+    if (secondStage) keep.update(x, y, sim.taverns);
+    else {
+      if (!streets) streets = new Streets(village, kit, sim, 7, { get: (k) => ({ getSourceImage: () => pics[k] }) });
+      streets.update(x, y, t, { left: x - 534, right: x + 534, top: y - 420, bottom: y + 420 });
+    }
     delta = Math.min(0.1, Math.max(0, t - previous));
     previous = t;
-    streets.update(x, y, t, { left: x - 534, right: x + 534, top: y - 420, bottom: y + 420 });
     camera.position.set(x, 6000 * Math.sin(ELEVATION), y + 6000 * Math.cos(ELEVATION));
     shade.count = 0;
     if (spears) spears.count = 0;
@@ -296,10 +327,17 @@ async function load() {
     [
       '../Content/Runtime/char-*.png',
       '../Content/Runtime/boss-zhang-jiao.png',
+      '../Content/Runtime/boss-dong-zhuo.png',
+      '../Content/Runtime/enemy-liang-*.png',
+      '!../Content/Runtime/enemy-*-face*.png',
+      '../Content/Runtime/terrain-luoyang.png',
       '../Content/Runtime/ui-*.png',
       '../Content/Runtime/icon-celestial-phoenix.png',
       '../Content/Runtime/icon-ultimate-cao-cao.png',
       '../Content/Runtime/icon-seven-star-sword.png',
+      '../Content/Runtime/icon-ultimate-lu-bu.png',
+      '../Content/Runtime/icon-sky-halberd.png',
+      '../Content/Runtime/icon-thunder-halberd.png',
       '../Content/Runtime/icon-ultimate-sun-jian.png',
       '../Content/Runtime/icon-tiger-saber.png',
       '../Content/Runtime/icon-blazing-tiger.png',
@@ -380,6 +418,10 @@ function loop(ms) {
     drag?.dy ?? down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp'),
   );
   const state = api.state();
+  if (!state && api.menuStep() !== 2) {
+    selection = '';
+    spinning = null;
+  }
   if (state !== oldState) {
     if (!state) {
       playMusic('');
@@ -407,11 +449,13 @@ addEventListener('keydown', (event) => {
   const k = event.code;
   keys.add(k);
   if (event.repeat) return;
-  let a = { Enter: api.state() === 3 ? 3 : 1, Escape: 3, KeyP: 3, Space: 4, ArrowLeft: 5, ArrowRight: 6 }[k];
+  let a = { Enter: api.state() === 3 ? 3 : 1, Escape: api.state() ? 3 : 2, KeyP: 3, Space: 4, ArrowLeft: 5, ArrowRight: 6 }[k];
+  if (!api.state() && k === 'PageDown') a = 41;
+  if (!api.state() && k === 'PageUp') a = 40;
   if (!api.state() && k === 'Tab') a = 30 + ((api.tab() + (event.shiftKey ? 2 : 1)) % 3);
   if (/^Digit[1-9]$/.test(k)) {
     const slot = Number(k.at(-1));
-    if (slot <= (api.state() ? 3 : roster.length)) a = (api.state() ? 9 : 19) + slot;
+    if (slot <= (api.state() ? 3 : roster.length)) a = (api.state() ? 9 : 49) + slot;
   }
   if (a) {
     event.preventDefault();
@@ -444,10 +488,11 @@ ui.onpointerdown = (e) => {
   input();
   const [x, y] = point(e);
   if (api.tap(x, y)) {
+    spinning = null;
     tone(480);
     return;
   }
-  if (!api.state() && world && x > 45 && x < 672 && y > 82 && y < 536 && !spinning) {
+  if (api.menuStep() === 2 && world && x > 45 && x < 672 && y > 82 && y < 536 && !spinning) {
     ui.setPointerCapture(e.pointerId);
     spinning = { id: e.pointerId, x, start: turn };
     return;
@@ -470,7 +515,7 @@ ui.onpointermove = (e) => {
     const [x, y] = pointer;
     ui.style.cursor = api.target(x, y)
       ? 'pointer'
-      : !api.state() && world && x > 45 && x < 672 && y > 82 && y < 536
+      : api.menuStep() === 2 && world && x > 45 && x < 672 && y > 82 && y < 536
         ? spinning
           ? 'grabbing'
           : 'grab'

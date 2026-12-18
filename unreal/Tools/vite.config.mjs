@@ -10,6 +10,8 @@ export default defineConfig({
       name: 'endless-war-sd',
       enforce: 'pre',
       resolveId(id, importer) {
+        if (id === './rebels' && importer === pathFor('packages/game-engine/src/render/city/model.ts'))
+          return pathFor('unreal/Preview/dong/troops.js');
         if (id === './general' && importer === pathFor('packages/game-engine/src/render/city/model.ts'))
           return pathFor('unreal/Preview/guan/general.js');
         if (id === './visage' && importer === pathFor('packages/game-engine/src/render/city/general.ts'))

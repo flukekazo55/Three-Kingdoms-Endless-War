@@ -34,7 +34,16 @@ enum class Action
     Sound,
     Pick = 10,
     Select = 20,
-    Tab = 30
+    Tab = 30,
+    StageOne = 40,
+    StageTwo,
+    Slot = 50
+};
+enum class MenuStep
+{
+    Stage,
+    Faction,
+    General
 };
 class Campaign
 {
@@ -49,11 +58,15 @@ class Campaign
     double bank = 0, gardenTime = 0;
     void hud(Canvas &c);
     void menu(Canvas &c);
+    void selection(Canvas &c);
+    void navigate(int action);
     void overlay(Canvas &c);
     void button(Canvas &c, Rect r, const char *title, int action, bool primary = false);
 
   public:
-    int selected = 0, tab = 0;
+    MenuStep step = MenuStep::Stage;
+    int faction = 0, selected = 0, tab = 0;
+    bool secondStage = false;
     double showcase = 1;
     int target(double x, double y) const;
     uint32_t nextSeed = 7;

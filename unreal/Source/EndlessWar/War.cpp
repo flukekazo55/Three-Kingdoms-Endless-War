@@ -14,11 +14,11 @@ static void decay(double &t)
 {
     t = std::max(0., t - dt);
 }
-Game::Game(int character, uint32_t rng, double length)
-    : hero(heroes[character]), stats(hero.stats), hp(stats.maxHp), duration(length), seed(rng)
+Game::Game(int character, uint32_t rng, double length, const Stage &map)
+    : stage(map), hero(heroes[character]), stats(hero.stats), hp(stats.maxHp), duration(length), seed(rng)
 {
     gear[0].id = hero.first;
-    for (const auto &g : patrol)
+    for (const auto &g : stage.patrol)
     {
         Point start{g.x, g.y};
         spawn(g.type, &start);
@@ -153,17 +153,26 @@ Enemy *Game::spawn(int type, const Point *at)
         double a = random() * pi * 2;
         e->p = {p.x + std::cos(a) * spawnRadius, p.y + std::sin(a) * spawnRadius};
     }
+    if (stage.extent && !at)
+    {
+        // Reflect spawns inward at the walls, retaining their distance from the player.
+        if (std::abs(e->p.x) > stage.extent - d.radius)
+            e->p.x = 2 * p.x - e->p.x;
+        if (std::abs(e->p.y) > stage.extent - d.radius)
+            e->p.y = 2 * p.y - e->p.y;
+        slide(e->p, d.radius, 0);
+    }
     e->type = type;
     e->total = e->hp = d.hp * (1 + growth * (elapsed / 60));
     e->flash = e->kx = e->ky = 0;
     e->castAge = 10;
     e->paired = false;
-    e->volley = volley_cooldown * .5 - talismanRelease;
+    e->volley = type == dongType ? 0 : volley_cooldown * .5 - talismanRelease;
     return e;
 }
 void Game::slide(Point &pos, double r, double chase)
 {
-    for (const auto &b : buildings)
+    for (const auto &b : stage.buildings)
     {
         double x = pos.x - b.x, y = pos.y - b.y, limit = b.r + r;
         if (x * x + y * y >= limit * limit)
@@ -171,6 +180,12 @@ void Game::slide(Point &pos, double r, double chase)
         double side = x * (p.y - b.y) - y * (p.x - b.x) < 0 ? -chase : chase;
         double dx = x - y * (side / limit), dy = y + x * (side / limit), d = std::hypot(dx, dy);
         pos = {b.x + (d ? dx / d * limit : limit), b.y + (d ? dy / d * limit : 0)};
+    }
+    if (stage.extent)
+    {
+        const double limit = stage.extent - r;
+        pos.x = std::clamp(pos.x, -limit, limit);
+        pos.y = std::clamp(pos.y, -limit, limit);
     }
 }
 // Reverse insertion keeps neighbour iteration in the same order as the TS counting sort.
@@ -226,7 +241,7 @@ void Game::fx(Point q, Effect kind, double size, double angle, double arc, int v
 {
     if (effectCount < int(std::size(effects)))
         effects[effectCount++] = {q, kind, size, angle, arc, 0, value};
-    else if (kind == Effect::Ultimate)
+    else if (kind == Effect::Ultimate || kind == Effect::Slam)
     {
         // A crowded cast can fill the pool with hit numbers before the ultimate is drawn.
         for (auto &effect : effects)
@@ -268,6 +283,29 @@ void Game::throwTalismans(const Enemy &boss, bool right)
         b->life = volley_lifetime;
     }
 }
+void Game::advanceSlam(Enemy &boss)
+{
+    const double previous = boss.castAge;
+    boss.castAge += dt;
+    if (previous < slamImpact && boss.castAge >= slamImpact)
+    {
+        const double radius = boss.paired ? slam_ring : slam_radius;
+        const double arc = boss.paired ? 360 : slam_arc;
+        const double dx = p.x - boss.p.x, dy = p.y - boss.p.y;
+        const double along = dx * std::cos(boss.castAngle) + dy * std::sin(boss.castAngle);
+        const double distance = std::hypot(dx, dy);
+        if (distance <= radius && (boss.paired || along >= distance * std::cos(arc * pi / 360)))
+            hurt(boss.paired ? slam_followDamage : slam_damage);
+        ++slamCount;
+        fx(boss.p, Effect::Slam, radius, boss.castAngle, arc);
+    }
+    // Never open with a radial slam. Check HP when the forward swing finishes.
+    if (boss.castAge >= slam_seconds && !boss.paired && boss.hp * 2 < boss.total)
+    {
+        boss.paired = true;
+        boss.castAge = 0;
+    }
+}
 void Game::moveEnemies()
 {
     for (auto &e : enemies)
@@ -278,8 +316,28 @@ void Game::moveEnemies()
         double x = p.x - e.p.x, y = p.y - e.p.y, dist = std::hypot(x, y);
         if (!dist)
             dist = 1;
-        e.p.x += (x / dist * d.speed + e.kx) * dt;
-        e.p.y += (y / dist * d.speed + e.ky) * dt;
+        if (e.type == dongType)
+        {
+            decay(e.volley);
+            if (!e.slamming() && !e.volley && dist <= slam_trigger)
+            {
+                e.castAngle = std::atan2(y, x);
+                e.castAge = 0;
+                e.paired = false;
+                e.volley = slam_cooldown;
+            }
+            // Anchor the warning, facing and hit area to the same point until recovery.
+            if (e.slamming())
+            {
+                decay(e.flash);
+                advanceSlam(e);
+                continue;
+            }
+        }
+        // Hold a little space between swings so he cannot run through the hero while recovering.
+        const double speed = e.type == dongType && dist <= 90 ? 0 : d.speed;
+        e.p.x += (x / dist * speed + e.kx) * dt;
+        e.p.y += (y / dist * speed + e.ky) * dt;
         e.kx *= std::exp(-8 * dt);
         e.ky *= std::exp(-8 * dt);
         decay(e.flash);
@@ -297,7 +355,7 @@ void Game::moveEnemies()
             e.p.y += (e.p.y - o.p.y) * push;
         }
         slide(e.p, d.radius, d.speed * dt);
-        if (d.boss)
+        if (e.type == bossType)
         {
             if ((e.volley -= dt) <= 0 && dist < volley_range)
             {
@@ -320,16 +378,16 @@ void Game::moveEnemies()
                     throwTalismans(e, true);
             }
         }
-        else if (dist < d.radius + 14)
+        else if (!d.boss && dist < d.radius + 14)
             hurt(d.damage);
     }
 }
 void Game::tickInns()
 {
-    for (int i = 0; i < int(std::size(inns)); ++i)
+    for (int i = 0; i < int(stage.pads.size()); ++i)
     {
         auto &t = inns[i];
-        Point q = pads[i];
+        Point q = stage.pads[i];
         if (t.rebuild > 0)
         {
             if ((t.rebuild -= dt) <= 0)
@@ -442,7 +500,7 @@ void Game::launchWave(const Cast &cast, double aim)
     wave->vy = cast.waveSpeed() * std::sin(aim);
     wave->life = cast.waveLifetime();
     wave->r = cast.radius;
-    wave->damage = cast.damage;
+    wave->damage = empowered(cast.damage);
     wave->force = cast.force;
     wave->left = int(std::size(wave->hits));
 }
@@ -470,7 +528,7 @@ void Game::volley(const Cast &cast, double aim)
         s->p = p;
         s->vx = std::cos(angle) * a.speed;
         s->vy = std::sin(angle) * a.speed;
-        s->damage = cast.damage;
+        s->damage = empowered(cast.damage);
         s->force = cast.force;
         s->life = a.lifetime;
         s->type = cast.id;
@@ -519,7 +577,8 @@ void Game::fire()
         const bool primary = slot.id == hero.first || slot.id == weapons[hero.first].evolution;
         double aim = heading;
         double r = a.area * stats.area, damage = a.damage, force = a.force;
-        if ((hero.trait == Trait::movingDamage && moving) || (hero.trait == Trait::stillDamage && !moving) ||
+        if (hero.trait == Trait::unrivaled || (hero.trait == Trait::movingDamage && moving) ||
+            (hero.trait == Trait::stillDamage && !moving) ||
             (hero.trait == Trait::crowdDamage && countNear(w.melee ? r : 160) >= hero.threshold))
             damage *= hero.bonus;
         if (hero.trait == Trait::knockback)
@@ -540,7 +599,7 @@ void Game::fire()
         else if (w.melee)
         {
             for (int c = 0; c < a.count; c++)
-                sweep(r, a.arc, damage, force, heading + c * pi * 2 / a.count, Effect::Sweep, slot.id);
+                sweep(r, a.arc, empowered(damage), force, heading + c * pi * 2 / a.count, Effect::Sweep, slot.id);
         }
         else
         {
@@ -632,8 +691,9 @@ void Game::step(double dx, double dy, bool ultimate)
     if (moving)
     {
         Point old = p;
-        p.x += dx * stats.moveSpeed * dt;
-        p.y += dy * stats.moveSpeed * dt;
+        const double speed = stats.moveSpeed * (auraTicks ? 1 + hero.skill.speedBonus : 1);
+        p.x += dx * speed * dt;
+        p.y += dy * speed * dt;
         slide(p, 14, 0);
         moving = std::abs(p.x - old.x) + std::abs(p.y - old.y) > 1e-6;
         heading = std::atan2(dy, dx);
@@ -642,14 +702,14 @@ void Game::step(double dx, double dy, bool ultimate)
     }
     decay(guard);
     safe = false;
-    for (int i = 0; i < int(std::size(pads)); i++)
-        if (inns[i].rebuild <= 0 && dist2(p, pads[i]) <= sq(radius))
+    for (int i = 0; i < int(stage.pads.size()); i++)
+        if (inns[i].rebuild <= 0 && dist2(p, stage.pads[i]) <= sq(radius))
             safe = true;
     hp = std::min(stats.maxHp, hp + (stats.regen + (safe ? healPerSec : 0)) * dt);
     double progress = elapsed / duration;
-    for (int i = 0; i < int(std::size(waves)); i++)
+    for (int i = 0; i < int(stage.waves.size()); i++)
     {
-        auto w = waves[i];
+        auto w = stage.waves[i];
         if (progress < w.from || progress >= w.to)
             continue;
         acc[i] += w.rate * dt;
@@ -662,11 +722,13 @@ void Game::step(double dx, double dy, bool ultimate)
     if (!bossSpawned && elapsed >= duration)
     {
         bossSpawned = true;
-        spawn(bossType);
+        spawn(stage.boss);
     }
     indexEnemies();
     decay(itemCd);
     decay(ultimateCd);
+    if (auraTicks)
+        --auraTicks;
     if (!safe && !itemCd && countNear(smoke_radius) >= smoke_nearbyEnemies)
     {
         itemCd = smoke_cooldown;
@@ -680,7 +742,10 @@ void Game::step(double dx, double dy, bool ultimate)
         hp = std::min(stats.maxHp, hp + u.heal);
         guard = std::max(guard, u.guard);
         const double damage = std::max(1., u.damage * stats.might);
-        if (weapons[hero.first].shot == ShotKind::RedTiger)
+        // This ultimate follows the player. Keep its timer separate from hit effects and base stats.
+        if (u.auraSeconds)
+            auraTicks = int(std::round(u.auraSeconds / dt));
+        else if (weapons[hero.first].shot == ShotKind::RedTiger)
         {
             // Upgrade an in-progress swing to the pack. Keep the centre lane on the
             // facing at button press, even if the player moves or a nearer target appears.
@@ -700,7 +765,7 @@ void Game::step(double dx, double dy, bool ultimate)
         if (u.magnet)
             for (auto &g : gems)
                 g.magnet = true;
-        if (!pendingCast)
+        if (!pendingCast && !u.auraSeconds)
         {
             aimLocked = false;
             attackRate = 1;

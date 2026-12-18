@@ -5,7 +5,7 @@ import { roster } from '../roster.mjs';
 import config from './vite.config.mjs';
 
 const hero = process.argv[2] ?? 'guan-yu';
-const subjects = [...roster, 'zhang-jiao'];
+const subjects = [...roster, 'zhang-jiao', 'dong-zhuo'];
 if (!subjects.includes(hero)) throw Error('Choose one of ' + subjects.join(', '));
 const vite = await createServer({ ...config, configFile: false, server: { ...config.server, host: '127.0.0.1', port: 0 } });
 await vite.listen();

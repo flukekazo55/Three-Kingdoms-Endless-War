@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const binary = readFileSync(new URL('../Preview/game.wasm', import.meta.url));
-for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3, 5, 6, 4, 'tempest']) {
+for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3, 5, 6, 7, 4, 'tempest']) {
   const tempest = scenario === 'tempest';
   const hero = scenario === 'evolved' ? 2 : tempest ? 4 : scenario;
   const victory = scenario === 'evolved' || tempest;
@@ -69,11 +69,22 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
     return memory.toString('utf8', key, memory.indexOf(0, key));
   };
   const drawn = () => Array.from(images, imageName);
+  const select = (id) => {
+    if (g.menuStep() === 0) g.action(1);
+    if (g.menuStep() === 2) g.action(2);
+    assert.equal(g.menuStep(), 1);
+    const faction = Math.max(0, id - 4);
+    g.action(50 + faction);
+    assert.equal(g.menuStep(), 2);
+    assert.equal(g.faction(), faction);
+    g.action(20 + id);
+    assert.equal(g.hero(), id);
+  };
   const axis = (value) => (hero ? Math.round(value * 511) / 512 : 0);
   if (scenario === 'ultimates') {
-    const effects = ['ui-ult-jade', 'ui-ult-roar', 'ui-ult-petal', 'ui-ult-lance', 'ui-ult-vortex', 'ui-azure-', 'ui-tiger-'];
+    const effects = ['ui-ult-jade', 'ui-ult-roar', 'ui-ult-petal', 'ui-ult-lance', 'ui-ult-vortex', 'ui-azure-', 'ui-tiger-', 'ui-storm-'];
     for (const [id, effect] of effects.entries()) {
-      g.action(20 + id);
+      select(id);
       g.action(1);
       g.action(4);
       for (let i = 0; i < 5; ++i) {
@@ -81,7 +92,7 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
         images.clear();
         g.frame(5 / 60, 0, -1);
       }
-      const match = (key) => (key.startsWith('ui-tiger-') ? 'ui-tiger-' : key.startsWith('ui-azure-') ? 'ui-azure-' : key);
+      const match = (key) => key.replace(/^(ui-(?:tiger|azure|storm)-).+$/, '$1');
       assert.deepEqual(
         [
           ...new Set(
@@ -93,6 +104,11 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
         [effect],
       );
       const parts = stamps.filter((s) => match(imageName(s.key)) === effect);
+      if (id === 7) {
+        assert.equal(parts.length, 1);
+        assert.equal(parts[0].x + parts[0].w / 2, 640);
+        assert.ok(parts[0].y < 330);
+      }
       if (id === 6) {
         assert.equal(parts.length, 5);
         assert.ok(parts.every((s) => s.y + s.h / 2 < 310));
@@ -119,16 +135,25 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
         g.frame(5 / 60, 1, 0);
       }
       assert.ok(!drawn().some((k) => k.startsWith('ui-ult-')));
+      if (id === 7) {
+        assert.ok(drawn().some((key) => key.startsWith('ui-storm-')));
+        for (let i = 0; i < 90; i++) {
+          images.clear();
+          g.frame(5 / 60, 0, 0);
+        }
+        assert.equal(g.state(), 1);
+        assert.ok(!drawn().some((key) => key.startsWith('ui-storm-')));
+      }
       g.action(3);
       g.action(2);
     }
-    console.log('Seven distinct ultimate effects, five charging tigers, seven directional lances and cleanup passed');
+    console.log('Eight distinct ultimate effects, five charging tigers, seven directional lances and cleanup passed');
     continue;
   }
   if (scenario === 'borrowed') {
     // Seed 1 offers Zhang Fei's spear in the first slot at level 2.
     g.init(0, 0, 0, 0, 0, 0, 1);
-    g.action(22);
+    select(2);
     g.action(1);
     for (let i = 0; i < 600 && g.state() === 1; ++i) {
       const a = (i / 60) * 0.8;
@@ -152,7 +177,7 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
     continue;
   }
   if (hero === 1) {
-    g.action(21);
+    select(1);
     g.action(4);
     g.frame(0.48, 0, 0);
     assert.ok(drawn().includes('ui-imugi-3') && drawn().includes('ui-imugi-coil'));
@@ -166,7 +191,7 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
     continue;
   }
   if (hero === 3) {
-    g.action(23);
+    select(3);
     g.action(1);
     g.frame(1 / 60, 0, 0);
     assert.equal(g.hero(), 3);
@@ -183,11 +208,14 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
     console.log('Zhao Yun releases the spear at frame 6 and the flight continues through recovery');
     continue;
   }
-  if (hero === 5 || hero === 6) {
-    const tiger = hero === 6;
-    const name = tiger ? 'sun-jian' : 'cao-cao';
-    const projectile = (key) => (tiger ? /^ui-tiger-(?:left-)?[0-7]$/.test(key) : /^ui-azure-[0-7]$/.test(key));
-    g.action(20 + hero);
+  if (hero === 5 || hero === 6 || hero === 7) {
+    const [name, effect, gear, evolved, seed, choices, evolutionTick, level] = {
+      5: ['cao-cao', /^ui-azure-[0-7]$/, 'seven-star-sword', 'celestial-phoenix', 43, '002200212120222101102', 20413, 20],
+      6: ['sun-jian', /^ui-tiger-(?:left-)?[0-7]$/, 'tiger-saber', 'blazing-tiger', 22, '00000000110012121', 16450, 16],
+      7: ['lu-bu', /^ui-bolt-[0-7]$/, 'sky-halberd', 'thunder-halberd', 1, '00101102112002120002011', 20606, 22],
+    }[hero];
+    const projectile = (key) => effect.test(key);
+    select(hero);
     g.action(4);
     g.frame(0.405, 0, 0);
     assert.ok(drawn().some(projectile));
@@ -204,10 +232,8 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
     // Evolve through the regular level-up choices, then check the next run resets the palette.
     g.action(3);
     g.action(2);
-    g.init(0, 0, 0, 0, 0, 0, tiger ? 15 : 72);
+    g.init(0, 0, 0, 0, 0, 0, seed);
     g.action(1);
-    const choices = tiger ? '002220201102022011002' : '00102211111002220202';
-    const evolutionTick = tiger ? 19300 : 18997;
     images.clear();
     for (let i = 0; i < evolutionTick; ++i) {
       const a = (i / 60) * 0.8;
@@ -215,16 +241,14 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
       g.frame(1 / 60, axis(Math.cos(a)), axis(Math.sin(a)));
       while (g.state() === 2) g.action(10 + Number(choices[g.level()] ?? 0));
     }
-    assert.equal(g.level(), tiger ? 20 : 19);
-    assert.ok(
-      drawn().includes(tiger ? 'ui-choice-tiger-saber' : 'ui-choice-seven-star-sword') && !drawn().includes('ui-gold-face-' + name),
-    );
+    assert.equal(g.level(), level);
+    assert.ok(drawn().includes('ui-choice-' + gear) && !drawn().includes('ui-gold-face-' + name));
     images.clear();
     g.frame(1 / 60, 0, 0);
     assert.ok(drawn().includes('ui-gold-face-' + name));
     g.action(3);
     g.frame(0, 0, 0);
-    assert.ok(drawn().includes(tiger ? 'icon-blazing-tiger' : 'icon-celestial-phoenix'));
+    assert.ok(drawn().includes('icon-' + evolved));
     g.action(2);
     g.action(1);
     images.clear();
@@ -235,7 +259,7 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
   }
   if (hero === 'cross') {
     const cross = 'ui-phoenix-cross';
-    g.action(22);
+    select(2);
     g.action(4);
     g.frame(0.405, 0, 0);
     assert.ok(drawn().includes(cross));
@@ -254,10 +278,11 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
     continue;
   }
   if (hero === 0) {
-    const active = ['guan-yu', 'zhang-fei', 'liu-bei', 'zhao-yun', 'zhuge-liang', 'cao-cao', 'sun-jian'];
+    const active = ['guan-yu', 'zhang-fei', 'liu-bei', 'zhao-yun', 'zhuge-liang', 'cao-cao', 'sun-jian', 'lu-bu'];
     for (let i = 0; i < active.length; ++i) {
+      select(i);
       g.frame(0, 0, 0);
-      assert.equal(g.tap(84 + i * 94, 648), 1);
+      assert.equal(g.tap(i < 5 ? 179 + i * 94 : 367, 648), 1);
       assert.equal(g.hero(), i);
       for (let tab = 0; tab < 3; tab++) {
         g.frame(0, 0, 0);
@@ -268,15 +293,20 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
         const art = drawn();
         const general = art.find((key) => key.startsWith('char-')).slice(5);
         assert.equal(general, active[i]);
-        assert.deepEqual(art.filter((key) => key.startsWith('ui-face-')).sort(), active.map((id) => 'ui-face-' + id).sort());
+        const visible = i < 5 ? active.slice(0, 5) : [active[i]];
+        assert.deepEqual(art.filter((key) => key.startsWith('ui-face-')).sort(), visible.map((id) => 'ui-face-' + id).sort());
         assert.equal(art.includes('icon-ultimate-' + general), tab === 0);
         assert.equal(art.includes('ui-action'), true);
       }
     }
     g.action(6);
+    g.action(20);
+    assert.equal(g.hero(), 7);
+    select(4);
+    g.action(6);
     assert.equal(g.hero(), 0);
-    g.action(27);
     g.action(28);
+    g.action(29);
     assert.equal(g.hero(), 0);
     g.action(30);
     g.action(20);
@@ -286,21 +316,21 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
     assert.ok(drawn().includes('ui-jade-3') && drawn().includes('ui-jade-coil'));
   }
   images.clear();
-  g.action(20 + hero);
+  select(hero);
   g.action(1);
   // Seed 7. Prioritize the fan for Zhuge Liang and mirror smoke.cpp for Liu Bei.
   // One zero-based choice per level, indexed by the level shown in the HUD.
   const picks =
     hero === 4
-      ? '0002112101110002111220202012210002'
+      ? '0012021122202011000110110012212'
       : evolve
-        ? '00100120022222012120110112210101'
+        ? '0000220011221101112011021221202'
         : hero === 2
-          ? '000011112012120110111212020220112102'
+          ? '000021100222011001021222110222001'
           : '';
   while (ticks < 54000 && g.state() === 1) {
-    // Tighten the circle three seconds into the boss fight to dodge the second volley.
-    const a = tempest && ticks >= 36180 ? 331.65 + ((ticks - 36180) / 60) * 1.18 : (ticks / 60) * (ticks < 36000 ? 0.8 : 0.55);
+    // Widen the circle three seconds into the boss fight to dodge the second volley.
+    const a = tempest && ticks >= 36180 ? 331.65 + ((ticks - 36180) / 60) * 0.34 : (ticks / 60) * (ticks < 36000 ? 0.8 : 0.55);
     if (tempest && ticks === 36350) g.action(4);
     g.frame(1 / 60, axis(Math.cos(a)), axis(Math.sin(a)));
     ticks++;
@@ -315,8 +345,8 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
   }
   console.log({ hero, evolve, ticks, kills: g.kills(), state: g.state(), level: g.level() });
   assert.equal(g.state(), victory ? 4 : 5);
-  assert.equal(ticks, tempest ? 37483 : hero === 4 ? 37464 : evolve ? 38584 : hero ? 38278 : 5683);
-  assert.equal(g.kills(), victory ? 4115 : hero ? 4114 : 202);
+  assert.equal(ticks, tempest ? 40051 : hero === 4 ? 37428 : evolve ? 38510 : hero ? 38115 : 19841);
+  assert.equal(g.kills(), victory ? 4115 : hero ? 4114 : 1443);
   if (hero === 2) {
     assert.equal(drawn().includes('ui-gold-face-liu-bei'), evolve);
     for (const name of ['ui-phoenix-cross', 'ui-wind-gust', 'ui-jade-coil']) assert.ok(drawn().includes(name));
@@ -329,7 +359,7 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
   const art = drawn();
   if (hero === 4) {
     assert.ok(leftGold && rightGold, 'both golden throw animations');
-    assert.equal(g.level(), victory ? 38 : 33);
+    assert.equal(g.level(), victory ? 38 : 30);
     assert.ok(art.includes('ui-talisman') && art.includes('ui-talisman-gold'));
     for (const key of [
       'ui-face-zhuge-liang',
@@ -355,6 +385,19 @@ for (const scenario of [0, 2, 'evolved', 'cross', 'borrowed', 'ultimates', 1, 3,
   assert.ok(drawn().includes(victory ? 'icon-victory' : 'icon-defeat'));
   for (let i = 0; i < 5; i++) g.frame(0.01, 0, 0);
   assert.deepEqual(profiles, [[4, 40 + g.kills(), victory ? 2 : 1, Math.max(355, Math.floor(elapsed)), 6, 8]]);
+  if (scenario === 'evolved') {
+    assert.equal(g.stage(), 1);
+    assert.equal(g.target(775, 561), 1);
+    g.tap(775, 561);
+    g.frame(1 / 60, 0, 0);
+    assert.equal(g.stage(), 2);
+    assert.equal(g.state(), 1);
+    assert.equal(g.level(), 1);
+    assert.equal(g.kills(), 0);
+    g.action(40);
+    assert.equal(g.stage(), 2);
+    g.action(3);
+  }
   g.action(2);
   assert.equal(g.state(), 0);
   if (hero === 4) {

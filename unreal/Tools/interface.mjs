@@ -2,6 +2,7 @@
 import { readdirSync, copyFileSync, mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { activeArt, roster } from '../roster.mjs';
+import { bakeSelection } from './selection.mjs';
 import { bakeSmoke } from './smoke.mjs';
 import { bakeUltimates } from './ultimates.mjs';
 import { bakeBlessings } from './blessings.mjs';
@@ -74,6 +75,13 @@ function button(w, h, tone) {
     `<path d="M20 15 H${w - 20} Q${w - 12} 17 ${w - 13} ${h * 0.42} Q${w * 0.52} ${h * 0.22} 13 ${h * 0.42} Q13 18 20 15" fill="#ffffff" opacity=".18"/>`
   );
 }
+await bakeSelection({ render, gradient, group, mirrored, blossom, curled, frame });
+await render(
+  'slam-shard',
+  40,
+  40,
+  '<path fill="#3e2439" stroke="#ffbc74" stroke-width="2" d="M3 13 21 3 37 12 31 32 17 38 6 26Z"/><path fill="#ba615a" d="M5 13 21 4 36 12 19 20Z"/><path fill="#784459" d="M5 14 19 21 17 36 7 25Z"/>',
+);
 await render('paper', 550, 580, paper(550, 580));
 await render('blessing', 366, 285, paper(366, 285));
 await bakeBlessings(file);
@@ -231,6 +239,9 @@ for (const name of readdirSync(assets + '/icons').filter((n) => n.endsWith('.png
 }
 // Render the same saber and spirit art as the battle scene.
 for (const [key, source, tint] of [
+  ['sky-halberd', 'sky-halberd', '#313388'],
+  ['thunder-halberd', 'sky-halberd', '#a10f21'],
+  ['ultimate-lu-bu', 'ui-storm-0', '#210827'],
   ['tiger-saber', 'tiger-saber', '#8b2314'],
   ['blazing-tiger', 'tiger-saber', '#d25208'],
   ['ultimate-sun-jian', 'ui-tiger-0', '#4f1128'],
@@ -254,6 +265,7 @@ const crops = {
   'zhao-yun': [452, 149, 196, '#197c8b'],
   'ma-chao': [420, 169, 280, '#a03146'],
   'huang-zhong': [422, 176, 266, '#cc6620'],
+  'lu-bu': [432, 146, 214, '#6e1129'],
   'sun-jian': [432, 143, 208, '#98211b'],
   'cao-cao': [432, 144, 208, '#65398e'],
   'zhuge-liang': [440, 135, 198, '#208460'],

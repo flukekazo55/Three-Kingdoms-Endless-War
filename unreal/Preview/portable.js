@@ -1,4 +1,5 @@
 // Export the same local joints, in metres, for inspection in Blender or any glTF viewer.
+import { slam } from '../luoyang.mjs';
 import * as T from 'three';
 import { createArmature } from './skeleton';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -11,9 +12,18 @@ export function recordRig(model, effects, restOnly = false) {
     limbs.forEach((limb, i) => {
       for (const [name, node] of Object.entries(limb)) node.name = name + (i ? '_L' : '_R');
     });
+  const dong = model.costume.crest === 'tyrant';
+  if (dong) model.arms[0].sword.name = 'club_R';
+  if (model.costume.crest === 'storm') model.arms[0].sword.name = 'halberd_R';
   const armature = model.portraitRig ? createArmature(model, nodes, effects) : null;
   const transforms = armature ? ['position', 'quaternion', 'scale'] : ['position', 'quaternion'];
-  const clips = restOnly ? [] : model.costume.crest === 'oracle' ? ['Idle', 'Run', 'ThrowLeft', 'ThrowRight'] : ['Idle', 'Run', 'Attack'];
+  const clips = restOnly
+    ? []
+    : dong
+      ? ['Idle', 'Run', 'FrontSlam', 'Aftershock']
+      : model.costume.crest === 'oracle'
+        ? ['Idle', 'Run', 'ThrowLeft', 'ThrowRight']
+        : ['Idle', 'Run', 'Attack'];
   const channels = (armature?.bones ?? nodes).flatMap((node) => transforms.map((prop) => ({ node, prop, keys: clips.map(() => []) })));
   return {
     sample(clip, phase) {
@@ -52,7 +62,7 @@ export function recordRig(model, effects, restOnly = false) {
           model.joints[i].add(mesh);
         });
       const animations = clips.map((name, i) => {
-        const duration = i >= 2 ? 0.52 : i === 1 ? 0.56 : (2 * Math.PI) / 3.2;
+        const duration = i >= 2 ? (dong ? slam.seconds : 0.52) : i === 1 ? 0.56 : (2 * Math.PI) / 3.2;
         const times = Array.from({ length: 17 }, (_, frame) => (duration * frame) / 16);
         const tracks = channels.flatMap(({ node, prop, keys }) => {
           const width = node[prop].toArray().length;

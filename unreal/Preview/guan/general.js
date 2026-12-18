@@ -14,17 +14,23 @@ import { dressZhuge, poseZhuge } from '../zhuge/general';
 import { dressZhao, poseZhao } from '../zhao/general';
 
 import { dressCao } from '../cao/general';
+import { dressDong, poseDong } from '../dong/general';
+import { dressLu } from '../lu/general';
 import { dressSun } from '../sun/general';
 import { poseSaber } from '../saber';
 
 export { isRobe };
 export const GENERALS = {
   ...baseGenerals,
+  'boss-dong-zhuo': { crest: 'tyrant', style: 'saber', scale: 1.32 },
+  'char-lu-bu': { crest: 'storm', style: 'saber', scale: 1.1 },
   'char-sun-jian': { crest: 'wu', style: 'saber', scale: 1.1 },
   'char-cao-cao': { crest: 'wei', style: 'saber', scale: 1.1 },
 };
 // Orthographic framing for the custom rigs, measured in the 1086 x 1448 drawing.
 const frames = {
+  tyrant: { floor: 1414, zoom: 0.88, shadow: 1.25, blink: true },
+  storm: { floor: 1414, zoom: 0.916, shadow: 1.04, blink: true },
   wu: { floor: 1414, zoom: 0.916, shadow: 1.04, blink: true },
   wei: { floor: 1414, zoom: 0.916, shadow: 1.04, blink: true },
   jade: { floor: 1364, zoom: 0.98, shadow: 1, blink: false },
@@ -51,6 +57,8 @@ export function dressGeneral(m, c, put) {
     put(joint, geometry);
     return geometry;
   }
+  if (c.crest === 'tyrant') return dressDong(m, mount);
+  if (c.crest === 'storm') return dressLu(m, mount);
   if (c.crest === 'wu') return dressSun(m, mount);
   if (c.crest === 'wei') return dressCao(m, mount);
   if (c.crest === 'oracle') return dressJiao(m, mount);
@@ -115,7 +123,8 @@ function followGrip(arm, cuff, pole, weight) {
 }
 
 export function pose(m, move, time, hit, age, heading, spin, hero, portrait = false) {
-  if (m.costume.crest === 'wei' || m.costume.crest === 'wu') return poseSaber(m, move, time, hit, age, heading, hero, portrait);
+  if (m.costume.crest === 'tyrant') return poseDong(m, move, time, hit, age, heading, spin, portrait);
+  if (m.portraitRig && m.costume.style === 'saber') return poseSaber(m, move, time, hit, age, heading, hero, portrait);
   if (m.costume.crest === 'oracle') return poseJiao(m, move, time, hit, age, heading, spin, portrait);
   if (m.costume.crest === 'scholar') return poseZhuge(m, move, time, hit, age, heading, hero, portrait);
   if (m.costume.crest === 'imperial') return poseLiu(m, move, time, hit, age, heading, spin, hero, portrait);

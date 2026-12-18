@@ -2,7 +2,7 @@ import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 try {
-  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 }, hasTouch: true });
   const errors = [];
   page.on('pageerror', (e) => {
     errors.push(e.message);
@@ -11,15 +11,36 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') console.error(m.text().slice(0, 200));
   });
-  await page.goto('http://127.0.0.1:4177/?debug');
+  await page.goto((process.env.BASE ?? 'http://127.0.0.1:4177') + '/?debug');
   await page.waitForFunction(() => window.endless && document.querySelector('#status').hidden, null, { timeout: 10000 });
   const state = () => page.evaluate(() => window.endless.state());
+  const menu = () => page.evaluate(() => window.endless.menuStep());
   const rendered = () =>
     page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
   const snap = async (name) => {
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/' + name + '.png' });
   };
   await page.waitForTimeout(500);
+  await snap('stages');
+  assert.equal(await menu(), 0);
+  await page.keyboard.press('PageDown');
+  assert.equal(await page.evaluate(() => window.endless.stage()), 1);
+  await page.mouse.click(684, 312);
+  await page.keyboard.press('Digit2');
+  assert.equal(await menu(), 0);
+  await rendered();
+  await page.mouse.click(255, 299);
+  await rendered();
+  assert.equal(await menu(), 1);
+  await snap('factions');
+  await page.mouse.click(848, 48);
+  assert.equal(await menu(), 0);
+  await page.keyboard.press('Enter');
+  await rendered();
+  assert.equal(await menu(), 1);
+  await page.mouse.click(142, 279);
+  await rendered();
+  assert.equal(await menu(), 2);
   await snap('menu');
   await page.mouse.click(736, 206);
   await rendered();
@@ -35,7 +56,7 @@ try {
   await page.mouse.click(353, 414);
   assert.ok(await page.evaluate(() => window.endless.showcase() < 1));
   await rendered();
-  await page.mouse.click(134, 485);
+  await page.mouse.click(204, 485);
   await rendered();
   assert.equal(await page.evaluate(() => window.endless.hero()), 1);
   assert.equal(await page.evaluate(() => window.endless.showcase()), 1);
@@ -50,18 +71,26 @@ try {
   assert.ok(Math.abs((await page.evaluate(() => window.endless.portraitAngle())) - Math.PI) < 0.03);
   await snap('back');
   await page.keyboard.press('ArrowLeft');
-  assert.equal(await page.evaluate(() => window.endless.hero()), 6);
+  assert.equal(await page.evaluate(() => window.endless.hero()), 4);
   await page.keyboard.press('ArrowRight');
-  for (const key of ['Digit8', 'Digit9']) {
-    await page.keyboard.press(key);
-    assert.equal(await page.evaluate(() => window.endless.hero()), 0);
-  }
-  for (let i = 6; i >= 0; --i) {
-    await page.keyboard.press('Digit' + (i + 1));
+  await page.keyboard.press('Digit9');
+  assert.equal(await page.evaluate(() => window.endless.hero()), 0);
+  for (let i = 7; i >= 0; --i) {
+    if (i >= 4) {
+      await page.mouse.click(422, 42);
+      await rendered();
+      assert.equal(await menu(), 1);
+      await page.mouse.click(148 + 221 * (i - 4), 232);
+      await rendered();
+      assert.equal(await menu(), 2);
+      assert.equal(await page.evaluate(() => window.endless.faction()), i - 4);
+    }
+    if (i < 5) await page.keyboard.press('Digit' + (i + 1));
+    else await page.keyboard.press('ArrowRight');
     await rendered();
     assert.equal(await page.evaluate(() => window.endless.hero()), i);
-    if (i === 5 || i === 6) {
-      await snap(i === 5 ? 'cao-cao-menu' : 'sun-jian-menu');
+    if (i >= 5) {
+      await snap(i === 7 ? 'lu-bu-menu' : i === 5 ? 'cao-cao-menu' : 'sun-jian-menu');
       await page.keyboard.press('Space');
       assert.ok(await page.evaluate(() => window.endless.showcase() < 1));
       await rendered();
@@ -94,19 +123,61 @@ try {
   await rendered();
   await page.mouse.click(335, 358);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('endless-war-campaign-v1'))?.[4] === 8);
+  // An existing profile from the single-stage campaign already has the unlock.
+  await page.evaluate(() => {
+    const key = 'endless-war-campaign-v1';
+    const saved = JSON.parse(localStorage.getItem(key));
+    saved[0] = saved[2] = 1;
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.endless && document.querySelector('#status').hidden);
+  await rendered();
+  await page.mouse.click(684, 309);
+  assert.equal(await page.evaluate(() => window.endless.stage()), 2);
+  assert.equal(await menu(), 1);
+  await page.keyboard.press('Digit1');
+  assert.equal(await menu(), 2);
+  await page.keyboard.press('Enter');
+  await rendered();
+  assert.equal(await state(), 1);
+  await snap('luoyang');
+  await page.keyboard.press('KeyP');
+  await rendered();
+  await page.mouse.click(350, 419);
+  await rendered();
+  await page.keyboard.press('Escape');
+  assert.equal(await menu(), 1);
+  await page.keyboard.press('Escape');
+  assert.equal(await menu(), 0);
+  await page.keyboard.press('PageUp');
+  assert.equal(await page.evaluate(() => window.endless.stage()), 1);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await rendered();
+  assert.equal(await state(), 1);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await page.waitForFunction(() => window.endless && document.querySelector('#status').hidden);
   await rendered();
   const ui = await page.locator('#ui').boundingBox();
-  await page.mouse.click(ui.x + ui.width * (1 - 648 / 720), ui.y + ui.height * (648 / 1280));
+  const tap = (x, y) => page.touchscreen.tap(ui.x + ui.width * (1 - y / 720), ui.y + ui.height * (x / 1280));
+  await tap(365, 340);
   await rendered();
-  assert.equal(await page.evaluate(() => window.endless.hero()), 6);
+  assert.equal(await menu(), 1);
+  await snap('mobile-factions');
+  await tap(1080, 325);
+  await rendered();
+  assert.equal(await menu(), 2);
+  assert.equal(await page.evaluate(() => window.endless.hero()), 7);
   await snap('mobile');
-  await page.mouse.click(72, 595);
+  await tap(981, 582);
   assert.equal(await state(), 1);
   assert.deepEqual(errors, []);
-  console.log('Roster, tabs, attack preview, rotation, battle, pause, restart, saved audio and portrait layout passed');
+  console.log(
+    'Stage locks, factions, filtered roster, tabs, attack preview, rotation, battle, pause, restart, saves, maps and portrait layout passed',
+  );
 } finally {
   await browser.close();
 }

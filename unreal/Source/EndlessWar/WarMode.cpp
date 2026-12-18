@@ -78,9 +78,9 @@ struct FWarView final : ew::Canvas
     void image(ew::Rect R, const char *Key, double A, double Radians = 0) override
     {
         FString Name = UTF8_TO_TCHAR(Key);
-        if (Art.Ready() && Name == TEXT("ui-garden"))
+        if (Art.Ready() && Game.step == ew::MenuStep::General && Name == TEXT("ui-garden"))
             return;
-        if (Art.Ready() && R.w > 600 && Name.StartsWith(TEXT("char-")))
+        if (Art.Ready() && !Game.run && Game.step == ew::MenuStep::General && Name.StartsWith(TEXT("char-")))
         {
             Art.Menu(Key, MenuTime, Game.showcase, MenuYaw);
             return;
@@ -116,7 +116,13 @@ struct FWarView final : ew::Canvas
             return;
         }
         // An unprepared editor can still play using the generated stills.
-        box({0, 0, 1280, 720}, 0x426553, 1);
+        box({0, 0, 1280, 720}, G.stage.extent ? 0x402c42 : 0x426553, 1);
+        if (G.stage.extent)
+        {
+            const double Half = ew::data::fortGroundSize * .5;
+            image({640 - (Half + G.p.x) * ew::zoom, 360 - (Half + G.p.y) * .875, 2 * Half * ew::zoom, 2 * Half * .875},
+                  "terrain-luoyang", 1);
+        }
         for (auto &E : G.enemies)
             image({560 + (E.p.x - G.p.x) * ew::zoom, 274 + (E.p.y - G.p.y) * .875, 160, 100},
                   E.golden() ? "ui-gold-boss-zhang-jiao" : ew::data::foes[E.type].sprite, 1);
@@ -179,7 +185,9 @@ struct FWarView final : ew::Canvas
         auto Held = [&](FKey Key) { return PC.IsInputKeyDown(Key); };
         if (Press(EKeys::Enter))
             Game.act(Game.run && Game.run->state == ew::State::Paused ? 3 : 1);
-        if (Press(EKeys::Escape) || Press(EKeys::P))
+        if (Press(EKeys::Escape))
+            Game.act(int(Game.run ? ew::Action::Pause : ew::Action::Back));
+        if (Press(EKeys::P))
             Game.act(3);
         if (Press(EKeys::SpaceBar))
             Game.act(4);
@@ -187,13 +195,18 @@ struct FWarView final : ew::Canvas
             Game.act(5);
         if (Press(EKeys::Right))
             Game.act(6);
+        if (!Game.run && Press(EKeys::PageUp))
+            Game.act(int(ew::Action::StageOne));
+        if (!Game.run && Press(EKeys::PageDown))
+            Game.act(int(ew::Action::StageTwo));
         if (!Game.run && Press(EKeys::Tab))
             Game.act(30 + (Game.tab + 1) % 3);
-        FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven};
+        FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven,
+                          EKeys::Eight};
         static_assert(std::size(ew::data::heroes) <= std::size(Numbers));
         for (int32 I = 0; I < (Game.run ? 3 : int32(std::size(ew::data::heroes))); I++)
             if (Press(Numbers[I]))
-                Game.act((Game.run ? 10 : 20) + I);
+                Game.act(int(Game.run ? ew::Action::Pick : ew::Action::Slot) + I);
         double DX = (Held(EKeys::D) || Held(EKeys::Right)) - (Held(EKeys::A) || Held(EKeys::Left));
         double DY = (Held(EKeys::S) || Held(EKeys::Down)) - (Held(EKeys::W) || Held(EKeys::Up));
         float X = 0, Y = 0;
@@ -209,7 +222,7 @@ struct FWarView final : ew::Canvas
                 Turning = false;
                 if (Game.tap(P.X, P.Y))
                     Sound(TEXT("select"));
-                else if (!Game.run && P.X > 45 && P.X < 672 && P.Y > 82 && P.Y < 536)
+                else if (!Game.run && Game.step == ew::MenuStep::General && P.X > 45 && P.X < 672 && P.Y > 82 && P.Y < 536)
                 {
                     Turning = true;
                     DragYaw = MenuYaw;
@@ -229,10 +242,13 @@ struct FWarView final : ew::Canvas
             Game.act(4);
         bool Playing = Game.run && Game.run->state == ew::State::Playing;
         const double PreviousItemCd = Game.run ? Game.run->itemCd : 0;
+        const int PreviousSlams = Game.run ? Game.run->slamCount : 0;
         Game.tick(Delta, DX, DY);
         if (Playing && Game.run)
         {
             const auto &G = *Game.run;
+            if (G.slamCount > PreviousSlams)
+                Sound(TEXT("slam"));
             if (G.itemCd > PreviousItemCd)
                 Sound(TEXT("smoke"));
             if (G.state == ew::State::Choice)
@@ -246,7 +262,7 @@ struct FWarView final : ew::Canvas
                 Sound(TEXT("hit"));
             LastKills = G.kills;
         }
-        if (LastSelected != Game.selected || Game.run)
+        if (LastSelected != Game.selected || Game.run || Game.step != ew::MenuStep::General)
         {
             MenuTime = MenuYaw = 0;
             Turning = false;

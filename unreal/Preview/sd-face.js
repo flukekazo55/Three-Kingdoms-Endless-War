@@ -1,6 +1,8 @@
 // A separate expression atlas per general. Co-ordinates are in the 400 x 360 face projection.
 import { BufferAttribute, CanvasTexture, MeshBasicMaterial, SphereGeometry, SRGBColorSpace } from 'three';
+import { dongFace } from './dong/portrait';
 import { jiaoFace } from './jiao/portrait';
+import { luFace } from './lu/portrait';
 import { sunFace } from './sun/portrait';
 import { caoFace } from './cao/portrait';
 import { zhugeFace } from './zhuge/portrait';
@@ -127,7 +129,9 @@ export function createFace(costume) {
   if (costume.crest === 'tiger') return zhangFace();
   if (costume.crest === 'jade') return guanFace();
   if (costume.crest === 'sky') return zhaoFace();
+  if (costume.crest === 'tyrant') return dongFace();
   if (costume.crest === 'oracle') return jiaoFace();
+  if (costume.crest === 'storm') return luFace();
   if (costume.crest === 'wu') return sunFace();
   if (costume.crest === 'wei') return caoFace();
   if (costume.crest === 'scholar') return zhugeFace();

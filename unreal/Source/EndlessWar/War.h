@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <iterator>
 #include <optional>
+#include <span>
 
 namespace ew
 {
@@ -20,6 +21,7 @@ struct Ultimate
 {
     double cooldown, damage, radius, arc, force, heal, guard;
     bool magnet;
+    double auraSeconds, speedBonus, damageBonus;
 };
 enum class Trait
 {
@@ -29,7 +31,8 @@ enum class Trait
     movingCooldown,
     movingDamage,
     stillDamage,
-    knockback
+    knockback,
+    unrivaled
 };
 enum class ShotKind
 {
@@ -42,13 +45,14 @@ enum class ShotKind
     AzurePhoenix,
     RedTiger,
     TigerPack,
+    Lightning,
     Talisman,
     GoldenTalisman
 };
 constexpr bool isVolley(ShotKind kind)
 {
     return kind == ShotKind::Spear || kind == ShotKind::Wind || kind == ShotKind::AzurePhoenix ||
-           kind == ShotKind::RedTiger;
+           kind == ShotKind::RedTiger || kind == ShotKind::Lightning;
 }
 constexpr bool isSpirit(ShotKind kind) { return kind == ShotKind::Dragon || kind == ShotKind::Imugi; }
 constexpr bool isWave(ShotKind kind) { return isSpirit(kind) || kind == ShotKind::Phoenix; }
@@ -111,10 +115,32 @@ struct Landmark
     double x, y;
     bool flip;
 };
+struct Faction
+{
+    const char *name, *banner;
+    int leader;
+    std::span<const int> members;
+};
 namespace data
 {
 #include "Content.inl"
 }
+struct Stage
+{
+    const char *name, *bossName;
+    int boss;
+    double extent;
+    std::span<const Wave> waves;
+    std::span<const Circle> buildings;
+    std::span<const Point> pads;
+    std::span<const Guard> patrol;
+    std::span<const Landmark> landmarks;
+};
+inline constexpr Stage taoyuan{"Peach Garden", "Zhang Jiao", data::bossType, 0, data::waves, data::buildings,
+                                data::pads, data::patrol, data::landmarks};
+inline constexpr Stage luoyang{"Luoyang Keep", "Dong Zhuo", data::dongType, data::fortExtent, data::fortWaves,
+                                data::fortBuildings, data::fortPads, data::fortPatrol, data::fortLandmarks};
+constexpr double slamImpact = data::slam_seconds * 12 / 16;
 constexpr double dt = 1. / 60, pi = 3.141592653589793;
 constexpr double crossRelease = .26, crossLifetime = .52, crossSpeed = 560;
 constexpr double throwDuration = .52, talismanRelease = throwDuration * 8 / 16;
@@ -134,6 +160,7 @@ enum class State
 enum class Effect
 {
     Sweep,
+    Slam,
     Ultimate,
     PhoenixRise,
     Smoke,
@@ -166,9 +193,13 @@ struct Enemy : Unit
     int type = 0;
     double hp = 0, total = 0, kx = 0, ky = 0, flash = 0, volley = 0, castAge = 10;
     bool paired = false;
+    double castAngle = 0;
+    bool slamming() const { return type == data::dongType && castAge < data::slam_seconds; }
     bool golden() const { return type == data::bossType && hp * 2 < total; }
-    bool rightHand() const { return paired && castAge >= throwDuration && castAge < 2 * throwDuration; }
+    bool rightHand() const { return type == data::bossType && paired && castAge >= throwDuration && castAge < 2 * throwDuration; }
     double throwAge() const { return rightHand() ? castAge - throwDuration : castAge; }
+    double clipAge() const { return slamming() ? castAge * throwDuration / data::slam_seconds : throwAge(); }
+    bool secondClip() const { return slamming() ? paired : rightHand(); }
 };
 struct Shot : Unit
 {
@@ -235,7 +266,7 @@ template <class T, int N> struct Pool
 };
 struct Game
 {
-    explicit Game(int character = 0, uint32_t seed = 7, double length = data::duration);
+    explicit Game(int character = 0, uint32_t seed = 7, double length = data::duration, const Stage &map = taoyuan);
     void step(double dx, double dy, bool ultimate);
     void pause();
     void choose(int index);
@@ -256,18 +287,20 @@ struct Game
                attackAge < spearReturn;
     }
     State state = State::Playing;
+    const Stage stage;
     const Hero &hero;
     Stats stats;
     Point p;
     double hp, elapsed = 0, heading = 0, guard = 0, ultimateCd = 0, itemCd = 0, attackAge = 10, spawnRadius = 720,
                duration;
+    int auraTicks = 0, slamCount = 0;
     int level = 1, xp = 0, target = data::xpBase, kills = 0, queued = 0;
     bool moving = false, safe = false, bossSpawned = false, bossDefeated = false;
     Pool<Enemy, 600> enemies;
     Pool<Gem, 400> gems;
     Pool<Shot, 300> shots;
     Pool<Shot, 120> bolts;
-    Inn inns[std::size(data::pads)]{};
+    Inn inns[std::max(taoyuan.pads.size(), luoyang.pads.size())]{};
     Slot gear[data::maxWeapons]{};
     int gearCount = 1, boost[std::size(data::passives)]{};
     Offer offers[data::choicesPerLevel]{};
@@ -285,7 +318,8 @@ struct Game
         int level = 1, targetSlot = -1;
         double release() const
         {
-            if (kind == ShotKind::AzurePhoenix || kind == ShotKind::RedTiger || kind == ShotKind::TigerPack)
+            if (kind == ShotKind::AzurePhoenix || kind == ShotKind::RedTiger ||
+                kind == ShotKind::Lightning || kind == ShotKind::TigerPack)
                 return saberRelease;
             if (kind == ShotKind::Wind)
                 return windRelease;
@@ -300,7 +334,7 @@ struct Game
     void aimCross(Cast &cast);
     bool aimLocked = false;
     double aimHeading = 0, attackRate = 1;
-    double acc[std::size(data::waves)]{};
+    double acc[std::max(taoyuan.waves.size(), luoyang.waves.size())]{};
     int heads[4096]{}, next[600]{}, nearby[600]{};
     uint32_t stamps[600]{}, stamp = 0;
     double random();
@@ -310,11 +344,13 @@ struct Game
     int query(Point center, double r);
     int countNear(double r);
     void moveEnemies();
+    void advanceSlam(Enemy &boss);
     void throwTalismans(const Enemy &boss, bool right);
     void tickInns();
     void hurt(double amount);
     void hit(Enemy &e, double damage, double nx, double ny, double force);
     void sweep(double r, double arc, double damage, double force, double angle, Effect kind, int id);
+    double empowered(double damage) const { return auraTicks ? damage * (1 + hero.skill.damageBonus) : damage; }
     void fire();
     void launchWave(const Cast &cast, double aim);
     void volley(const Cast &cast, double aim);

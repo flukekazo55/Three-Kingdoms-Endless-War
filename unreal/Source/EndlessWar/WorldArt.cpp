@@ -158,7 +158,7 @@ void FWorldArt::Unit(const FString &Key, int32 Clip, double Phase, FTransform Ro
             }
             auto *Batch = Palette.IsEmpty() ? Load(Part, Part, Key + TEXT("-face0"))
                                             : Load(Part + TEXT("-gold"), Part, TEXT(""), &Palette);
-            if (!Batch || Batch->Poses.Num() != (Key == TEXT("boss-zhang-jiao") ? 64 : 48))
+            if (!Batch || Batch->Poses.Num() != (Key.StartsWith(TEXT("boss-")) ? 64 : 48))
                 break;
             Parts.Add(Batch);
         }
@@ -200,30 +200,39 @@ void FWorldArt::Stage(const ew::Game &G)
 {
     auto Pos = [&](double X, double Y, double Z = 0) { return FVector(G.p.y - Y, X - G.p.x, Z); };
     auto Visible = [&](double X, double Y) { return FMath::Abs(X - G.p.x) < 850 && FMath::Abs(Y - G.p.y) < 900; };
-    int32 CX = FMath::FloorToInt(G.p.x / 1024), CY = FMath::FloorToInt(G.p.y / 1024);
-    for (int32 I = CX - 1; I <= CX + 1; ++I)
-        for (int32 J = CY - 1; J <= CY + 1; ++J)
-        {
-            bool Inside = I >= -2 && I < 2 && J >= -2 && J < 2;
-            FString K = Inside ? FString::Printf(TEXT("terrain-taoyuan-%d-%d"), I, J) : TEXT("meadow");
-            Place(K, TEXT("floor"), K,
-                  FTransform(FQuat::Identity, Pos((I + .5) * 1024, (J + .5) * 1024), FVector(1024, 1024, 1)));
-            if (!Inside)
+    if (G.stage.extent)
+    {
+        const double Width = ew::data::fortGroundSize;
+        Place(TEXT("terrain-luoyang"), TEXT("floor"), TEXT("terrain-luoyang"),
+              FTransform(FQuat::Identity, Pos(0, 0), FVector(Width, Width, 1)));
+    }
+    else
+    {
+        int32 CX = FMath::FloorToInt(G.p.x / 1024), CY = FMath::FloorToInt(G.p.y / 1024);
+        for (int32 I = CX - 1; I <= CX + 1; ++I)
+            for (int32 J = CY - 1; J <= CY + 1; ++J)
             {
-                FRandomStream Stream(int32(uint32(I) * 73856093u ^ uint32(J) * 19349663u));
-                for (int K2 = 0; K2 < 5; K2++)
+                bool Inside = I >= -2 && I < 2 && J >= -2 && J < 2;
+                FString K = Inside ? FString::Printf(TEXT("terrain-taoyuan-%d-%d"), I, J) : TEXT("meadow");
+                Place(K, TEXT("floor"), K,
+                      FTransform(FQuat::Identity, Pos((I + .5) * 1024, (J + .5) * 1024), FVector(1024, 1024, 1)));
+                if (!Inside)
                 {
-                    const TCHAR *Tree = K2 % 2 ? TEXT("pine") : TEXT("peach");
-                    double X = I * 1024 + Stream.FRandRange(80, 940), Y = J * 1024 + Stream.FRandRange(80, 940);
-                    if (Visible(X, Y))
-                        Place(Tree, Tree, TEXT(""), FTransform(FQuat::Identity, Pos(X, Y), FVector(50)));
+                    FRandomStream Stream(int32(uint32(I) * 73856093u ^ uint32(J) * 19349663u));
+                    for (int K2 = 0; K2 < 5; K2++)
+                    {
+                        const TCHAR *Tree = K2 % 2 ? TEXT("pine") : TEXT("peach");
+                        double X = I * 1024 + Stream.FRandRange(80, 940), Y = J * 1024 + Stream.FRandRange(80, 940);
+                        if (Visible(X, Y))
+                            Place(Tree, Tree, TEXT(""), FTransform(FQuat::Identity, Pos(X, Y), FVector(50)));
+                    }
                 }
             }
-        }
-    if (Visible(0, 0))
-        Place(TEXT("plaza"), TEXT("floor"), TEXT("plaza"),
-              FTransform(FQuat::Identity, Pos(0, 0, .4), FVector(640, 1024, 1)));
-    for (const auto &L : ew::data::landmarks)
+        if (Visible(0, 0))
+            Place(TEXT("plaza"), TEXT("floor"), TEXT("plaza"),
+                  FTransform(FQuat::Identity, Pos(0, 0, .4), FVector(640, 1024, 1)));
+    }
+    for (const auto &L : G.stage.landmarks)
     {
         if (!Visible(L.x, L.y))
             continue;
@@ -233,9 +242,9 @@ void FWorldArt::Stage(const ew::Game &G)
             continue;
         Place(K, K, TEXT(""), FTransform(FQuat::Identity, P, FVector(50, L.flip ? -50 : 50, 50)));
     }
-    for (int32 I = 0; I < int32(std::size(G.inns)); I++)
+    for (int32 I = 0; I < int32(G.stage.pads.size()); I++)
     {
-        auto Q = ew::data::pads[I];
+        auto Q = G.stage.pads[I];
         FVector P = Pos(Q.x, Q.y - 46);
         if (Visible(Q.x, Q.y) && !(FMath::Abs(P.Y) < 130 && P.X < 0 && P.X > -210))
             Place(TEXT("inn"), TEXT("inn"), TEXT(""),
@@ -248,9 +257,11 @@ void FWorldArt::Stage(const ew::Game &G)
             continue;
         const auto &Def = ew::data::foes[E.type];
         double Yaw = FMath::RadiansToDegrees(FMath::Atan2(P.Y, P.X));
-        const bool Casting = Def.boss && E.throwAge() < ew::throwDuration;
-        const int32 EnemyClip = Casting ? (E.rightHand() ? 3 : 2) : 1;
-        const double EnemyPhase = Casting ? E.throwAge() / ew::throwDuration : G.elapsed * Def.speed / 72 + E.slot * .27;
+        if (E.slamming())
+            Yaw = FMath::RadiansToDegrees(E.castAngle) - 90;
+        const bool Casting = Def.boss && E.clipAge() < ew::throwDuration;
+        const int32 EnemyClip = Casting ? (E.secondClip() ? 3 : 2) : 1;
+        const double EnemyPhase = Casting ? E.clipAge() / ew::throwDuration : G.elapsed * Def.speed / 72 + E.slot * .27;
         Unit(UTF8_TO_TCHAR(Def.sprite), EnemyClip, EnemyPhase,
              FTransform(FRotator(0, Yaw, 0), P, FVector(E.flash > 0 ? 1.06 : 1.)),
              Def.boss && FMath::Fmod(G.elapsed, 4.5) < .12, E.golden());

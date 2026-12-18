@@ -10,8 +10,10 @@ export async function renderViews(hero) {
   const guan = hero === 'guan-yu';
   const scene = new T.Scene();
   light(scene);
-  const boss = hero === 'zhang-jiao';
-  const saber = hero === 'cao-cao' || hero === 'sun-jian';
+  const dong = hero === 'dong-zhuo';
+  const boss = dong || hero === 'zhang-jiao';
+  const longProp = hero === 'sun-jian' || hero === 'lu-bu';
+  const saber = hero === 'cao-cao' || longProp;
   const court = hero === 'zhuge-liang' || saber;
   const { model } = actor(scene, (boss ? 'boss-' : 'char-') + hero, 1, ambient);
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
@@ -31,7 +33,7 @@ export async function renderViews(hero) {
     ['front', 0],
     ['turn', hero === 'liu-bei' ? 0.72 : -0.78],
     ['back', Math.PI],
-    ...(hero === 'sun-jian'
+    ...(longProp
       ? [
           ['side', Math.PI / 2],
           ['release', Math.PI / 2],
@@ -44,13 +46,19 @@ export async function renderViews(hero) {
           ['tpose', 0],
         ]
       : []),
-    ...(boss
+    ...(dong
       ? [
-          ['gold', 0],
-          ['left', -0.36],
-          ['right', 0.36],
+          ['windup', 0.5],
+          ['slam', 0.9],
+          ['radial', -0.68],
         ]
-      : []),
+      : boss
+        ? [
+            ['gold', 0],
+            ['left', -0.36],
+            ['right', 0.36],
+          ]
+        : []),
   ]) {
     // Keep held props in frame when it turns toward the camera.
     if (court) {
@@ -58,16 +66,25 @@ export async function renderViews(hero) {
       camera.right = (key === 'turn' ? 482 : 542) * px;
       camera.top = (key === 'turn' ? floor + 152 : floor) * px;
       camera.bottom = (key === 'turn' ? floor - 1454 : floor - 1448) * px;
-      if (hero === 'sun-jian' && (key === 'turn' || key === 'side' || key === 'release')) {
-        camera.left = (key === 'turn' ? -750 : -578) * px;
-        camera.right = (key === 'turn' ? 578 : 750) * px;
-        camera.top = (floor + 210) * px;
-        camera.bottom = (floor - 1560) * px;
+      if (longProp && (key === 'turn' || key === 'side' || key === 'release')) {
+        const thrust = key === 'release' && hero === 'lu-bu';
+        camera.left = (key === 'turn' ? -750 : thrust ? -640 : -578) * px;
+        camera.right = camera.left + (thrust ? 1900 : 1328) * px;
+        camera.top = (floor + (thrust ? 560 : 210)) * px;
+        camera.bottom = camera.top - (thrust ? 2533 : 1770) * px;
       }
       camera.updateProjectionMatrix();
     }
-    const right = key === 'right';
-    if (boss || court) setGoldenHair(model, right || key === 'gold');
+    if (dong) {
+      const wide = key === 'windup' || key === 'slam' || key === 'radial';
+      camera.left = (wide ? -920 : key === 'back' ? -565 : -746) * px;
+      camera.right = (wide ? 860 : key === 'back' ? 746 : 565) * px;
+      camera.top = (wide ? 1790 : 1536) * px;
+      camera.bottom = camera.top - ((camera.right - camera.left) * 4) / 3;
+      camera.updateProjectionMatrix();
+    }
+    const right = key === 'right' || key === 'radial';
+    if (!dong && (boss || court)) setGoldenHair(model, right || key === 'gold');
     if (key === 'tpose') (saber ? restSaber : restZhuge)(model);
     else
       pose(
@@ -75,7 +92,13 @@ export async function renderViews(hero) {
         { yaw, stride: 0, gait: 0, x: 0, z: 0 },
         0,
         false,
-        right || key === 'left' || key === 'cast' || key === 'release' ? 0.26 : 10,
+        key === 'windup'
+          ? 0.26
+          : key === 'radial' || key === 'slam'
+            ? 0.39
+            : right || key === 'left' || key === 'cast' || key === 'release'
+              ? 0.26
+              : 10,
         yaw,
         right,
         true,
@@ -94,7 +117,7 @@ export async function renderViews(hero) {
       [court ? 664 : 756, floor - (guan ? 4 : 5), 142, 17, '#250b0888'],
     ]) {
       ctx.save();
-      if (hero === 'sun-jian') {
+      if (longProp || dong) {
         const center = (x - 544) * Math.cos(yaw) + 40 * Math.sin(yaw);
         ctx.translate(
           (1086 * (center * px - camera.left)) / (camera.right - camera.left),

@@ -39,16 +39,10 @@ function styleHero(model) {
 export function actor(scene, key, capacity, bakeShadow) {
   const model = new Model(scene, key, capacity);
   const hero = key.startsWith('char-');
-  const rigged = hero || key === 'boss-zhang-jiao';
+  const rigged = hero || key.startsWith('boss-');
   if (rigged) {
     // Bake the court costumes with open sleeves so a bent elbow won't paint the belt's shadow onto his hands.
-    if (
-      bakeShadow &&
-      model.costume.crest !== 'jade' &&
-      model.costume.crest !== 'scholar' &&
-      model.costume.crest !== 'wei' &&
-      model.costume.crest !== 'wu'
-    ) {
+    if (bakeShadow && model.costume.crest !== 'jade' && model.costume.crest !== 'scholar' && model.costume.style !== 'saber') {
       pose(model, new Motion(), 0, false, 10, 0, false, true, true);
       model.flush();
     }

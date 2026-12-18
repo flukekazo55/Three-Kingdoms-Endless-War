@@ -6,17 +6,22 @@ The C++ campaign lives under `Source/EndlessWar`. Unreal and the local browser p
 
 On this Mac, open `Play.command` after the preview build. It serves only the built game on [localhost](http://127.0.0.1:4177/) and uses a separate browser profile key. Closing the server does not erase completed runs. This preview uses a standalone WebAssembly build of the C++ game and the repository's Three.js models. It cannot establish Unreal performance or packaging compatibility.
 
-- In the Peach Garden, select a portrait, use the left and right arrows or press 1–7. Drag the model horizontally to rotate it. Selecting another general resets the view. Use **Try attack** or Space to preview the attack.
+- Choose a stage, then a faction, then a general. Tap a card or use the left and right arrows and Enter. Number keys select from the current screen, starting with 1 on the left. Escape or the on-screen Back button returns one step.
+- Peach Garden is available immediately. Defeat Zhang Jiao to unlock Luoyang Keep. Earlier saves with a victory already qualify. Page Up and Page Down highlight an available stage on the first screen.
+- Shu has Guan Yu, Zhang Fei, Liu Bei, Zhao Yun and Zhuge Liang. Wei has Cao Cao, Wu has Sun Jian and Independent has Lu Bu. Even with one general, you can review the skills and try an attack before starting.
+- Select a portrait or use the left and right arrows within the chosen faction. Drag the model horizontally to rotate it. Selecting another general resets the view. Use **Try attack** or Space to preview the attack.
 - Choose **Skills**, **Evolution** or **Records** with a click, tap or Tab. Records combine completed runs across all generals on this device. Choose **Enter Battle** or press Return to deploy.
 - Use WASD, arrow keys or drag to move. Attacks fire automatically. Space activates the general's ultimate. Use 1–3 to pick a blessing.
 - EXP crystals are blue for 1 XP, jade for 2–5 XP and violet for 6 XP or more. The three sprites use 36, 42 and 50 pixels including the glow on the 1280 × 720 canvas. Crystals bob until they enter pickup range. Their size has no effect on collection or XP.
 - Smoke triggers automatically when eight enemies come within 145 units outside a safe zone. A flash and a short sound mark the knockback. The cloud stays at the trigger point and disperses over 1.35 seconds. Protection lasts 2 seconds and the cooldown is 45 seconds. The Effects setting controls the sound.
 - Stand in a green inn circle to heal. Combat stops there. Protect the inn or wait for it to reopen.
-- Survive ten minutes and defeat Zhang Jiao. Press P to pause and adjust audio. A completed run records kills, time, victories and run count. Abandoning a run discards its progress.
+- Survive ten minutes in Peach Garden and defeat Zhang Jiao. **Next stage** takes the same general to Luoyang Keep at level 1 with fresh equipment and cooldowns. Each stage counts as a separate run.
+- **Change general** returns to the current faction. Back out to switch factions or stages. Reloading opens stage selection with Peach Garden highlighted.
+- Press P to pause and adjust audio. A completed run records kills, time, victories and run count. Abandoning a run discards its progress.
 
 ## Ultimate effects
 
-Press **Space** or tap **Ultimate** during battle. Sun Jian's tigers hit enemies as they travel. The other six skills apply their effects immediately and animate at the cast location for 1.25 seconds. Pausing freezes both projectiles and effects.
+Press **Space** or tap **Ultimate** during battle. Sun Jian's tigers hit enemies as they travel. Lu Bu's aura travels with him for eight seconds. The other six skills apply their effects immediately and animate at the cast location for 1.25 seconds. Pausing freezes both projectiles and effects.
 
 | General     | Ultimate                | Visual                                                                       |
 | ----------- | ----------------------- | ---------------------------------------------------------------------------- |
@@ -26,13 +31,14 @@ Press **Space** or tap **Ultimate** during battle. Sun Jian's tigers hit enemies
 | Zhao Yun    | Sevenfold Dragon Thrust | Seven blue lances fan out along the original 68-degree cone.                 |
 | Zhuge Liang | Eight Gates Tempest     | Eight trigram seals open as jade gusts rise and leaves spiral inward.        |
 | Cao Cao     | Seven Phoenix Ascension | Seven blue phoenixes rise in a spiral around the cast location.              |
-| Sun Jian    | Five Tigers Charge      | Five red tigers leap forward, spreading symmetrically around his facing.      |
+| Sun Jian    | Five Tigers Charge      | Five red tigers leap forward, spreading symmetrically around his facing.     |
+| Lu Bu       | Crimson Storm           | Red and black lightning follows the player while speed and damage increase.  |
 
-The seven lances illustrate a single hit. The animation uses the original cast heading even if the player turns. Both renderers use the same effect timing in `Campaign.cpp` and the same sprites generated by `Tools/ultimates.mjs` during the interface export.
+The seven lances illustrate a single hit. The animation uses the original cast heading even if the player turns. Both renderers use the same effect timing in `Campaign.cpp` and the same sprites baked during asset export.
 
 ## SD generals
 
-`roster.mjs` sets the campaign selection order for the C++ tables, portrait buttons and asset export. Slots 1–7 are Guan Yu, Zhang Fei, Liu Bei, Zhao Yun, Zhuge Liang, Cao Cao and Sun Jian. Ma Chao and Huang Zhong are temporarily out of rotation. Their existing files and the original web game are preserved. To restore a general, return the corresponding ID to the list, regenerate the content and assets, then rebuild the preview.
+`roster.mjs` sets the campaign selection order for the C++ tables, portrait buttons and asset export. The internal roster order is Guan Yu, Zhang Fei, Liu Bei, Zhao Yun, Zhuge Liang, Cao Cao, Sun Jian and Lu Bu. Ma Chao and Huang Zhong are temporarily out of rotation. Their existing files and the original web game are preserved. To restore a general, return the corresponding ID to the list, regenerate the content and assets, then rebuild the preview.
 
 The generator keeps the equipment indices stable and disables the starting equipment of inactive generals in the level-up pool. White Lion Spear and Heavenly Falcon Bow cannot be acquired, so their evolutions are also unavailable. Shared stat boosts remain available. Each run still has four equipment slots.
 
@@ -40,27 +46,27 @@ When a general's own starting weapon evolves, the model and battle portrait gain
 
 In battle the hero is drawn at 62% of the original scale. `battleHeroScale` in `Campaign.h` is shared by the preview, native scene and fallback stills. The selection model, enemies, movement speed, collision and damage radius are unchanged. Returning to the garden restores the full-size portrait.
 
-[View the seven active generals](Models/roster.webp) after running the exporter. Open the individual `Models/char-*.glb` files in Blender to inspect the meshes, embedded face texture and **Idle**, **Run** and **Attack** clips. Guan Yu, Zhang Fei, Liu Bei, Zhao Yun, Zhuge Liang, Cao Cao and Sun Jian each have a glTF skin and a single skeleton in metres. Each GLB embeds the resting face texture. The browser adds moving hair, cloth and contour shading. Zhang Fei, Liu Bei, Zhao Yun, Zhuge Liang, Cao Cao and Sun Jian blink in the browser. Unreal loads the runtime meshes directly.
+[View the eight active generals](Models/roster.webp) after running the exporter. Open the individual `Models/char-*.glb` files in Blender to inspect the meshes, embedded face texture and **Idle**, **Run** and **Attack** clips. Guan Yu, Zhang Fei, Liu Bei, Zhao Yun, Zhuge Liang, Cao Cao, Sun Jian and Lu Bu each have a glTF skin and a single skeleton in metres. Each GLB embeds the resting face texture. The browser adds moving hair, cloth and contour shading. Zhang Fei, Liu Bei, Zhao Yun, Zhuge Liang, Cao Cao, Sun Jian and Lu Bu blink in the browser. Unreal loads the runtime meshes directly.
 
-`Preview/sd-head.js` sculpts the hair, headpieces and beards. `Preview/sd-face.js` shapes the cheeks and paints the expressions. The Vite configuration selects these builders for this edition only. The seven custom rigs use the same runtime conventions. The SD designs use no downloaded game art. Rerun the export before rebuilding the browser preview to refresh the selection thumbnails. The `Models` and `Content/Runtime` directories are generated locally and ignored by Git.
+`Preview/sd-head.js` sculpts the hair, headpieces and beards. `Preview/sd-face.js` shapes the cheeks and paints the expressions. The Vite configuration selects these builders for this edition only. The eight custom rigs use the same runtime conventions. The SD designs use no downloaded game art. Rerun the export before rebuilding the browser preview to refresh the selection thumbnails. The `Models` and `Content/Runtime` directories are generated locally and ignored by Git.
 
 ### Editable armatures
 
-After exporting the runtime assets, use Blender 5.3 in background mode to build the editable files. The command opens a fresh scene for each model, checks all three actions against deformed vertices and verifies an isolated head turn.
+After exporting the runtime assets, use Blender 5.3 in background mode to build the editable files. The command opens a fresh scene for each model, checks each action against deformed vertices and verifies an isolated head turn.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P unreal/Tools/armatures.py
 ```
 
-Open [Guan Yu](Models/char-guan-yu.blend), [Zhang Fei](Models/char-zhang-fei.blend), [Liu Bei](Models/char-liu-bei.blend), [Zhao Yun](Models/char-zhao-yun.blend), [Zhuge Liang](Models/char-zhuge-liang.blend), [Cao Cao](Models/char-cao-cao.blend) or [Sun Jian](Models/char-sun-jian.blend) in Blender. The files open in Pose Mode. Play the timeline at 30 fps. Frames 1–60 show Idle, 61–128 show four Run cycles and 129–160 show two Attack cycles. The clips remain separate actions. Mute the **Movement** track in the NLA Editor to pose the rig by hand. Unmute it for playback.
+Open [Guan Yu](Models/char-guan-yu.blend), [Zhang Fei](Models/char-zhang-fei.blend), [Liu Bei](Models/char-liu-bei.blend), [Zhao Yun](Models/char-zhao-yun.blend), [Zhuge Liang](Models/char-zhuge-liang.blend), [Cao Cao](Models/char-cao-cao.blend), [Sun Jian](Models/char-sun-jian.blend) or [Lu Bu](Models/char-lu-bu.blend) in Blender. The files open in Pose Mode. Play the timeline at 30 fps. Frames 1–60 show Idle, 61–128 show four Run cycles and 129–160 show two Attack cycles. The clips remain separate actions. Mute the **Movement** track in the NLA Editor to pose the rig by hand. Unmute it for playback.
 
-Guan Yu and Zhang Fei each have 33 bones. Both generals keep both wrists attached to **pole** for Idle, Run and Attack. The dragon uses **dragon_head** and eleven **dragon_coil** bones. The red and black serpent uses **imugi_head** and **imugi_coil_1** through **imugi_coil_11**. Liu Bei has 23 bones. **sword_R** and **sword_L** follow their respective wrists, and **phoenix_cross** controls the travelling light in the portable model. Zhao Yun has 20 bones. His right wrist follows his elbow while **pole** follows the root so it can move independently. Move **cape** and **hem** to adjust the cloth or Liu Bei’s front sash. The hem has blended weights. Solid ornaments and armour use single-bone weights. The rig has wrist controls and no individual finger controls.
+Guan Yu and Zhang Fei each have 33 bones. Both generals keep both wrists attached to **pole** for Idle, Run and Attack. The dragon uses **dragon_head** and eleven **dragon_coil** bones. The red and black serpent uses **imugi_head** and **imugi_coil_1** through **imugi_coil_11**. Liu Bei has 23 bones. **sword_R** and **sword_L** follow their respective wrists, and **phoenix_cross** controls the travelling light in the portable model. Zhao Yun has 20 bones. His right wrist follows his elbow while **pole** follows the root so it can move independently. Move **cape** and **hem** to adjust the cloth or Liu Bei’s front sash. The hem has blended weights. Solid ornaments and armour use single-bone weights. These four rigs have wrist controls. Lu Bu, Sun Jian, Cao Cao and Zhuge Liang also have finger controls.
 
-Press **1** through **7** in the garden, then **Space** to preview the selected Attack clip. The base clip lasts 0.52 seconds. In battle these seven heroes play the clip on their primary attack. Upgrades can speed up playback to fit the cooldown. Guan Yu and Zhang Fei release their spirits at sample 7 of 16. Liu Bei, Zhuge Liang, Cao Cao and Sun Jian release their waves at sample 8. Zhao Yun releases his spear at sample 6.
+In the general screen, press **Space** to preview the selected Attack clip. The base clip lasts 0.52 seconds. In battle these eight heroes play the clip on their primary attack. Upgrades can speed up playback to fit the cooldown. Guan Yu and Zhang Fei release their spirits at sample 7 of 16. Liu Bei, Zhuge Liang, Cao Cao, Sun Jian and Lu Bu release their waves at sample 8. Zhao Yun releases his spear at sample 6.
 
-Equipment chosen at level-up adds the same projectile as its owner, including after evolution. Guan Yu's blade sends a green dragon, Zhang Fei's spear sends the red and black Imugi, Liu Bei's swords send the X wave, Zhao Yun's spear launches a spear volley, Zhuge Liang's fan sends piercing green gusts, Cao Cao's sword releases blue phoenixes and Sun Jian's saber sends out a red tiger. Each secondary item aims at the closest enemy in range and fires on its own cooldown. The selected general keeps their own attack animation, movement, ultimate and gold hair requirements. A secondary attack can launch during the primary wind-up without interrupting it.
+Equipment chosen at level-up adds the same projectile as its owner, including after evolution. Guan Yu's blade sends a green dragon, Zhang Fei's spear sends the red and black Imugi, Liu Bei's swords send the X wave, Zhao Yun's spear launches a spear volley, Zhuge Liang's fan sends piercing green gusts, Cao Cao's sword releases blue phoenixes, Sun Jian's saber sends out a red tiger and Lu Bu's halberd fires red and black lightning. Each secondary item aims at the closest enemy in range and fires on its own cooldown. The selected general keeps their own attack animation, movement, ultimate and gold hair requirements. A secondary attack can launch during the primary wind-up without interrupting it.
 
-The game uses its existing joint transforms and sampled runtime meshes. The GLB exporter in `Preview/skeleton.js` converts them to one skinned mesh with separate face and body materials and an additional transparent effect material for Liu Bei, Zhuge Liang, Cao Cao and Sun Jian, adds flexible hem motion and compensates for the game camera angle. Blender files are generated outputs. Save manual edits under a separate name before running the exporter again.
+The game uses its existing joint transforms and sampled runtime meshes. The GLB exporter in `Preview/skeleton.js` converts them to one skinned mesh with separate face and body materials and an additional transparent effect material for Liu Bei, Zhuge Liang, Cao Cao, Sun Jian and Lu Bu, adds flexible hem motion and compensates for the game camera angle. Blender files are generated outputs. Save manual edits under a separate name before running the exporter again.
 
 ### Guan Yu
 
@@ -98,9 +104,19 @@ In battle Zhao Yun faces the selected enemy through the wind-up. At sample 6 of 
 
 Run `node unreal/Tools/guan-preview.mjs zhao-yun` to render the [front](Models/zhao-yun-front.png), [three-quarter](Models/zhao-yun-turn.png) and [back](Models/zhao-yun-back.png) views from the live mesh. To refresh the GLB, menu portrait and Unreal runtime files, run the asset exporter below and rebuild the preview. The GLB stores the open-eyed face and baked shadows. Its lighting depends on the viewer.
 
+### Lu Bu
+
+Choose **Independent** for [Lu Bu](Models/char-lu-bu.glb). The [unarmed T-pose](Models/char-lu-bu-tpose.blend) follows the supplied front view. The back of the helmet, cape embroidery and movement are interpretations. The playable rig has 31 bones. **halberd_R** follows the right wrist, **plume** moves the two red streamers and **crimson_bolt** carries the preview effect in the portable clip. Run `node unreal/Tools/guan-preview.mjs lu-bu` to render the studio views.
+
+**Sky Halberd** targets the closest enemy in range and releases a piercing bolt on sample 8 of the thrust. Level 8 plus **Swift Horse** evolves it into **Thunder Halberd**, which fires three bolts. Lu Bu's hair turns gold for the rest of the run. Other generals can equip either form through normal progression.
+
+**Unrivaled** adds 30% to all weapon damage. **Crimson Storm** grants 45% extra movement speed and multiplies weapon damage by 1.6 for 8 seconds, with a 28-second cooldown from activation. Together these bonuses give 2.08 times the usual damage. The game checks the aura when a projectile launches, including during a wind-up. Existing projectiles keep their launch damage. Pausing or choosing a blessing freezes the timer. When the aura ends, permanent upgrades still apply.
+
+`Tools/lu.mjs` holds the numbers. The model and eight-phase lightning and aura artwork live in `Preview/lu/`.
+
 ### Sun Jian (Wu)
 
-Choose the seventh portrait or press **7**. The [model](Models/char-sun-jian.glb) has chestnut hair, a gold tiger crown, a striped mantle and a matching [Tiger Saber](Models/tiger-saber.glb) in the right hand. The front follows the supplied reference. The back and side views are interpretations. The [open-hand T-pose](Models/char-sun-jian-tpose.glb) has 29 bones. The playable version adds **sword_R** and **red_tiger**. The shared rig in `Preview/saber.js` gives Sun Jian and Cao Cao identical wrist motion. Sun Jian has a separate grip offset so the curved tip and silver edge face forward in both the [side view](Models/sun-jian-side.png) and the [release pose](Models/sun-jian-release.png).
+Choose **Wu** for Sun Jian. The [model](Models/char-sun-jian.glb) has chestnut hair, a gold tiger crown, a striped mantle and a matching [Tiger Saber](Models/tiger-saber.glb) in the right hand. The front follows the supplied reference. The back and side views are interpretations. The [open-hand T-pose](Models/char-sun-jian-tpose.glb) has 29 bones. The playable version adds **sword_R** and **red_tiger**. The shared rig in `Preview/saber.js` gives Sun Jian and Cao Cao identical wrist motion. Sun Jian has a separate grip offset so the curved tip and silver edge face forward in both the [side view](Models/sun-jian-side.png) and the [release pose](Models/sun-jian-release.png).
 
 The normal swing tracks the nearest enemy and sends one piercing red tiger at sample 8. **Tiger of Jiangdong** grants 25% extra weapon damage while moving. Upgrade Tiger Saber to level 8 and obtain **War Drum** to evolve it into **Blazing Tiger Saber**. It fires a larger, stronger tiger more often. Sun Jian's hair, goatee and portrait turn gold until the run ends.
 
@@ -110,7 +126,7 @@ The Wu data lives in `Tools/wu.mjs` and the sculpt and eight-frame tiger cycle i
 
 ### Cao Cao (Wei)
 
-Choose the sixth portrait or press **6**. The [3D model](Models/char-cao-cao.glb) follows the supplied front view, with swept hair, a gold crown, a white feather mantle and purple court robes. The sides, back, sword and poses are original interpretations. The [unarmed T-pose](Models/char-cao-cao-tpose.blend) has 29 bones. The [playable rig](Models/char-cao-cao.blend) has 31 including **sword_R** on the right wrist and **azure_phoenix** for the portable attack clip.
+Choose **Wei** for Cao Cao. The [3D model](Models/char-cao-cao.glb) follows the supplied front view, with swept hair, a gold crown, a white feather mantle and purple court robes. The sides, back, sword and poses are original interpretations. The [unarmed T-pose](Models/char-cao-cao-tpose.blend) has 29 bones. The [playable rig](Models/char-cao-cao.blend) has 31 including **sword_R** on the right wrist and **azure_phoenix** for the portable attack clip.
 
 The Seven-Star Sword aims at a nearby enemy and sends out a piercing blue phoenix at sample 8 of the wrist flick. Wei Command adds 25% weapon damage while stationary. Level 8 plus Jade Seal evolves it into the Celestial Phoenix Blade, firing three birds per swing. Cao Cao gains [golden hair](Models/char-cao-cao-gold.glb) and a brief flock rises without consuming his ultimate. Another general can learn the attack and evolve it while retaining their own appearance rules.
 
@@ -134,13 +150,28 @@ Below 50% HP his hair, brows, moustache, beard and health bar turn gold. The lef
 
 The [normal model](Models/boss-zhang-jiao.glb) and [gold model](Models/boss-zhang-jiao-gold.glb) share a 30-bone rig. The supplied front view guided the design. Side and rear views and motions are inferred. In the [Blender file](Models/boss-zhang-jiao.blend), frames 1–60 show Idle, 61–128 Run, 129–144 ThrowLeft and 145–160 ThrowRight. Both hands have wrist, thumb and finger controls. Run `node unreal/Tools/guan-preview.mjs zhang-jiao` to render the [front](Models/zhang-jiao-front.png), [back](Models/zhang-jiao-back.png), [left cast](Models/zhang-jiao-left.png), [right cast](Models/zhang-jiao-right.png) and [gold phase](Models/zhang-jiao-gold.png). The [combat preview](Models/Zhang-Jiao.gif) uses a test encounter with an accelerated phase change.
 
+### Luoyang Keep and Dong Zhuo
+
+The second stage is a walled courtyard with five healing inns. Seven overlapping waves bring purple guards, fast red raiders and horned shield sentinels. The stage uses its own patrols, buildings and spawn positions. The source for both clients is [luoyang.mjs](luoyang.mjs). Rebuild the content, assets and preview after changing the layout.
+
+Dong Zhuo arrives at ten minutes. He approaches until within 211 units, then plants his feet and locks the red sector in place. Both swings last 1.2 seconds. The moving white edge reaches the boundary at 0.9 seconds, when the hit is resolved once. The physical slam sound honours the Effects setting.
+
+| Attack     | Area                             | Damage before armour | Trigger                                                           |
+| ---------- | -------------------------------- | -------------------- | ----------------------------------------------------------------- |
+| FrontSlam  | 160° ahead, radius 315           | 70                   | First swing of every attack, at least 3.65 seconds between starts |
+| Aftershock | 360° around the boss, radius 258 | 56                   | Only if HP is strictly below half at the end of FrontSlam         |
+
+Dodge behind him or leave the red sector. Below half health, keep moving out of the purple circle. Neither swing tracks the player once the first warning appears. The [combat clip](Models/Dong-Zhuo.gif) uses a staged encounter at 45% HP and a high-health hero to show both hits.
+
+The [30-bone GLB](Models/boss-dong-zhuo.glb) and [Blender scene](Models/boss-dong-zhuo.blend) use the supplied front view as a reference. The side, back and animation are original interpretations. The [club](Models/oni-club.glb) follows the right wrist. In Blender, Idle spans frames 1–60, Run 61–128, FrontSlam 129–164 and Aftershock 165–200. Run `node unreal/Tools/guan-preview.mjs dong-zhuo` for [front](Models/dong-zhuo-front.png), [turn](Models/dong-zhuo-turn.png), [back](Models/dong-zhuo-back.png), [windup](Models/dong-zhuo-windup.png), [slam](Models/dong-zhuo-slam.png) and [aftershock](Models/dong-zhuo-radial.png) views.
+
 ### Garden and interface
 
 The level-up cards use a rendered view of the 3D feather fan and 13 illustrations from `Art/blessings.png`. The first row holds the four weapons, the middle rows hold eight passives and the last row supplies the healing peach and ornaments. `Tools/blessings.mjs` maps the cells by item ID and bakes the gold-framed badges during the interface export. Purple marks equipment, jade marks passives and the peach has a pair of blossoms. These colours identify the item type. Level, stats and evolution requirements still come from the campaign data.
 
 Hair surfaces are marked in each general's model builder. The browser recolours only those vertices, preserving the original lighting and streaks. The exporter writes a matching `.rgb` palette for each affected Unreal mesh, plus the evolved portrait and sprite. Regenerate the assets after changing these markings.
 
-The asset exporter bakes contact shadows for the seven active generals and Zhang Jiao and renders the hero portraits. It then runs `Tools/interface.mjs` to generate the portrait buttons, scrolls, panels and HUD from local artwork, including `Art/peach-garden.png`. The browser loads the shadow maps separately at startup. Rerun the full exporter after changing geometry. For interface art changes alone, run `node unreal/Tools/interface.mjs` after the first export and rebuild the preview.
+The asset exporter bakes contact shadows for the eight active generals and both bosses and renders the hero portraits. It then runs `Tools/interface.mjs` to generate the portrait buttons, scrolls, panels and HUD from local artwork, including `Art/peach-garden.png`. The browser loads the shadow maps separately at startup. Rerun the full exporter after changing geometry. The stage illustrations and faction standards come from `Tools/selection.mjs`. For interface art changes alone, run `node unreal/Tools/interface.mjs` after the first export and rebuild the preview.
 
 ## Prepare a fresh checkout
 
@@ -165,7 +196,7 @@ The project descriptor targets UE 5.6. Select the installed compatible UE5 versi
 open unreal/EndlessWar.uproject
 ```
 
-Allow the bundled Python and Editor Scripting plugins to initialize. [Unreal Editor startup scripting](https://dev.epicgames.com/documentation/en-us/unreal-engine/scripting-the-unreal-editor-using-python) runs `Content/Python/init_unreal.py` to create the instanced material and import missing sounds. Check `/Game/Generated` for M_EW and all six sounds, including `smoke`, before Play or packaging. If audio changes, reimport the affected generated sound. The included GameMode uses the Engine Entry map, a fixed orthographic camera and the C++ HUD. Use a standalone game window for Escape and focus testing. The HUD exposes Blueprint callable actions and level-up and run-end events. No external MCP service is needed at runtime.
+Allow the bundled Python and Editor Scripting plugins to initialize. [Unreal Editor startup scripting](https://dev.epicgames.com/documentation/en-us/unreal-engine/scripting-the-unreal-editor-using-python) runs `Content/Python/init_unreal.py` to create the instanced material and import missing sounds. Check `/Game/Generated` for M_EW and all seven sounds, including `smoke` and `slam`, before Play or packaging. If audio changes, reimport the affected generated sound. The included GameMode uses the Engine Entry map, a fixed orthographic camera and the C++ HUD. Use a standalone game window for Escape and focus testing. The HUD exposes Blueprint callable actions and level-up and run-end events. No external MCP service is needed at runtime.
 
 Native editor compilation, material creation, packaged rendering and input still need a machine with UE5. Validate orientation, character poses, tile seams, 500 visible enemies, repeated runs, profile persistence and frame timing there. The native art uses simplified lighting, crowd motion, effects and outer scenery. Native saves use slot `EndlessWarProfileV1`. They never write to the original IndexedDB profile. Confirm the battle music license in [credits](../docs/CREDITS.md) before distribution.
 
@@ -175,6 +206,8 @@ For a fresh browser build, point WASI_SDK_PATH to an extracted [WASI SDK](https:
 
 ```sh
 export WASI_SDK_PATH=/path/to/wasi-sdk
+# Refresh the selection art for an existing Runtime directory after the first asset export.
+node unreal/Tools/interface.mjs
 sh unreal/Tools/build-preview.sh
 node unreal/Tests/wasm.mjs
 clang++ -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Werror unreal/Source/EndlessWar/War.cpp unreal/Source/EndlessWar/Campaign.cpp unreal/Tests/smoke.cpp -o /tmp/ew-check
@@ -182,4 +215,6 @@ clang++ -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Werror unreal/Source/End
 corepack pnpm exec vite preview --config unreal/Tools/vite.config.mjs --host 127.0.0.1 --port 4177 --strictPort
 ```
 
-While the preview is running use `node unreal/Tests/preview.mjs` from a second shell. The native and WASM tests replay seed 7 with Guan Yu stationary and Liu Bei moving. Both Liu Bei runs use the same stick inputs. The first replay leaves the swords unevolved and ends in defeat at tick 38,278 with 4,114 kills. The run prioritizing sword upgrades evolves the swords and wins at tick 38,584 with 4,115 kills. Both Zhuge Liang WASM replays evolve the fan and encounter both golden throws. Continuing the same circular path results in defeat at tick 37,464. Tightening the turn and casting Eight Gates Tempest during the boss fight wins at tick 37,483. The saber replays use seed 72 for Cao Cao and seed 15 for Sun Jian. Both level the weapon through blessing choices, check the golden portrait and evolved gear, and start a fresh run to verify the reset. A separate seed 1 replay checks that choosing Serpent Spear at level 2 adds the Imugi to Liu Bei’s X wave. Recheck these results after changing compilers or content because floating-point differences can affect late crowd positions.
+The native tests check the unlock, the exact half-health boundary, the hit timing and movement behind the locked sector. A full seed 7 replay starts Liu Bei in Luoyang at level 1 and wins after facing both swings. The WASM replay takes **Next stage** after victory and checks the level and kill reset.
+
+While the preview is running use `node unreal/Tests/preview.mjs` from a second shell. The native and WASM tests replay seed 7 with Guan Yu stationary and Liu Bei moving. Both Liu Bei runs use the same stick inputs. The first replay leaves the swords unevolved and ends in defeat at tick 38,115 with 4,114 kills. The run prioritizing sword upgrades evolves the swords and wins at tick 38,510 with 4,115 kills. Both Zhuge Liang WASM replays evolve the fan and encounter both golden throws. Continuing the same circular path results in defeat at tick 37,428. Widening the turn and casting Eight Gates Tempest during the boss fight wins at tick 40,051. Additional replays use seed 43 for Cao Cao, seed 22 for Sun Jian and seed 1 for Lu Bu. All three level the weapon through blessing choices, check the golden portrait and evolved gear, and start a fresh run to verify the reset. A separate seed 1 replay checks that choosing Serpent Spear at level 2 adds the Imugi to Liu Bei’s X wave. Recheck these results after changing compilers or content because floating-point differences can affect late crowd positions.

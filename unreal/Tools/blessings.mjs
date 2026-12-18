@@ -3,7 +3,7 @@ import sharp from 'sharp';
 // Row order in Art/blessings.png. Keep the atlas independent of catalogue indices.
 const equipment = ['green-dragon-blade', 'serpent-spear', 'phoenix-twin-swords', 'dragon-spear'];
 const passives = ['war-drum', 'swift-horse', 'iron-armor', 'jade-seal', 'art-of-war', 'banner', 'ginseng', 'lodestone'];
-const props = ['feather-fan', 'seven-star-sword', 'tiger-saber'];
+const props = ['feather-fan', 'seven-star-sword', 'tiger-saber', 'sky-halberd'];
 const items = [...equipment, ...passives, 'heal', ...props];
 export const choiceIcon = (id) => (items.includes(id) ? 'ui-choice-' + id : null);
 

@@ -20,10 +20,12 @@ def motion(scene, mesh, frame):
 
 
 def build(hero):
-    boss = hero == 'zhang-jiao'
+    boss = hero in ('zhang-jiao', 'dong-zhuo')
     unarmed = hero.endswith('-tpose')
     key = ('boss-' if boss else 'char-') + hero
     clips = CLIPS[:2] + (("ThrowLeft", 16, 1), ("ThrowRight", 16, 1)) if boss else CLIPS
+    if hero == 'dong-zhuo':
+        clips = CLIPS[:2] + (("FrontSlam", 36, 1), ("Aftershock", 36, 1))
     if unarmed:
         clips = ()
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -120,5 +122,5 @@ def build(hero):
 
 
 if __name__ == '__main__':
-    for general in ('guan-yu', 'zhao-yun', 'liu-bei', 'zhang-fei', 'zhuge-liang', 'zhuge-liang-tpose', 'cao-cao', 'cao-cao-tpose', 'sun-jian', 'sun-jian-tpose', 'zhang-jiao'):
+    for general in ('guan-yu', 'zhao-yun', 'liu-bei', 'zhang-fei', 'zhuge-liang', 'zhuge-liang-tpose', 'cao-cao', 'cao-cao-tpose', 'sun-jian', 'sun-jian-tpose', 'lu-bu', 'lu-bu-tpose', 'zhang-jiao', 'dong-zhuo'):
         build(general)

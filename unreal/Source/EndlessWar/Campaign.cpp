@@ -143,6 +143,22 @@ static void azurePhoenix(Canvas &c, double x, double y, double angle, double siz
                                      "ui-azure-4", "ui-azure-5", "ui-azure-6", "ui-azure-7"};
     stamp(c, wings[int(age * 24) % 8], x, y, size, size, alpha, angle);
 }
+static void lightning(Canvas &c, double x, double y, double angle, double length, double age, double alpha)
+{
+    constexpr const char *frames[] = {"ui-bolt-0", "ui-bolt-1", "ui-bolt-2", "ui-bolt-3",
+                                      "ui-bolt-4", "ui-bolt-5", "ui-bolt-6", "ui-bolt-7"};
+    // The bright point at 84% of the texture marks the centre of the moving hitbox.
+    stamp(c, frames[int(age * 28) % 8], x - .34 * length * std::cos(angle), y - .34 * length * std::sin(angle),
+          length, .5 * length, alpha, angle);
+}
+static void stormAura(Canvas &c, const Game &g)
+{
+    constexpr const char *frames[] = {"ui-storm-0", "ui-storm-1", "ui-storm-2", "ui-storm-3",
+                                      "ui-storm-4", "ui-storm-5", "ui-storm-6", "ui-storm-7"};
+    const double age = g.hero.skill.auraSeconds - g.auraTicks * dt;
+    const double size = (156 + 9 * std::sin(age * 9) + 84 * std::exp(-age * 9)) * battleHeroScale;
+    stamp(c, frames[int(age * 16) % 8], sx(0), sy(0) - .32 * size, size, size, std::min(1., g.auraTicks * dt * 4));
+}
 static void redTiger(Canvas &c, double x, double y, double angle, double size, double age, double alpha)
 {
     constexpr const char *right[] = {"ui-tiger-0", "ui-tiger-1", "ui-tiger-2", "ui-tiger-3",
@@ -305,10 +321,135 @@ static void ring(Canvas &c, double x, double y, double r, int col, double alpha,
         c.line(x + r * std::cos(a), y + tilt * r * std::sin(a), x + r * std::cos(a + step),
                y + tilt * r * std::sin(a + step), col, thickness, alpha);
 }
+static void warnSlam(Canvas &c, const Enemy &e, Point player)
+{
+    const double x = sx(e.p.x - player.x), y = sy(e.p.y - player.y);
+    const double r = zoom * (e.paired ? slam_ring : slam_radius), arc = e.paired ? 360 : slam_arc;
+    const double t = std::min(1., e.castAge / slamImpact);
+    const int hue = e.paired ? 0xf04bff : 0xff4027;
+    const double a = e.castAngle - arc * pi / 360, spread = arc * pi / 180;
+    // The same ground projection as the hit test. The inner edge reaches the rim on impact.
+    for (int i = 0; i <= 64; ++i)
+    {
+        const double u = a + i * spread / 64, dx = r * std::cos(u), dy = r * tilt * std::sin(u);
+        const bool border = !e.paired && (i == 0 || i == 64);
+        c.line(x + dx * .13, y + dy * .13, x + dx, y + dy, border ? ivory : hue, border ? 4 : r * spread / 64,
+               border ? .95 : .09 + t * .11);
+    }
+    ring(c, x, y, r, ink, 1, 8, e.castAngle, arc);
+    ring(c, x, y, r, hue, 1, 5, e.castAngle, arc);
+    ring(c, x, y, r * (.14 + .86 * t), ivory, .95, 3, e.castAngle, arc);
+}
+static void drawSlam(Canvas &c, const Fx &f, Point player)
+{
+    const double x = sx(f.p.x - player.x), y = sy(f.p.y - player.y), t = f.age / f.duration();
+    const double r = f.size * zoom, fade = 1 - t;
+    const bool full = f.arc == 360;
+    const int color = full ? 0xea60ff : 0xff7630;
+    const double reach = r * (1 - std::pow(1 - t, 7));
+    const double offset = full ? 0 : r * .29;
+    const double cx = x + offset * std::cos(f.angle), cy = y + tilt * offset * std::sin(f.angle);
+    stamp(c, "ui-ult-shade", cx, cy, r * 1.74, r * 1.26, fade * .84);
+    stamp(c, "ui-smoke-flash", cx, cy, r * 1.24, r * .81, .9 - 2.8 * t);
+    ring(c, x, y, reach, color, fade, 19, f.angle, f.arc);
+    ring(c, x, y, reach, ivory, fade, 5, f.angle, f.arc);
+    const int rays = full ? 22 : 12;
+    for (int i = 0; i < rays; ++i)
+    {
+        const double a = f.angle + ((i + .5) / rays - .5) * f.arc * pi / 180;
+        const double d = r * (.68 + .29 * std::abs(std::cos(4.2 * i)));
+        double px = x + 32 * std::cos(a), py = y + 32 * tilt * std::sin(a);
+        for (int j = 1; j <= 4; ++j)
+        {
+            const double b = a + .09 * std::sin(3 * i + j * 2.);
+            const double nx = x + std::cos(b) * d * j / 4, ny = y + std::sin(b) * tilt * d * j / 4;
+            const double opacity = fade * clearance(nx, ny, 14);
+            c.line(px, py, nx, ny, ink, 13 - 2 * j, opacity);
+            c.line(px, py, nx, ny, color, 7 - j, opacity);
+            if (j == 2)
+            {
+                const double fork = a + .57 * std::sin(i * 7.);
+                c.line(nx, ny, nx + std::cos(fork) * 68, ny + tilt * std::sin(fork) * 68, color, 3, opacity);
+            }
+            px = nx;
+            py = ny;
+        }
+        const double h = (68 + 49 * std::cos(i * 9.)) * std::sin(pi * t);
+        const double dx = std::cos(a), dy = std::sin(a) * tilt;
+        const double u = x + dx * reach, v = y + dy * reach;
+        const double dust = 68 + 67 * t;
+        stamp(c, "ui-smoke-puff", u, v - h * .24, dust, dust * .78, .54 * fade * clearance(u, v, 19), a - t);
+        stamp(c, "ui-ult-spark", u, v - h, 39, 39, fade, 3 * t + i);
+        const double size = 17 + 7 * (i % 4);
+        stamp(c, "ui-slam-shard", px - 32 * fade * dx, py - h - 32 * fade * dy, size, size, fade, a + t * 5);
+    }
+}
+void Campaign::navigate(int action)
+{
+    if (action == int(Action::Back))
+    {
+        step = step == MenuStep::General ? MenuStep::Faction : MenuStep::Stage;
+        showcase = 1;
+        return;
+    }
+    const int direction = (action == int(Action::Next)) - (action == int(Action::Prev));
+    const int slot = action - int(Action::Slot);
+    const bool confirm = action == int(Action::Start);
+    if (step == MenuStep::Stage)
+    {
+        if (action == int(Action::StageOne))
+            secondStage = false;
+        if (action == int(Action::StageTwo) && profile.wins > 0)
+            secondStage = true;
+        if (direction && profile.wins > 0)
+            secondStage = !secondStage;
+        const int choice = confirm ? int(secondStage) : slot;
+        if (choice == 0 || (choice == 1 && profile.wins > 0))
+        {
+            secondStage = choice == 1;
+            step = MenuStep::Faction;
+        }
+        return;
+    }
+    if (step == MenuStep::Faction)
+    {
+        constexpr int total = int(std::size(factions));
+        faction = (faction + total + direction) % total;
+        if (!confirm && (slot < 0 || slot >= total))
+            return;
+        if (!confirm)
+            faction = slot;
+        const auto members = factions[faction].members;
+        if (std::find(members.begin(), members.end(), selected) == members.end())
+            selected = members.front();
+        tab = 0;
+        step = MenuStep::General;
+        return;
+    }
+    if (action >= int(Action::Tab) && action < int(Action::Tab) + 3)
+        tab = action - int(Action::Tab);
+    if (action == int(Action::Ultimate))
+        showcase = 0;
+    const auto members = factions[faction].members;
+    const int total = int(members.size());
+    int choice = action - int(Action::Select);
+    if (slot >= 0 && slot < total)
+        choice = members[slot];
+    if (direction && total > 1)
+    {
+        const int index = int(std::find(members.begin(), members.end(), selected) - members.begin());
+        choice = members[(index + total + direction) % total];
+    }
+    if (std::find(members.begin(), members.end(), choice) != members.end())
+    {
+        selected = choice;
+        showcase = 1;
+    }
+}
+
 void Campaign::act(int action)
 {
     count = 0;
-    int total = int(std::size(heroes));
     if (action == int(Action::Music))
     {
         profile.music = (profile.music + 2) % 12;
@@ -321,26 +462,18 @@ void Campaign::act(int action)
         dirty = true;
         return;
     }
-    if (!run)
+    if (!run && (step != MenuStep::General || action != int(Action::Start)))
     {
-        if (action >= int(Action::Tab) && action < int(Action::Tab) + 3)
-            tab = action - int(Action::Tab);
-        if (action == int(Action::Ultimate))
-            showcase = 0;
-        if (action == int(Action::Prev) || action == int(Action::Next) || (action >= 20 && action < 20 + total))
-            showcase = 1;
-        if (action >= 20 && action < 20 + total)
-            selected = action - 20;
-        if (action == int(Action::Prev))
-            selected = (selected + total - 1) % total;
-        if (action == int(Action::Next))
-            selected = (selected + 1) % total;
+        navigate(action);
+        return;
     }
     if (action == int(Action::Start) &&
         (!run || run->state == State::Lost || run->state == State::Won || run->state == State::Paused))
     {
         showcase = 1;
-        run = std::make_unique<Game>(selected, nextSeed++);
+        if (run && run->state == State::Won)
+            secondStage = true;
+        run = std::make_unique<Game>(selected, nextSeed++, data::duration, secondStage ? luoyang : taoyuan);
         bank = 0;
         cast = false;
         return;
@@ -431,12 +564,78 @@ void Campaign::draw(Canvas &c)
     if (run->state != State::Playing)
         overlay(c);
 }
+void Campaign::selection(Canvas &c)
+{
+    const bool stages = step == MenuStep::Stage;
+    c.image({365, 19, 550, 90}, "ui-scroll", 1);
+    c.label(640, 62, 32, ivory, stages ? "Choose a Stage" : "Choose a Faction", true);
+    if (stages)
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            const Stage &map = i ? luoyang : taoyuan;
+            const bool locked = i == 1 && !profile.wins, focus = secondStage == bool(i);
+            const double x = 365 + 550 * i, y = focus ? 131 : 143;
+            if (!locked)
+                buttons[count++] = {{x - 250, y, 500, 468}, int(Action::Slot) + i};
+            c.image({x - 250, y, 500, 440}, i ? "ui-map-keep" : "ui-map-garden", locked ? .95 : 1);
+            const double bob = focus ? 3 * std::sin(gardenTime * 2.6) : 0;
+            stamp(c, foes[map.boss].sprite, x, y + 172 + bob, 514, 319, locked ? .93 : 1);
+            c.label(x - 202, y + 48, 27, ivory, i ? "02" : "01", true);
+            c.label(x, y + 331, 37, ivory, map.name, true);
+            char boss[64];
+            std::snprintf(boss, sizeof boss, "Boss  /  %s", map.bossName);
+            c.label(x, y + 372, 22, gold, boss, true);
+            if (locked)
+            {
+                c.image({x - 194, y + 397, 388, 67}, "ui-muted", 1);
+                c.image({x - 154, y + 411, 34, 36}, "ui-padlock", 1);
+                c.label(x + 21, y + 429, 19, ivory, "Defeat Zhang Jiao to unlock", true, 275);
+            }
+            else
+            {
+                c.image({x - 147, y + 397, 294, 67}, focus ? "ui-confirm" : "ui-small", 1);
+                c.label(x, y + 429, 25, ivory, "Select Stage", true);
+            }
+        }
+    }
+    else
+    {
+        button(c, {1020, 34, 231, 60}, "Back to stages", int(Action::Back));
+        constexpr double spacing = 1180. / std::size(factions);
+        for (int i = 0; i < int(std::size(factions)); ++i)
+        {
+            const auto &group = factions[i];
+            const double x = 50 + spacing * (i + .5), y = i == faction ? 124 : 139;
+            Rect banner{x - 142, y, 284, 470};
+            buttons[count++] = {banner, int(Action::Slot) + i};
+            c.image(banner, group.banner, 1);
+            c.label(x, y + 68, 36, ivory, group.name, true, 213);
+            const double bob = i == faction ? 3 * std::sin(gardenTime * 2.6) : 0;
+            stamp(c, heroes[group.leader].sprite, x, y + 236 + bob, 422, 262, 1);
+            char title[48];
+            std::snprintf(title, sizeof title, "%d %s", int(group.members.size()),
+                          group.members.size() == 1 ? "General" : "Generals");
+            c.image({x - 102, y + 354, 204, 55}, i == faction ? "ui-confirm" : "ui-small", 1);
+            c.label(x, y + 380, 21, ivory, title, true);
+        }
+    }
+    const char *labels[] = {stages ? "Stage" : (secondStage ? luoyang : taoyuan).name, "Faction", "General"};
+    c.image({309, 636, 662, 56}, "ui-tip", .96);
+    for (int i = 0; i < 3; ++i)
+    {
+        const double x = 430 + 210 * i;
+        if (i)
+            c.label(x - 105, 663, 20, gold, ">", true);
+        c.label(x, 663, 21, i == int(step) ? gold : ivory, labels[i], true, 183);
+    }
+}
+
 void Campaign::menu(Canvas &c)
 {
-    const auto &h = heroes[selected];
-    const auto &weapon = weapons[h.first];
-    char str[160];
     c.image({0, 0, 1280, 720}, "ui-garden", 1);
+    if (step != MenuStep::General)
+        c.box({0, 0, 1280, 720}, 0x1f1533, .47);
     for (int i = 0; i < 14; i++)
     {
         double t = std::fmod(gardenTime * (1 + i % 3) / 24. + i * .619, 1.);
@@ -445,12 +644,26 @@ void Campaign::menu(Canvas &c)
         c.image({x, 545 * t, size, size}, "ui-petal", .87 * std::sin(pi * t));
     }
     c.image({14, 8, 260, 104}, "ui-logo", 1);
+    if (step != MenuStep::General)
+    {
+        selection(c);
+        return;
+    }
+    const auto &h = heroes[selected];
+    const auto &weapon = weapons[h.first];
+    const auto &group = factions[faction];
+    char str[160];
     c.image({-34, 91, 806, 501}, h.sprite, 1);
     if (isSpirit(weapon.shot) && showcase >= dragonRelease && showcase < .52)
     {
         double t = (showcase - dragonRelease) / (.52 - dragonRelease);
         drawSpirit(c, weapon.shot, 380 - 246 * t, 333 + 45 * t, .85 * pi, 188 * std::min(1., t * 4), t * .39,
                    std::min(1., (1 - t) * 5));
+    }
+    if (weapon.shot == ShotKind::Lightning && showcase >= saberRelease && showcase < .52)
+    {
+        const double t = (showcase - saberRelease) / (.52 - saberRelease);
+        lightning(c, 351 + t * 201, 362 + t * 98, .46, 92 + 257 * t, t * .35, (1 - t) * 4);
     }
     if (weapon.shot == ShotKind::RedTiger && showcase >= saberRelease && showcase < .52)
     {
@@ -476,27 +689,34 @@ void Campaign::menu(Canvas &c)
         double flight = std::max(0., travel);
         phoenixCross(c, 369, 319 + 76 * flight, 140 + 260 * flight, glow);
     }
-    for (int d : {-1, 1})
+    if (group.members.size() > 1)
     {
-        Rect r{336. + d * 276, 324, 66, 66};
-        c.image(r, d < 0 ? "ui-left" : "ui-right", 1);
-        buttons[count++] = {r, d < 0 ? 5 : 6};
+        for (int d : {-1, 1})
+        {
+            Rect r{336. + d * 276, 324, 66, 66};
+            c.image(r, d < 0 ? "ui-left" : "ui-right", 1);
+            buttons[count++] = {r, d < 0 ? 5 : 6};
+        }
     }
     c.image({177, 531, 201, 43}, "ui-tip", .83);
     c.label(277, 552, 17, ivory, "Drag to rotate", true);
     button(c, {387, 526, 171, 53}, "Try attack", 4);
-    constexpr double rackWidth = 37 + 94 * std::size(heroes);
-    constexpr double rackLeft = 366.5 - rackWidth / 2;
-    c.image({rackLeft, 586, rackWidth, 120}, "ui-rack", 1);
-    for (int i = 0; i < int(std::size(heroes)); ++i)
+    const double spacing = std::min(94., 660. / group.members.size());
+    const double rackWidth = 37 + spacing * group.members.size();
+    const double rackLeft = 366.5 - rackWidth / 2;
+    if (group.members.size() > 1)
+        c.image({rackLeft, 586, rackWidth, 120}, "ui-rack", 1);
+    for (int i = 0; i < int(group.members.size()); ++i)
     {
-        double x = rackLeft + 20 + 94 * i;
-        bool focus = selected == i;
-        Rect r{x - (focus ? 5 : 0), focus ? 593. : 603., focus ? 99. : 89., focus ? 99. : 89.};
-        c.image(r, portraits[i], 1);
+        double x = rackLeft + 20 + spacing * i;
+        const int id = group.members[i];
+        bool focus = selected == id;
+        const double side = spacing - (focus ? 0 : 6);
+        Rect r{x - (focus ? 3 : 0), 646 - side / 2, side, side};
+        c.image(r, portraits[id], 1);
         if (focus)
-            c.image({r.x - 3, r.y - 22, 105, 126}, "ui-focus", 1);
-        buttons[count++] = {r, 20 + i};
+            c.image({r.x - 3, r.y - 19, side + 6, side + 23}, "ui-focus", 1);
+        buttons[count++] = {r, int(Action::Select) + id};
     }
 
     constexpr double mid = 981;
@@ -531,7 +751,15 @@ void Campaign::menu(Canvas &c)
         c.image({757, 391, 72, 72}, skillIcons[selected], 1);
         std::snprintf(str, sizeof str, "ULTIMATE    /    %.0fs cooldown", h.skill.cooldown);
         c.label(842, 410, 16, vermilion, str, false);
-        c.label(842, 438, 23, umber, h.ultimate, false, 365);
+        if (h.skill.auraSeconds)
+        {
+            c.label(842, 429, 21, umber, h.ultimate, false, 365);
+            std::snprintf(str, sizeof str, "+%.0f%% speed and +%.0f%% damage for %.0fs",
+                          h.skill.speedBonus * 100, h.skill.damageBonus * 100, h.skill.auraSeconds);
+            c.label(842, 451, 16, tea, str, false, 365);
+        }
+        else
+            c.label(842, 438, 23, umber, h.ultimate, false, 365);
         c.image({756, 466, 450, 16}, "ui-line", 1);
         const char *split = std::strchr(h.description, ':');
         if (split)
@@ -580,7 +808,9 @@ void Campaign::menu(Canvas &c)
     buttons[count++] = {start, 1};
     c.image(start, "ui-action", 1);
     c.label(mid, 582, 32, ivory, "Enter Battle", true);
-    c.label(mid, 642, 17, tea, "Survive 10 min and defeat Zhang Jiao", true, 449);
+    std::snprintf(str, sizeof str, "%s   /   %s", (secondStage ? luoyang : taoyuan).name, group.name);
+    c.label(mid, 644, 19, tea, str, true, 449);
+    button(c, {446, 26, 231, 60}, "Back to factions", int(Action::Back));
 }
 void Campaign::overlay(Canvas &c)
 {
@@ -679,13 +909,20 @@ void Campaign::overlay(Canvas &c)
     std::snprintf(str, sizeof str, "Effects   %d%%", 10 * profile.sound);
     button(c, {650, 448, 268, 55}, str, 8);
     button(c, {362, 530, 268, 65}, "Change general", 2);
-    button(c, {650, 530, 268, 65}, paused ? "Resume" : "Play again", paused ? 3 : 1, true);
+    const bool next = g.state == State::Won && !secondStage;
+    button(c, {650, 530, 268, 65}, paused ? "Resume" : next ? "Next stage" : "Play again", paused ? 3 : 1, true);
+    if (next)
+        c.label(640, 608, 16, pine, "Luoyang Keep unlocked    /    Start at level 1", true);
 }
 
 void Campaign::hud(Canvas &c)
 {
     const auto &g = *run;
     char str[128];
+    if (g.bossSpawned && g.stage.boss == dongType)
+        for (const auto &e : g.enemies)
+            if (e.slamming() && e.castAge < slamImpact)
+                warnSlam(c, e, g.p);
     // Incoming attacks, pickups and damage numbers must stay readable through the smoke.
     for (int i = 0; i < g.effectCount; ++i)
         if (g.effects[i].kind == Effect::Smoke)
@@ -693,7 +930,8 @@ void Campaign::hud(Canvas &c)
     for (int i = 0; i < g.effectCount; ++i)
         if (g.effects[i].kind == Effect::Ultimate)
             drawUltimate(c, g.effects[i], g.p);
-    for (int i = 0; i < int(std::size(pads)); i++)
+    const auto pads = g.stage.pads;
+    for (int i = 0; i < int(pads.size()); i++)
     {
         double x = sx(pads[i].x - g.p.x), y = sy(pads[i].y - g.p.y);
         if (x < -90 || x > 1370 || y < -60 || y > 920)
@@ -716,6 +954,8 @@ void Campaign::hud(Canvas &c)
         const double lift = gem.magnet ? 0 : 1.5 * std::sin(3.6 * g.elapsed + gem.slot * 2.4);
         c.image({x - size / 2, y - size * .9 - lift, size, size}, icons[tier], 1);
     }
+    if (g.auraTicks)
+        stormAura(c, g);
     for (const auto &s : g.shots)
     {
         // The scene draws the flying model. Do not overlay the generic streak.
@@ -727,6 +967,13 @@ void Campaign::hud(Canvas &c)
             double age = dragonLifetime - s.life;
             drawSpirit(c, s.kind, x, y, std::atan2(s.vy, s.vx), 2.25 * zoom * s.r * std::min(1., age / .09), age,
                        std::min(1., s.life / .12));
+            continue;
+        }
+        if (s.kind == ShotKind::Lightning)
+        {
+            const double age = weapons[s.type].levels[0].lifetime - s.life;
+            const double length = std::min(s.r * zoom * 5.4, 46 + age * 1150);
+            lightning(c, x, y, std::atan2(s.vy * tilt, s.vx), length, age, std::min(1., s.life * 10));
             continue;
         }
         if (s.kind == ShotKind::RedTiger || s.kind == ShotKind::TigerPack)
@@ -799,6 +1046,11 @@ void Campaign::hud(Canvas &c)
         if (f.kind == Effect::Smoke || f.kind == Effect::Ultimate)
             continue;
         double t = f.age / f.duration(), x = sx(f.p.x - g.p.x), y = sy(f.p.y - g.p.y);
+        if (f.kind == Effect::Slam)
+        {
+            drawSlam(c, f, g.p);
+            continue;
+        }
         if (f.kind == Effect::PhoenixRise)
         {
             // Mark the moment the hair changes without spending the ultimate or applying another hit.
@@ -834,8 +1086,15 @@ void Campaign::hud(Canvas &c)
         for (const auto &e : g.enemies)
             if (foes[e.type].boss)
             {
+                if (e.slamming() && e.castAge < slamImpact)
+                {
+                    c.image({525, 135, 230, 45}, "ui-plaque", .95);
+                    c.label(640, 157, 18, ivory, e.paired ? "AFTERSHOCK   /   Flee!" : "SLAM   /   Dodge!", true, 203);
+                }
                 bar(c, {450, 85, 380, 12}, e.hp / e.total, e.golden() ? gold : red);
-                c.label(640, 118, 20, gold, "Zhang Jiao", true);
+                if (e.type == dongType)
+                    c.box({639, 83, 2, 16}, gold, .98);
+                c.label(640, 118, 20, gold, g.stage.bossName, true);
             }
     if (g.safe)
         c.label(640, 435, 20, jade, "Sanctuary   /   Healing", true);
@@ -846,18 +1105,20 @@ void Campaign::hud(Canvas &c)
     Rect ult{990, 618, 270, 82};
     buttons[count++] = {ult, 4};
     c.image(ult, ready ? "ui-confirm" : "ui-muted", 1);
-    c.image({1001, 623, 72, 72}, skillIcons[selected], ready ? 1 : .65);
-    if (g.ultimateCd > 0)
+    c.image({1001, 623, 72, 72}, skillIcons[selected], ready || g.auraTicks ? 1 : .65);
+    if (g.auraTicks)
+        std::snprintf(str, sizeof str, "Storm  %.0fs", std::ceil(g.auraTicks * dt));
+    else if (g.ultimateCd > 0)
         std::snprintf(str, sizeof str, "Ready in %.0fs", std::ceil(g.ultimateCd));
     else
         std::snprintf(str, sizeof str, "%s", g.safe ? "In sanctuary" : "Ultimate");
     c.label(1155, 648, 21, ivory, str, true, 156);
-    c.label(1155, 673, 15, gold, "SPACE", true);
+    c.label(1155, 673, 15, gold, g.auraTicks ? "AURA ACTIVE" : "SPACE", true);
     if (g.elapsed < 7)
     {
         c.image({239, 638, 706, 49}, "ui-tip", .94);
-        c.label(592, 662, 18, ivory, "WASD or drag to move    /    Survive 10 minutes and defeat Zhang Jiao", true,
-                660);
+        std::snprintf(str, sizeof str, "%s    /    Survive 10 minutes and defeat %s", g.stage.name, g.stage.bossName);
+        c.label(592, 662, 18, ivory, str, true, 660);
     }
     else
     {

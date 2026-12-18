@@ -1,7 +1,10 @@
 import * as T from 'three';
 import { jadeDragon, bakeDragon } from './guan/dragon';
 import { imugi } from './zhang/imugi';
+import { standard } from './dong/keep';
+import { courtyard as paving } from './dong/paving';
 import { restSaber } from './saber';
+import { stormFrame } from './lu/storm';
 import { redTiger } from './sun/tiger';
 import { bluePhoenix } from './cao/phoenix';
 import { restZhuge } from './zhuge/general';
@@ -61,6 +64,8 @@ export async function bake() {
   const kit = await loadCityKit();
   if (!kit) throw Error('No city geometry');
   for (const [key, geo] of kit) await write(key.slice(12), geo, []);
+  await write('standard', standard(), []);
+  await window.writeAsset('terrain-luoyang.png', paving().toDataURL().split(',')[1]);
   await write('floor', new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), [], true);
   await window.writeAsset('plaza.png', courtyard().image.toDataURL().split(',')[1]);
   const names = [...roster.map((id) => 'char-' + id), ...Object.keys(COSTUMES).filter((key) => !key.startsWith('char-'))];
@@ -76,6 +81,12 @@ export async function bake() {
   for (let i = 0; i < 8; i++) {
     const bird = i ? bluePhoenix((i * Math.PI) / 4) : phoenix;
     await window.writeAsset('ui-azure-' + i + '.png', bird.toDataURL().split(',')[1]);
+  }
+  const lightning = stormFrame(0);
+  for (let i = 0; i < 8; i++) {
+    const bolt = i ? stormFrame(i) : lightning;
+    await window.writeAsset('ui-bolt-' + i + '.png', bolt.toDataURL().split(',')[1]);
+    await window.writeAsset('ui-storm-' + i + '.png', stormFrame(i, true).toDataURL().split(',')[1]);
   }
   const tiger = redTiger();
   for (let i = 0; i < 8; i++) {
@@ -108,8 +119,22 @@ export async function bake() {
                 ? { waveArt: phoenix, waveName: 'azure_phoenix' }
                 : key === 'char-sun-jian'
                   ? { waveArt: tiger, waveName: 'red_tiger' }
-                  : {};
-    const boss = key === 'boss-zhang-jiao';
+                  : key === 'char-lu-bu'
+                    ? { waveArt: lightning, waveName: 'crimson_bolt' }
+                    : {};
+    const boss = key.startsWith('boss-');
+    if (key.startsWith('enemy-liang-')) {
+      light(scene);
+      const view = portraitCamera();
+      view.zoom = 1.53;
+      view.position.y = 31;
+      view.rotation.x = 0;
+      view.updateProjectionMatrix();
+      pose(model, new Motion(), 0, false, 10, 0, false, false, true);
+      model.flush();
+      renderer.render(scene, view);
+      await window.writeAsset(key + '.png', renderer.domElement.toDataURL().split(',')[1]);
+    }
     const rig = hero || boss ? recordRig(model, effects) : null;
     if (rig) {
       light(scene);
@@ -117,7 +142,7 @@ export async function bake() {
       renderer.render(scene, camera);
       if (hero) sheet.add(key, renderer.domElement);
       await window.writeAsset(key + '.png', renderer.domElement.toDataURL().split(',')[1]);
-      if (model.hairParts) {
+      if (model.hairParts?.length) {
         setGoldenHair(model, true);
         renderer.render(scene, camera);
         await window.writeAsset('ui-gold-' + key + '.png', renderer.domElement.toDataURL().split(',')[1]);
@@ -173,11 +198,13 @@ export async function bake() {
       emote(false);
       pose(model, new Motion(), 0, false, 10, 0, false, true, true);
       if (key === 'char-zhang-fei') await saveProp(model, model.pole, 'serpent-spear');
-      const saber = key === 'char-cao-cao' || key === 'char-sun-jian';
+      if (key === 'boss-dong-zhuo') await saveProp(model, model.arms[0].sword, 'oni-club');
+      const saber = hero && model.costume.style === 'saber';
       const court = saber || key === 'char-zhuge-liang';
       const prop = saber ? model.arms[0].sword : model.arms[0].fan;
       if (court) {
-        const name = key === 'char-sun-jian' ? 'tiger-saber' : saber ? 'seven-star-sword' : 'feather-fan';
+        const name =
+          key === 'char-lu-bu' ? 'sky-halberd' : key === 'char-sun-jian' ? 'tiger-saber' : saber ? 'seven-star-sword' : 'feather-fan';
         await saveProp(model, prop, name);
         // Render the same sculpt for the upgrade medallion without the hand or costume.
         const icon = new T.Scene();
@@ -186,7 +213,11 @@ export async function bake() {
         icon.add(mesh);
         mesh.rotation.z = saber ? -Math.PI / 4 : -1.02;
         const camera = new T.OrthographicCamera(-24, 24, 24, -24, 1, 200);
-        if (saber) camera.position.set(13, 13, 80);
+        if (key === 'char-lu-bu') {
+          camera.zoom = 0.52;
+          camera.position.set(7, 7, 80);
+          camera.updateProjectionMatrix();
+        } else if (saber) camera.position.set(13, 13, 80);
         else camera.position.set(7, 14, 80);
         renderer.setSize(512, 512, false);
         renderer.render(icon, camera);
@@ -194,7 +225,7 @@ export async function bake() {
         renderer.setSize(864, 536, false);
       }
       await rig.save(key);
-      if (boss || court) {
+      if (key === 'boss-zhang-jiao' || court) {
         setGoldenHair(model, true);
         await rig.save(key + '-gold');
       }

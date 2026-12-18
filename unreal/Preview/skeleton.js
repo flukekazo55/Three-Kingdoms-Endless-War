@@ -19,11 +19,7 @@ export function createArmature(model, nodes, { waveArt, waveName, dragon = [] })
   cloth.computeBoundingBox();
   const { min, max } = cloth.boundingBox;
   const anchor = new T.Vector3(0, T.MathUtils.lerp(max.y, min.y, 0.48), 0);
-  const front =
-    model.costume.crest === 'imperial' ||
-    model.costume.crest === 'scholar' ||
-    model.costume.crest === 'wei' ||
-    model.costume.crest === 'wu';
+  const front = model.costume.crest === 'imperial' || model.costume.crest === 'scholar' || model.costume.style === 'saber';
   // A portable clip has no simulation to move the projectile. Keep it on
   // its own bone so artists can retime or mute it independently in Blender.
   const wave = waveArt ? new T.Bone() : null;
@@ -82,6 +78,12 @@ export function createArmature(model, nodes, { waveArt, waveName, dragon = [] })
       wave.position.set(0, 0.79 - 0.1 * travel, 0.55 + 2.1 * travel);
       wave.scale.setScalar(0.001 + open * (6.2 + 5 * travel));
       if (waveName === 'jade_gust') wave.rotation.z = -Math.PI / 2;
+      if (waveName === 'crimson_bolt') {
+        // Place the wide flash at the extended tip and aim the texture's +X axis along the thrust.
+        wave.scale.multiplyScalar(f < 8 ? 0.0001 : 1);
+        wave.position.set(-0.06 + 0.24 * travel, 0.67, 1.14 + 2.1 * travel);
+        wave.rotation.set(-0.57, -1.35, 0, 'YXZ');
+      }
       if (waveName === 'azure_phoenix' || waveName === 'red_tiger') {
         wave.scale.multiplyScalar(f < 8 ? 0.0001 : 1);
         wave.rotation.set(-0.55, -0.24, -Math.PI / 2);
@@ -134,7 +136,7 @@ export function createArmature(model, nodes, { waveArt, waveName, dragon = [] })
     const materials = [paint, face];
     const waveStart = geometries.reduce((n, g) => n + g.index.count, 0);
     if (wave) {
-      const plane = new T.PlaneGeometry(0.12, 0.12).translate(0, 0.6, 0);
+      const plane = new T.PlaneGeometry(0.12, waveName === 'crimson_bolt' ? 0.06 : 0.12).translate(0, 0.6, 0);
       const ids = new Uint16Array(16);
       const weights = new Float32Array(16);
       for (let i = 0; i < 4; i++) {

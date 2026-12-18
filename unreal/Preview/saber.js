@@ -5,11 +5,11 @@ import { unit } from './guan/forms';
 import { mountHand } from './court';
 
 export function dressSaber(m, mount, head, suit, sword, bootSilk) {
-  const { neck, hair, whiskers, crown } = head;
+  const { neck, hair, whiskers, sideLocks, crown } = head;
   mount(m.hips, [544, 841, 0], suit.skirt);
   mount(m.torso, [544, 768, 0], suit.jacket);
   mount(m.head, neck, hair);
-  mount(m.beard, [544, 529, 198], whiskers);
+  mount(m.beard, [544, 529, 198], whiskers ?? sideLocks);
   mount(m.plume, [544, 221, 0], crown);
   m.mantle = new Group();
   m.torso.add(m.mantle);
@@ -68,6 +68,8 @@ export function poseSaber(m, move, time, hit, age, heading, hero, portrait) {
     0.04 * step - 0.07 * draw + 0.055 * trail,
   );
   m.head.rotation.set((portrait ? 0 : -0.28) + 0.012 * breath + 0.045 * cut, 0.058 * step - 0.96 * twist, 0.014 * breath);
+  const storm = m.costume.crest === 'storm';
+  if (storm) m.plume.rotation.set(0.025 * breath + 0.14 * gait + 0.11 * trail, 0.09 * step, 0.04 * step + 0.04 * draw);
   m.beard.rotation.x = 0.016 * breath - 0.036 * trail;
   m.mantle.rotation.set(0.034 * breath + 0.1 * gait + 0.09 * trail, 0.065 * step - 0.11 * trail, 0.019 * step);
   m.cape.rotation.set(-0.036 * (1 + breath) - 0.13 * gait - 0.15 * trail, 0.068 * step, 0.033 * step + 0.07 * trail);
@@ -90,6 +92,12 @@ export function poseSaber(m, move, time, hit, age, heading, hero, portrait) {
         0.45 - 0.66 * draw - 1.58 * cut + 0.05 * step,
         'YXZ',
       );
+      if (storm) {
+        // Lift the shaft on the backswing and drive it forward as the bolt leaves.
+        arm.shoulder.rotation.y -= 0.64 * cut;
+        arm.elbow.rotation.y -= 0.42 + 0.63 * cut;
+        arm.wrist.rotation.set(0.25 - 0.17 * draw + 1.23 * cut, 0.1 * draw - 0.14 * cut, 0.012 - 0.03 * draw + 0.16 * cut, 'YXZ');
+      }
       arm.wrist.quaternion.premultiply(inverse.copy(arm.elbow.quaternion).invert());
       arm.palm.rotation.set(1.57, 1.57, 0.43, 'ZYX');
       arm.fingers.rotation.z = 1.49 + 0.06 * draw;
@@ -97,6 +105,13 @@ export function poseSaber(m, move, time, hit, age, heading, hero, portrait) {
       arm.thumb.rotation.set(0.27, -0.16, 1.03);
       arm.sword.position.set(-23 / unit, -12 / unit, 33 / unit);
       arm.sword.rotation.set(0.05 + 0.56 * release + 0.26 * trail, 0.16 * draw - 0.4 * cut, 0.045 * breath - 0.36 * trail, 'YXZ');
+      if (storm) {
+        // Feed the long shaft through the palm before the thrust to clear the cape.
+        const reach = ease(f, 3, 7) - ease(f, 11, 15);
+        arm.fingers.rotation.z -= 0.15 * reach;
+        arm.sword.position.y += (205 * reach) / unit;
+        arm.sword.rotation.set(0, 0.16, 0);
+      }
       if (m.costume.crest === 'wu') {
         // Pitch the curved tip forward and keep the silver side leading through the wrist flick.
         arm.sword.rotateX(0.68 - 0.52 * release - 0.18 * cut);
